@@ -119,3 +119,7 @@ docs/HANDOFF.md  build spec
 2. Run the pipeline on the real export and compare counts with the internal reference analysis.
 3. Load real exports from their own location through the app. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
 4. Keep `synthetic_data/` and the tests as CI, so CI never needs real data.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
