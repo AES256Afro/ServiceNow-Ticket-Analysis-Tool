@@ -1,0 +1,51 @@
+"""Plotly figures with labels on every mark, so values never rely on colour or hover."""
+from __future__ import annotations
+
+import datetime as dt
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+
+BAR = '#2f6f9f'
+MARK = '#b44d12'
+FONT = dict(family='-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif', size=13)
+
+
+def _layout(fig, height):
+    fig.update_layout(height=height, margin=dict(l=10, r=30, t=30, b=10), font=FONT, plot_bgcolor='white')
+    return fig
+
+
+def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: str = '{:,.0f}') -> go.Figure:
+    d = df.sort_values(value, ascending=True)
+    fig = go.Figure(go.Bar(x=d[value], y=d[label].astype(str), orientation='h', marker_color=BAR,
+                           text=[text_fmt.format(v) for v in d[value]], textposition='outside', cliponaxis=False,
+                           customdata=d[label].astype(str), hovertemplate='%{y}: %{x}<extra></extra>'))
+    fig.update_layout(title=title)
+    fig.update_xaxes(showgrid=True, gridcolor='#e4e7eb')
+    fig.update_yaxes(automargin=True)
+    return _layout(fig, max(220, 28 * len(d) + 60))
+
+
+def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.date, str]] = (),
+          title: str = '', color: str | None = None) -> go.Figure:
+    if color:
+        fig = px.line(df, x=x, y=y, color=color, markers=True)
+    else:
+        fig = go.Figure(go.Scatter(x=df[x], y=df[y], mode='lines+markers', line_color=BAR,
+                                   hovertemplate='%{x|%d %b %Y}: %{y}<extra></extra>'))
+    for i, (d, name) in enumerate(markers):
+        ts = pd.Timestamp(d)
+        fig.add_shape(type='line', x0=ts, x1=ts, y0=0, y1=1, yref='paper', line=dict(color=MARK, dash='dash'))
+        fig.add_annotation(x=ts, y=1 - 0.08 * (i % 2), yref='paper', text=f'▼ {name}', showarrow=False,
+                           xanchor='left', font=dict(color=MARK, size=11))
+    fig.update_layout(title=title)
+    fig.update_yaxes(rangemode='tozero', gridcolor='#e4e7eb')
+    return _layout(fig, 340)
+
+
+def heatmap(matrix: pd.DataFrame, title: str = '') -> go.Figure:
+    fig = px.imshow(matrix, text_auto=True, color_continuous_scale='Blues', aspect='auto')
+    fig.update_layout(title=title, xaxis_title='next ticket theme', yaxis_title='ticket theme')
+    return _layout(fig, max(360, 30 * len(matrix) + 160))

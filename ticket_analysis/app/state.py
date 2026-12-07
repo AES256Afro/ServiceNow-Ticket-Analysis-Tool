@@ -1,0 +1,147 @@
+"""Session state, on-disk cache and global filters shared by every screen."""
+from __future__ import annotations
+
+import hashlib
+import pickle
+import shutil
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from .. import CACHE_DIR, DEFAULT_RULES_DIR
+from ..pipeline import metrics as M
+from ..pipeline.load import load_exports
+from ..pipeline.rules import Rules, load_rules
+from ..pipeline.run import analyze
+
+DEFAULT_WINDOW_DAYS = 180
+
+
+def rules_dir() -> Path:
+    return Path(st.session_state.get('rules_dir', str(DEFAULT_RULES_DIR)))
+
+
+def current_rules() -> Rules:
+    if 'rules' not in st.session_state:
+        st.session_state['rules'] = load_rules(rules_dir())
+    return st.session_state['rules']
+
+
+def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
+    h = hashlib.sha256()
+    for name, data in sorted(files):
+        h.update(name.encode())
+        h.update(hashlib.sha256(data).digest())
+    for n in sorted(rules.texts):
+        h.update(rules.texts[n].encode())
+    return h.hexdigest()[:24]
+
+
+def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
+    """Load, validate and classify. Results are cached in the project folder, never in system temp."""
+    key = _cache_key(files, rules)
+    path = CACHE_DIR / f'{key}.pkl'
+    if path.exists():
+        with open(path, 'rb') as fh:
+            return pickle.load(fh)
+    df, rep = load_exports([(n, b) for n, b in files])
+    if df is None:
+        return None, None, rep
+    out, info = analyze(df, rules)
+    out = M.add_repeat_flags(out)
+    CACHE_DIR.mkdir(exist_ok=True)
+    with open(path, 'wb') as fh:
+        pickle.dump((out, info, rep), fh)
+    return out, info, rep
+
+
+def set_data(df, info, rep, files) -> None:
+    st.session_state['data'] = df
+    st.session_state['info'] = info
+    st.session_state['report'] = rep
+    st.session_state['files'] = files
+    end = df['Created'].max().date()
+    start = max(df['Created'].min().date(), end - pd.Timedelta(days=DEFAULT_WINDOW_DAYS - 1))
+    st.session_state['window'] = (start, end)
+    st.session_state.pop('drill', None)
+
+
+def reanalyze() -> None:
+    """Rerun classification on the loaded files with the current rules (after a rules save)."""
+    files = st.session_state.get('files')
+    if not files:
+        return
+    window = st.session_state.get('window')
+    df, info, rep = load_and_analyze(files, current_rules())
+    if df is not None:
+        set_data(df, info, rep, files)
+        if window:
+            st.session_state['window'] = window
+
+
+def clear_cache() -> None:
+    if CACHE_DIR.exists():
+        shutil.rmtree(CACHE_DIR)
+    for k in ('data', 'info', 'report', 'files', 'window', 'drill', 'draft_texts', 'spot'):
+        st.session_state.pop(k, None)
+
+
+def data() -> pd.DataFrame | None:
+    return st.session_state.get('data')
+
+
+def require_data() -> pd.DataFrame:
+    df = data()
+    if df is None:
+        st.info('Load an export on the **Load data** screen first.')
+        st.stop()
+    return df
+
+
+FILTER_FIELDS = [('Location', 'Site'), ('Assignment Group', 'Assignment group'), ('model', 'Device model'),
+                 ('platform', 'Platform')]
+
+
+def sidebar_filters(df: pd.DataFrame) -> None:
+    st.sidebar.markdown('### Filters')
+    lo, hi = df['Created'].min().date(), df['Created'].max().date()
+    win = st.session_state.get('window', (lo, hi))
+    picked = st.sidebar.date_input('Analysis window', value=win, min_value=lo, max_value=hi, key='window_input')
+    if isinstance(picked, (tuple, list)) and len(picked) == 2:
+        st.session_state['window'] = tuple(picked)
+    for col, label in FILTER_FIELDS:
+        opts = sorted(df[col].unique().tolist())
+        st.sidebar.multiselect(label, opts, key=f'f_{col}')
+    tags = sorted({t for ts in df['tags'] for t in ts})
+    st.sidebar.multiselect('Root-cause tag', tags, key='f_tag')
+
+
+def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.DataFrame:
+    df = require_data() if df is None else df
+    out = df
+    if use_window and st.session_state.get('window'):
+        s, e = st.session_state['window']
+        out = out[(out['Created'] >= pd.Timestamp(s)) & (out['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1))]
+    for col, _ in FILTER_FIELDS:
+        sel = st.session_state.get(f'f_{col}')
+        if sel:
+            out = out[out[col].isin(sel)]
+    tags = st.session_state.get('f_tag')
+    if tags:
+        want = set(tags)
+        out = out[out['tags'].map(lambda ts: bool(want.intersection(ts)))]
+    return out
+
+
+def drill(page: str, **filters) -> None:
+    """Open another screen (normally the explorer) filtered to what was clicked."""
+    st.session_state['drill'] = {k: v for k, v in filters.items() if v is not None}
+    st.switch_page(st.session_state['pages'][page])
+
+
+def selected_points(event) -> list[dict]:
+    try:
+        return list(event.selection.points) if event and event.selection else []
+    except AttributeError:
+        return []

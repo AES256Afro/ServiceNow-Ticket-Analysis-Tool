@@ -1,0 +1,77 @@
+"""Run the whole classification over a loaded frame."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+import pandas as pd
+
+from .classify import BASIS_PLATFORM, PlatformClassifier, ThemeClassifier, mobile_classifier
+from .clean import Cleaner, find_template_lines
+from .rules import Rules
+from .subthemes import SubthemeClassifier
+from .tags import Tagger, knowledge_articles
+
+
+@dataclass
+class RunInfo:
+    rules_version: str
+    rows: int
+    template_lines: int
+    template_lines_removed: int
+    seconds: float
+    source_files: list[str] = field(default_factory=list)
+
+
+def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
+    """Platform, theme, basis and sub-theme only. Cheap enough to rerun for rule previews."""
+    th = rules.themes
+    plat = PlatformClassifier(th['platform'])
+    theme_of = ThemeClassifier.from_rules(th)
+    sub = SubthemeClassifier(rules.subthemes)
+    mob = mobile_classifier(rules.mobile)
+    platforms, themes, bases, subs, mthemes = [], [], [], [], []
+    for model, cat, short, desc, close in zip(df['model'], df['Category 3'], df['Short description'],
+                                              df['Description'], df['Close notes']):
+        p = plat(model, cat, desc)
+        platforms.append(p)
+        if p == 'macOS':
+            t, b = theme_of(cat, short, f'{desc} {close}')
+            s = sub.subtheme(t, short, desc)
+            m = ''
+        else:
+            t, b = th['platform_theme'][p], BASIS_PLATFORM
+            s = sub.device(desc, model) if p == 'mobile' else 'Windows'
+            m = mob(cat, short, f'{desc} {close}')[0] if (mob and p == 'mobile') else ''
+        themes.append(t)
+        bases.append(b)
+        subs.append(s)
+        mthemes.append(m)
+    return pd.DataFrame({'platform': platforms, 'theme': themes, 'theme_basis': bases,
+                         'subtheme': subs, 'mobile_theme': mthemes}, index=df.index)
+
+
+def analyze(df: pd.DataFrame, rules: Rules) -> tuple[pd.DataFrame, RunInfo]:
+    t0 = time.perf_counter()
+    out = df.copy()
+    out[['platform', 'theme', 'theme_basis', 'subtheme', 'mobile_theme']] = classify_themes(out, rules)
+    tc = rules.themes['template_cleaning']
+    tmpl = find_template_lines(out, tc)
+    cleaner = Cleaner(tmpl, tc)
+    tagger = Tagger(rules.tags)
+    wn = [cleaner(v) for v in out['Work notes']]
+    ac = [cleaner(v) for v in out['Additional comments']]
+    tag_text = [f'{c}\n{w}\n{a}' for c, w, a in zip(out['Close notes'], wn, ac)]
+    tagged = [tagger(t) for t in tag_text]
+    out['clean_work_notes'] = wn
+    out['clean_comments'] = ac
+    out['tags'] = [t for t, _ in tagged]
+    out['tag_evidence'] = [e for _, e in tagged]
+    out['low_info'] = [(not t) and tagger.is_low_information(c) for (t, _), c in zip(tagged, out['Close notes'])]
+    out['kb_articles'] = [knowledge_articles(f'{w}\n{a}') for w, a in zip(out['Work notes'], out['Additional comments'])]
+    out['week'] = out['Created'].dt.to_period('W-SUN').dt.start_time
+    out['month'] = out['Created'].dt.to_period('M').dt.start_time
+    info = RunInfo(rules_version=rules.version, rows=len(out), template_lines=len(tmpl),
+                   template_lines_removed=cleaner.lines_removed, seconds=round(time.perf_counter() - t0, 2),
+                   source_files=sorted(out['source_file'].unique().tolist()) if 'source_file' in out else [])
+    return out, info

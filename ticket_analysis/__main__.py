@@ -1,0 +1,76 @@
+"""Command line: acceptance check, workbook and static snapshot. Needs only pandas, openpyxl and pyyaml."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import DEFAULT_RULES_DIR, PROJECT_DIR
+
+SYN = PROJECT_DIR / 'synthetic_data'
+
+
+def _load(args):
+    from .pipeline.load import load_exports
+    from .pipeline.rules import load_rules
+    from .pipeline.run import analyze
+    rules = load_rules(args.rules)
+    df, rep = load_exports(args.export)
+    if df is None:
+        sys.exit('cannot analyze: ' + '; '.join(rep.problems()))
+    for w in rep.warnings():
+        print('warning:', w, file=sys.stderr)
+    out, info = analyze(df, rules)
+    return out, info, rules, rep
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog='python -m ticket_analysis')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+
+    c = sub.add_parser('check', help='score the pipeline against synthetic ground truth')
+    c.add_argument('--export', nargs='+', default=[str(SYN / 'synthetic_export.xlsx')])
+    c.add_argument('--truth', default=str(SYN / 'ground_truth.csv'))
+    c.add_argument('--expected', default=str(SYN / 'expected_results.json'))
+    c.add_argument('--rules', default=str(PROJECT_DIR / 'rules_example'))
+    c.add_argument('--json')
+
+    for name, hlp in (('snapshot', 'write the aggregates-only static HTML snapshot'),
+                      ('workbook', 'write the multi-sheet xlsx of every table'),
+                      ('methodology', 'write the methodology note')):
+        p = sub.add_parser(name, help=hlp)
+        p.add_argument('--export', nargs='+', required=True)
+        p.add_argument('--rules', default=str(DEFAULT_RULES_DIR))
+        p.add_argument('--out', required=True)
+        p.add_argument('--start', help='analysis window start (YYYY-MM-DD); default: all data')
+        p.add_argument('--end', help='analysis window end (YYYY-MM-DD)')
+
+    a = ap.parse_args(argv)
+    if a.cmd == 'check':
+        from .acceptance import run_check
+        res = run_check(a.export, a.truth, a.expected, a.rules)
+        if a.json:
+            Path(a.json).write_text(json.dumps(res, indent=2, default=str))
+        print(json.dumps({k: v for k, v in res.items() if k not in ('per_tag', 'mac_by_theme')}, indent=2, default=str))
+        return 0 if res['passed'] else 1
+
+    from .export.common import ExportContext
+    out, info, rules, rep = _load(a)
+    ctx = ExportContext.build(out, info, rules, a.start, a.end)
+    target = Path(a.out)
+    if a.cmd == 'snapshot':
+        from .export.static_html import build_snapshot
+        target.write_text(build_snapshot(ctx), encoding='utf-8')
+    elif a.cmd == 'workbook':
+        from .export.workbook import build_workbook
+        target.write_bytes(build_workbook(ctx))
+    else:
+        from .export.methodology import methodology_note
+        target.write_text(methodology_note(ctx), encoding='utf-8')
+    print(f'wrote {target}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

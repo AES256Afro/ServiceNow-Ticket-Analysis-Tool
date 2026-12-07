@@ -1,0 +1,61 @@
+"""Load validation: missing columns block analysis, split files equal one file."""
+import io
+
+import pandas as pd
+
+from ticket_analysis.acceptance import score
+from ticket_analysis.pipeline.load import load_exports
+from ticket_analysis.pipeline.run import analyze
+
+from .conftest import EXPORT
+
+
+def _xlsx(df: pd.DataFrame) -> bytes:
+    buf = io.BytesIO()
+    df.to_excel(buf, index=False, sheet_name='Page 1')
+    return buf.getvalue()
+
+
+def test_missing_column_blocks_and_names_it():
+    raw = pd.read_excel(EXPORT, dtype=str).drop(columns=['Close notes'])
+    df, rep = load_exports([('no_close_notes.xlsx', _xlsx(raw))])
+    assert df is None
+    assert not rep.ok
+    assert rep.missing_columns == {'no_close_notes.xlsx': ['Close notes']}
+    assert any('Close notes' in p for p in rep.problems())
+
+
+def test_split_files_give_same_counts(example_rules, truth):
+    raw = pd.read_excel(EXPORT, dtype=str)
+    half = len(raw) // 2
+    a, b = _xlsx(raw.iloc[:half]), _xlsx(raw.iloc[half:])
+    df2, rep2 = load_exports([('part_a.xlsx', a), ('part_b.xlsx', b)])
+    df1, _ = load_exports([str(EXPORT)])
+    assert rep2.ok and rep2.rows == len(raw)
+    assert rep2.rows_per_file == {'part_a.xlsx': half, 'part_b.xlsx': len(raw) - half}
+    assert df2['source_file'].value_counts().to_dict() == {'part_a.xlsx': half, 'part_b.xlsx': len(raw) - half}
+    out1, info1 = analyze(df1, example_rules)
+    out2, info2 = analyze(df2, example_rules)
+    assert info1.template_lines == info2.template_lines
+    for col in ('platform', 'theme', 'subtheme'):
+        assert out1[col].value_counts().to_dict() == out2[col].value_counts().to_dict(), col
+    assert sorted(map(tuple, out1['tags'])) == sorted(map(tuple, out2['tags']))
+    exp = {'android_tickets': 15, 'planted_releases': []}
+    s1, s2 = score(out1, example_rules, truth, exp, 0), score(out2, example_rules, truth, exp, 0)
+    assert s1['releases'] == s2['releases']
+
+
+def test_duplicates_and_missing_assets_reported():
+    raw = pd.read_excel(EXPORT, dtype=str).head(50)
+    raw.loc[3, 'Asset'] = None
+    dup = pd.concat([raw, raw.head(2)], ignore_index=True)
+    df, rep = load_exports([('dup.xlsx', _xlsx(dup))])
+    assert rep.rows == 50
+    assert len(rep.duplicate_numbers) == 2
+    assert rep.rows_without_asset == 1
+    assert len(rep.warnings()) == 2
+
+
+def test_asset_split(raw):
+    r = raw.iloc[0]
+    assert r['Asset'] == f"{r['asset_id']} - {r['model']}"

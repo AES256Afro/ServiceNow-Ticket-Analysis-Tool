@@ -1,0 +1,99 @@
+"""Score a run against synthetic ground truth (HANDOFF section 10)."""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from pathlib import Path
+
+import pandas as pd
+
+from .pipeline.load import load_exports
+from .pipeline.privacy import FREE_TEXT_COLUMNS, pii_hits, scrub
+from .pipeline.releases import release_impact
+from .pipeline.rules import Rules, load_rules
+from .pipeline.run import analyze
+
+THRESHOLDS = {'platform_accuracy': 0.99, 'theme_accuracy': 0.95, 'subtheme_accuracy': 0.90,
+              'tag_micro_precision': 0.95, 'tag_micro_recall': 0.95, 'release_excess_tolerance': 0.35}
+
+
+def score(df: pd.DataFrame, rules: Rules, truth: pd.DataFrame, expected: dict, template_lines: int) -> dict:
+    j = df.set_index('Number').join(truth.set_index('Number'))
+    mac = j[j['true_platform'] == 'macOS']
+    plat_acc = float((j['platform'] == j['true_platform']).mean())
+    theme_acc = float((mac['theme'] == mac['true_theme']).mean())
+    sub_acc = float((mac['subtheme'] == mac['true_subtheme']).mean())
+    tp = fp = fn = 0
+    per_tag: dict[str, list[int]] = {}
+    for pred, true in zip(mac['tags'], mac['true_tags']):
+        p, t = set(pred), set(str(true).split(';')) - {''}
+        tp += len(p & t)
+        fp += len(p - t)
+        fn += len(t - p)
+        for x in p | t:
+            s = per_tag.setdefault(x, [0, 0, 0])
+            s[0] += x in p and x in t
+            s[1] += x in p and x not in t
+            s[2] += x in t and x not in p
+    prec, rec = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
+    android = int(((j['platform'] == 'mobile') & (j['subtheme'] == 'Android')).sum())
+
+    rel = release_impact(df[df['platform'] == 'macOS'], rules.releases['releases'])
+    rel = rel[['name', 'start', 'business_days', 'baseline_per_day', 'window_per_day', 'pct_change',
+               'excess_tickets']].to_dict('records')
+    planted = {r['name']: r['extra_tickets_total'] for r in expected['planted_releases']}
+    for r in rel:
+        r['planted_excess'] = planted.get(r['name'])
+        if r['planted_excess'] is not None:
+            r['tolerance'] = round(max(THRESHOLDS['release_excess_tolerance'] * r['planted_excess'],
+                                       3 * (r['baseline_per_day'] * r['business_days']) ** 0.5))
+    rel_ok = all(abs(r['excess_tickets'] - r['planted_excess']) <= r['tolerance']
+                 for r in rel if r['planted_excess'] is not None)
+
+    text_cols = [c for c in FREE_TEXT_COLUMNS if c != 'Short description']
+    pii_before = pii_hits(df, text_cols)
+    scrubbed = df[text_cols].map(scrub)
+    pii_after = pii_hits(scrubbed)
+
+    checks = {
+        'platform_accuracy': plat_acc >= THRESHOLDS['platform_accuracy'],
+        'theme_accuracy': theme_acc >= THRESHOLDS['theme_accuracy'],
+        'subtheme_accuracy': sub_acc >= THRESHOLDS['subtheme_accuracy'],
+        'tag_micro_precision': prec >= THRESHOLDS['tag_micro_precision'],
+        'tag_micro_recall': rec >= THRESHOLDS['tag_micro_recall'],
+        'android_count_matches': android == expected['android_tickets'],
+        'release_excess_within_tolerance': rel_ok,
+        'pii_scrub_removes_all': sum(pii_before.values()) > 0 and sum(pii_after.values()) == 0,
+    }
+    res = {
+        'rules_version': rules.version, 'rows': len(df), 'by_platform': dict(Counter(df['platform'])),
+        'android_tickets': android,
+        'platform_accuracy': round(plat_acc, 4), 'theme_accuracy': round(theme_acc, 4),
+        'subtheme_accuracy': round(sub_acc, 4),
+        'tag_micro_precision': round(prec, 4), 'tag_micro_recall': round(rec, 4),
+        'per_tag': {k: {'precision': round(v[0] / max(v[0] + v[1], 1), 3), 'recall': round(v[0] / max(v[0] + v[2], 1), 3)}
+                    for k, v in sorted(per_tag.items())},
+        'mac_by_theme': dict(Counter(mac['theme']).most_common()),
+        'template_lines_removed': template_lines,
+        'releases': rel,
+        'pii_rows_before_scrub': dict(pii_before), 'pii_rows_after_scrub': dict(pii_after),
+        'checks': {k: bool(v) for k, v in checks.items()},
+    }
+    res['passed'] = all(res['checks'].values())
+    misses = mac[mac['theme'] != mac['true_theme']]
+    if len(misses):
+        res['theme_confusions_top5'] = [f'{t} -> {p}: {n}' for (t, p), n in
+                                        Counter(zip(misses['true_theme'], misses['theme'])).most_common(5)]
+    return res
+
+
+def run_check(export: list[str | Path], truth: str | Path, expected: str | Path, rules_dir: str | Path) -> dict:
+    rules = load_rules(rules_dir)
+    df, rep = load_exports([str(p) for p in export])
+    if df is None:
+        raise SystemExit('cannot analyze: ' + '; '.join(rep.problems()))
+    out, info = analyze(df, rules)
+    truth_df = pd.read_csv(truth, dtype=str).fillna('')
+    res = score(out, rules, truth_df, json.loads(Path(expected).read_text()), info.template_lines)
+    res['seconds'] = info.seconds
+    return res

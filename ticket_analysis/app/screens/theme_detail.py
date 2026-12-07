@@ -1,0 +1,79 @@
+"""Screen 3: one theme in depth."""
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+from ...pipeline import metrics as M
+from ...pipeline.privacy import scrub
+from .. import charts, state
+
+
+def render():
+    st.title('Theme detail')
+    df = state.filtered()
+    themes = df['theme'].value_counts().index.tolist()
+    if not themes:
+        st.warning('No tickets match the current filters.')
+        st.stop()
+    pre = (st.session_state.get('drill') or {}).get('theme')
+    theme = st.selectbox('Theme', themes, index=themes.index(pre) if pre in themes else 0)
+    t = df[df['theme'] == theme]
+    row = M.theme_table(t).iloc[0]
+    c = st.columns(3) + st.columns(3)
+    c[0].metric('Tickets', f'{len(t):,}')
+    c[1].metric('Share of all filtered', f'{len(t) / len(df):.1%}')
+    c[2].metric('Escalation rate', f'{row["escalation_rate"]:.1%}')
+    c[3].metric('Repeat share (30 days)', f'{row["repeat_share"]:.1%}',
+                help='Tickets whose asset had another ticket in the previous 30 days.')
+    c[4].metric('Low-information', f'{int(t["low_info"].sum()):,}',
+                help='Close notes say nothing and no tag was found; these are not guessed.')
+
+    left = right = st.container()
+    with left:
+        st.subheader('Sub-themes')
+        st.caption('Click a bar to open its tickets.')
+        sub = t['subtheme'].value_counts().rename_axis('subtheme').rename('tickets').reset_index()
+        ev = st.plotly_chart(charts.hbar(sub, 'subtheme', 'tickets'),
+                             on_select='rerun', selection_mode='points', key='td_sub', width='stretch')
+        pts = state.selected_points(ev)
+        if pts:
+            state.drill('explorer', theme=theme, subtheme=pts[0]['y'])
+    with right:
+        st.subheader('Tag rates')
+        st.caption('Share of the theme\'s tickets carrying each tag. Click a bar to open its tickets.')
+        tr = M.tag_rates(t, None)
+        if tr.empty:
+            st.info('No tags in this theme.')
+        else:
+            ev2 = st.plotly_chart(charts.hbar(tr, 'tag', 'rate', '', '{:.0%}'), on_select='rerun', selection_mode='points', key='td_tag',
+                                  width='stretch')
+            pts = state.selected_points(ev2)
+            if pts:
+                state.drill('explorer', theme=theme, tag=pts[0]['y'])
+
+    st.subheader('Trend')
+    freq = st.radio('Interval', ['week', 'month'], horizontal=True, key='td_freq')
+    tr2 = M.trend(t, freq)
+    st.plotly_chart(charts.trend(tr2, freq), width='stretch')
+
+    k1, k2 = st.columns(2)
+    with k1:
+        st.subheader('Knowledge articles cited')
+        st.dataframe(M.kb_table(t), hide_index=True, width='stretch')
+    with k2:
+        st.subheader('Classification basis')
+        st.dataframe(t['theme_basis'].value_counts().rename_axis('basis').rename('tickets').reset_index(),
+                     hide_index=True, width='stretch')
+
+    st.subheader('Evidence snippets')
+    st.caption('Text around each tag match, personal data scrubbed. Up to 5 per tag.')
+    rows = []
+    for num, ev in zip(t['Number'], t['tag_evidence']):
+        for tag, snip in ev.items():
+            rows.append({'tag': tag, 'ticket': num, 'snippet': scrub(snip)})
+    if rows:
+        evd = pd.DataFrame(rows).groupby('tag').head(5).sort_values('tag')
+        st.dataframe(evd, hide_index=True, width='stretch')
+    else:
+        st.info('No evidence: no tags matched in this theme.')

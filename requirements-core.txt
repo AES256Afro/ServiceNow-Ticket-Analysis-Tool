@@ -1,0 +1,9 @@
+# Core set for restricted machines: pipeline, CLI check, workbook and static HTML snapshot.
+# No Streamlit or Plotly needed.
+pandas==3.1.2
+numpy==2.5.5
+openpyxl==3.1.5
+et-xmlfile==2.0.0
+pyyaml==6.0.4
+python-dateutil==4.0.0
+tzdata==2026.6

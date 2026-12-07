@@ -1,0 +1,86 @@
+"""Screen 4: tickets per business day before, during and after a release."""
+from __future__ import annotations
+
+import datetime as dt
+
+import pandas as pd
+import streamlit as st
+
+from ...pipeline.releases import breakdown, phase_days, rank_releases, release_impact, windows_for
+from .. import charts, state
+
+
+def render():
+    st.title('Release impact')
+    df = state.require_data()
+    # All loaded data, not only the analysis window: baselines reach back before the window.
+    mac = state.filtered(df, use_window=False)
+    mac = mac[mac['platform'] == 'macOS']
+    st.caption('Mac tickets per business day. Uses all loaded dates; site, group, model and tag filters apply.')
+    rules = state.current_rules()
+    configured = list(rules.releases.get('releases') or [])
+
+    c1, c2, c3 = st.columns([2, 1, 1])
+    names = [r['name'] for r in configured] + ['Custom date…']
+    pick = c1.selectbox('Release', names)
+    if pick == 'Custom date…':
+        d = c1.date_input('Release or change date', value=mac['Created'].max().date() - dt.timedelta(days=60))
+        cname = c1.text_input('Label', value='Custom change')
+        rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
+    else:
+        rel = next(r for r in configured if r['name'] == pick)
+    baseline_days = c2.number_input('Baseline business days', 5, 60, 20, key='ri_base')
+    window_days = c3.number_input('Window business days', 1, 40, int(rel['rollout_business_days']), key='ri_win')
+    after_days = c3.number_input('After business days', 0, 60, int(baseline_days), key='ri_after')
+
+    rel = {**rel, 'rollout_business_days': int(window_days)}
+    all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
+    imp = release_impact(mac, all_rel, int(baseline_days), None, int(after_days))
+    me = imp[imp['name'] == rel['name']].iloc[0]
+
+    st.subheader('Phase comparison')
+    wins = windows_for(all_rel)
+    ph = phase_days(rel, wins, int(baseline_days), int(after_days))
+    daily = mac.groupby(mac['Created'].dt.date).size()
+    phase_rows = []
+    for name, days in (('Before (baseline)', ph['baseline']), ('During (window)', ph['window']), ('After', ph['after'])):
+        days = [d for d in days if d <= mac['Created'].max().date()]
+        n = sum(int(daily.get(d, 0)) for d in days)
+        phase_rows.append({'phase': name, 'first day': days[0] if days else None, 'last day': days[-1] if days else None,
+                           'business days': len(days), 'tickets': n,
+                           'tickets per business day': round(n / len(days), 1) if days else None})
+    st.dataframe(pd.DataFrame(phase_rows), hide_index=True, width='stretch')
+    m = st.columns(3)
+    m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if me['pct_change'] is not None else 'n/a')
+    m[1].metric('Excess tickets in window', f'{me["excess_tickets"]:+,}' if me['excess_tickets'] is not None else 'n/a')
+    m[2].metric('After vs baseline per day',
+                f'{me["after_per_day"] - me["baseline_per_day"]:+.1f}' if me['after_per_day'] is not None else 'n/a')
+
+    span = ph['baseline'] + ph['window'] + ph['after']
+    if span:
+        dd = pd.DataFrame({'day': pd.to_datetime(span)})
+        dd['tickets'] = [int(daily.get(d, 0)) for d in span]
+        fig = charts.trend(dd, 'day', markers=[(ph['window'][0], rel['name'])], title='Mac tickets per business day')
+        fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor='#b44d12',
+                      opacity=0.08, line_width=0, annotation_text='window', annotation_position='bottom left')
+        st.plotly_chart(fig, width='stretch')
+
+    st.subheader('Change by theme')
+    bt = breakdown(mac, rel, all_rel, 'theme', int(baseline_days))
+    ev = st.plotly_chart(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
+                                     '{:+,.0f}'), on_select='rerun', selection_mode='points', key='ri_theme',
+                         width='stretch')
+    pts = state.selected_points(ev)
+    if pts:
+        state.drill('explorer', theme=pts[0]['y'], start=str(ph['window'][0]), end=str(ph['window'][-1]),
+                    platform='macOS')
+    st.dataframe(bt, hide_index=True, width='stretch')
+    with st.expander('Change by sub-theme'):
+        st.dataframe(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], int(baseline_days)),
+                     hide_index=True, width='stretch')
+
+    st.subheader('Rollout ranking')
+    st.caption('All configured releases with the baseline length above and each release\'s own window, '
+               'ranked by excess tickets.')
+    rank = rank_releases(release_impact(mac, configured, int(baseline_days))) if configured else pd.DataFrame()
+    st.dataframe(rank, hide_index=True, width='stretch')

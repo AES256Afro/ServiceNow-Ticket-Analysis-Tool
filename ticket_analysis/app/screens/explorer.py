@@ -1,0 +1,98 @@
+"""Screen 6: searchable, filterable ticket table with full text and scrubbed CSV export."""
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+from ...pipeline.privacy import scrub_frame
+from .. import state
+
+SHOW = ['Number', 'Created', 'platform', 'theme', 'subtheme', 'mobile_theme', 'theme_basis', 'tags', 'low_info',
+        'Short description', 'Category 3', 'Location', 'Assignment Group', 'model', 'asset_id', 'source_file']
+
+
+def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
+    out = df
+    for key, col in (('theme', 'theme'), ('subtheme', 'subtheme'), ('platform', 'platform'), ('asset', 'asset_id')):
+        if drill.get(key):
+            out = out[out[col] == drill[key]]
+    if drill.get('tag'):
+        out = out[out['tags'].map(lambda ts: drill['tag'] in ts)]
+    if drill.get('week'):
+        out = out[out['week'] == pd.Timestamp(drill['week'])]
+    if drill.get('start'):
+        out = out[out['Created'] >= pd.Timestamp(drill['start'])]
+    if drill.get('end'):
+        out = out[out['Created'] < pd.Timestamp(drill['end']) + pd.Timedelta(days=1)]
+    return out
+
+
+def render():
+    st.title('Ticket explorer')
+    drill = st.session_state.get('drill') or {}
+    # A drill from the release screen targets a window that may lie outside the analysis window.
+    df = state.filtered(use_window=not (drill.get('start') or drill.get('asset')))
+    if drill:
+        st.info('Opened from a chart: ' + ', '.join(f'{k} = {v}' for k, v in drill.items()))
+        if st.button('Clear chart filter'):
+            st.session_state.pop('drill', None)
+            st.rerun()
+        df = apply_drill(df, drill)
+
+    c = st.columns([2, 1, 1, 1])
+    q = c[0].text_input('Search all text (case-insensitive)', key='ex_q')
+    themes = c[1].multiselect('Theme', sorted(df['theme'].unique()), key='ex_theme')
+    subs = c[2].multiselect('Sub-theme', sorted(df['subtheme'].unique()), key='ex_sub')
+    basis = c[3].multiselect('Basis', sorted(df['theme_basis'].unique()), key='ex_basis')
+    c2 = st.columns([1, 1, 2])
+    tags = c2[0].multiselect('Tag', sorted({t for ts in df['tags'] for t in ts}), key='ex_tag')
+    low = c2[1].selectbox('Low-information', ['any', 'only low-information', 'exclude'], key='ex_low')
+    if themes:
+        df = df[df['theme'].isin(themes)]
+    if subs:
+        df = df[df['subtheme'].isin(subs)]
+    if basis:
+        df = df[df['theme_basis'].isin(basis)]
+    if tags:
+        df = df[df['tags'].map(lambda ts: bool(set(tags) & set(ts)))]
+    if low != 'any':
+        df = df[df['low_info'] == (low == 'only low-information')]
+    if q:
+        hay = (df['Number'] + ' ' + df['Short description'] + ' ' + df['Description'] + ' ' + df['Close notes']
+               + ' ' + df['Work notes'] + ' ' + df['Additional comments'])
+        df = df[hay.str.contains(q, case=False, regex=False)]
+
+    st.write(f'**{len(df):,}** tickets')
+    view = df.sort_values('Created', ascending=False)[SHOW].copy()
+    view['tags'] = view['tags'].map(', '.join)
+    ev = st.dataframe(view, hide_index=True, width='stretch', height=420, on_select='rerun',
+                      selection_mode='single-row', key='ex_table')
+
+    scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
+                           help='Replaces emails, phone numbers and ticket numbers with placeholders.')
+    full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
+    out = df.sort_values('Created', ascending=False)[full_cols].copy()
+    out['tags'] = out['tags'].map(';'.join)
+    if scrub_on:
+        out = scrub_frame(out)
+    else:
+        st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
+    st.download_button('Download filtered rows as CSV', out.to_csv(index=False).encode(), 'tickets.csv', 'text/csv')
+
+    rows = ev.selection.rows if ev and ev.selection else []
+    if rows:
+        r = df.loc[df.sort_values('Created', ascending=False).index[rows[0]]]
+        st.divider()
+        st.subheader(f'{r["Number"]}: {r["Short description"]}')
+        st.caption(f'{r["Created"]} · {r["Location"]} · {r["Assignment Group"]} · {r["Asset"]} · '
+                   f'{r["State"]}' + (f' ({r["State reason"]})' if r['State reason'] else '') + f' · source {r["source_file"]}')
+        st.write(f'**Platform** {r["platform"]} · **Theme** {r["theme"]} ({r["theme_basis"]}) · '
+                 f'**Sub-theme** {r["subtheme"]} · **Tags** {", ".join(r["tags"]) or "none"}'
+                 + (' · **low-information**' if r['low_info'] else ''))
+        if r['tag_evidence']:
+            st.markdown('**Tag evidence**\n' + '\n'.join(f'- `{k}`: {v}' for k, v in r['tag_evidence'].items()))
+        for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
+            with st.expander(col, expanded=col in ('Description', 'Close notes')):
+                st.text(r[col] or '(empty)')
+        with st.expander('Work notes after template cleaning'):
+            st.text(r['clean_work_notes'] or '(empty)')

@@ -1,0 +1,134 @@
+"""Aggregate tables: themes, sub-themes, tags, trends, repeat devices and follow-up chains."""
+from __future__ import annotations
+
+from collections import Counter
+
+import pandas as pd
+
+FOLLOWUP_DAYS = 30
+
+
+def add_repeat_flags(df: pd.DataFrame, days: int = FOLLOWUP_DAYS) -> pd.DataFrame:
+    """repeat_30d: the same asset had another ticket in the previous `days` days.
+
+    The asset ID stands in for the caller, since exports have no caller column.
+    """
+    out = df.copy()
+    has_asset = out['asset_id'] != ''
+    s = out.loc[has_asset].sort_values(['asset_id', 'Created'])
+    prev = s.groupby('asset_id')['Created'].shift(1)
+    flag = (s['Created'] - prev) <= pd.Timedelta(days=days)
+    out['repeat_30d'] = False
+    out.loc[flag.index, 'repeat_30d'] = flag.fillna(False).astype(bool)
+    return out
+
+
+def overview_stats(df: pd.DataFrame) -> dict:
+    mac = df[df['platform'] == 'macOS']
+    mob = df[df['platform'] == 'mobile']
+    return {
+        'tickets': len(df),
+        'mac_tickets': len(mac),
+        'unique_mac_assets': int(mac.loc[mac['asset_id'] != '', 'asset_id'].nunique()),
+        'mobile_tickets': len(mob),
+        'mobile_by_device': mob['subtheme'].value_counts().to_dict(),
+        'windows_tickets': int((df['platform'] == 'windows').sum()),
+        'escalated_share': round(float(df['escalated'].mean()), 3) if len(df) else 0.0,
+        'low_info_tickets': int(df['low_info'].sum()),
+    }
+
+
+def theme_table(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
+    if 'repeat_30d' not in df:
+        df = add_repeat_flags(df)
+    if df.empty:
+        return pd.DataFrame(columns=[by, 'tickets', 'share', 'unique_assets', 'escalation_rate', 'repeat_share',
+                                     'reopen_rate', 'low_info_share', 'avg_reassignments'])
+    g = df.groupby(by)
+    t = pd.DataFrame({
+        'tickets': g.size(),
+        'unique_assets': g['asset_id'].nunique(),
+        'escalation_rate': g['escalated'].mean().round(3),
+        'repeat_share': g['repeat_30d'].mean().round(3),
+        'reopen_rate': g['reopens'].apply(lambda s: (s.fillna(0) > 0).mean()).round(3),
+        'low_info_share': g['low_info'].mean().round(3),
+        'avg_reassignments': g['reassignments'].mean().round(2),
+    })
+    t.insert(1, 'share', (t['tickets'] / t['tickets'].sum()).round(3))
+    return t.sort_values('tickets', ascending=False).reset_index()
+
+
+def tag_rates(df: pd.DataFrame, by: str | None = 'theme') -> pd.DataFrame:
+    """Tag counts and the share of tickets in each group that carry the tag."""
+    rows = []
+    groups = df.groupby(by) if by else [('All', df)]
+    for key, sub in groups:
+        n = len(sub)
+        c = Counter(t for tags in sub['tags'] for t in tags)
+        for tag, k in c.items():
+            rows.append({by or 'group': key, 'tag': tag, 'tickets': k, 'rate': round(k / n, 3) if n else 0.0})
+    cols = [by or 'group', 'tag', 'tickets', 'rate']
+    return pd.DataFrame(rows, columns=cols).sort_values([cols[0], 'tickets'], ascending=[True, False]).reset_index(drop=True)
+
+
+def tag_matrix(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
+    """Wide table: rows are groups, columns are tags, cells are the rate."""
+    r = tag_rates(df, by)
+    if r.empty:
+        return pd.DataFrame()
+    return r.pivot_table(index=by, columns='tag', values='rate', fill_value=0.0)
+
+
+def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None) -> pd.DataFrame:
+    col = 'week' if freq == 'week' else 'month'
+    keys = [col] + ([by] if by else [])
+    return df.groupby(keys).size().rename('tickets').reset_index()
+
+
+def tickets_per_asset(df: pd.DataFrame) -> pd.DataFrame:
+    per = df.loc[df['asset_id'] != ''].groupby('asset_id').size()
+    dist = per.value_counts().sort_index()
+    return pd.DataFrame({'tickets_per_asset': dist.index, 'assets': dist.values})
+
+
+def top_assets(df: pd.DataFrame, n: int = 25) -> pd.DataFrame:
+    d = df.loc[df['asset_id'] != '']
+    if d.empty:
+        return pd.DataFrame(columns=['asset_id', 'model', 'tickets', 'themes', 'first', 'last'])
+    g = d.groupby('asset_id')
+    t = pd.DataFrame({
+        'model': g['model'].first(),
+        'tickets': g.size(),
+        'themes': g['theme'].agg(lambda s: '; '.join(f'{k} ({v})' for k, v in s.value_counts().items())),
+        'first': g['Created'].min(),
+        'last': g['Created'].max(),
+    })
+    return t.sort_values(['tickets', 'last'], ascending=[False, False]).head(n).reset_index()
+
+
+def followup_pairs(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme') -> pd.DataFrame:
+    """Consecutive tickets on one asset no more than `days` apart."""
+    d = df.loc[df['asset_id'] != ''].sort_values(['asset_id', 'Created'])
+    nxt = d.groupby('asset_id').shift(-1)
+    gap = nxt['Created'] - d['Created']
+    keep = gap <= pd.Timedelta(days=days)
+    return pd.DataFrame({'asset_id': d.loc[keep, 'asset_id'], 'from': d.loc[keep, by], 'to': nxt.loc[keep, by],
+                         'from_number': d.loc[keep, 'Number'], 'to_number': nxt.loc[keep, 'Number'],
+                         'gap_days': (gap[keep].dt.total_seconds() / 86400).round(1)})
+
+
+def followup_matrix(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme') -> pd.DataFrame:
+    p = followup_pairs(df, days, by)
+    if p.empty:
+        return pd.DataFrame()
+    return pd.crosstab(p['from'], p['to'])
+
+
+def kb_table(df: pd.DataFrame) -> pd.DataFrame:
+    c = Counter(kb for kbs in df['kb_articles'] for kb in kbs)
+    return pd.DataFrame([{'article': k, 'title': t, 'tickets': n} for (k, t), n in c.most_common()],
+                        columns=['article', 'title', 'tickets'])
+
+
+def basis_table(df: pd.DataFrame) -> pd.DataFrame:
+    return df.groupby(['theme', 'theme_basis']).size().unstack(fill_value=0).reset_index()

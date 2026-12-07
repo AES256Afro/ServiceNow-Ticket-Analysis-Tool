@@ -1,0 +1,81 @@
+"""Screen 5: repeat devices and 30-day follow-up chains."""
+from __future__ import annotations
+
+import plotly.express as px
+import streamlit as st
+
+from ...pipeline import metrics as M
+from .. import charts, state
+
+
+def render():
+    st.title('Repeat devices')
+    st.caption('The asset ID stands in for the user, because exports have no caller column.')
+    df = state.filtered()
+    platform = st.radio('Platform', ['macOS', 'All'], horizontal=True, key='rd_plat')
+    d = df if platform == 'All' else df[df['platform'] == 'macOS']
+    if d.empty:
+        st.warning('No tickets match the current filters.')
+        st.stop()
+
+    left, right = st.columns(2)
+    with left:
+        dist = M.tickets_per_asset(d)
+        fig = px.bar(dist, x='tickets_per_asset', y='assets', text='assets',
+                     labels={'tickets_per_asset': 'tickets per asset', 'assets': 'assets'},
+                     title='Assets by number of tickets')
+        fig.update_traces(marker_color=charts.BAR, textposition='outside', cliponaxis=False)
+        fig.update_xaxes(dtick=1)
+        fig.update_layout(height=320, margin=dict(l=10, r=10, t=40, b=10), plot_bgcolor='white')
+        st.plotly_chart(fig, width='stretch')
+    with right:
+        n_assets = d.loc[d['asset_id'] != '', 'asset_id'].nunique()
+        multi = int((dist.loc[dist['tickets_per_asset'] > 1, 'assets']).sum())
+        st.metric('Assets with tickets', f'{n_assets:,}')
+        st.metric('Assets with more than one ticket', f'{multi:,}', f'{multi / max(n_assets, 1):.1%} of assets',
+                  delta_color='off')
+        st.metric('Tickets that repeat within 30 days', f'{d["repeat_30d"].mean():.1%}')
+
+    st.subheader('Top assets')
+    top = M.top_assets(d, 50)
+    ev = st.dataframe(top, hide_index=True, width='stretch', on_select='rerun', selection_mode='single-row',
+                      key='rd_top')
+    sel_rows = ev.selection.rows if ev and ev.selection else []
+
+    st.subheader('Which theme follows which within 30 days')
+    fm = M.followup_matrix(d)
+    if fm.empty:
+        st.info('No follow-up pairs in the current selection.')
+    else:
+        ev2 = st.plotly_chart(charts.heatmap(fm, 'Rows: ticket theme. Columns: the same asset\'s next ticket within '
+                                                 '30 days. Click a cell for the pairs.'),
+                              on_select='rerun', selection_mode='points', key='rd_fm', width='stretch')
+        pts = state.selected_points(ev2)
+        pairs = M.followup_pairs(d)
+        if pts:
+            frm, to = pts[0]['y'], pts[0]['x']
+            st.write(f'**{frm} → {to}**')
+            st.dataframe(pairs[(pairs['from'] == frm) & (pairs['to'] == to)], hide_index=True, width='stretch')
+        with st.expander('Matrix as a table'):
+            st.dataframe(fm, width='stretch')
+
+    st.subheader('Ticket timeline for one asset')
+    assets = top['asset_id'].tolist()
+    pre = top.iloc[sel_rows[0]]['asset_id'] if sel_rows else None
+    asset = st.selectbox('Asset (top assets; select a row above to pick one)', assets,
+                         index=assets.index(pre) if pre in assets else 0) if assets else None
+    typed = st.text_input('…or type any asset ID')
+    asset = typed.strip() or asset
+    if asset:
+        tl = d[d['asset_id'] == asset].sort_values('Created')
+        if tl.empty:
+            st.info('No tickets for that asset in the current selection.')
+        else:
+            fig = px.scatter(tl, x='Created', y='theme', text='subtheme', hover_data=['Number', 'Short description'])
+            fig.update_traces(textposition='top center', marker=dict(size=11, color='#2f6f9f'))
+            fig.update_layout(height=max(260, 50 * tl['theme'].nunique() + 120), margin=dict(l=10, r=10, t=20, b=10))
+            st.plotly_chart(fig, width='stretch')
+            st.dataframe(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']],
+                         hide_index=True, width='stretch')
+            if st.button('Open these tickets in the explorer'):
+                state.drill('explorer', asset=asset)

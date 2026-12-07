@@ -1,0 +1,78 @@
+"""Rule order, validation and versioned saves."""
+import shutil
+
+import pytest
+import yaml
+
+from ticket_analysis.acceptance import score
+from ticket_analysis.app.screens.rule_tuning import preview
+from ticket_analysis.pipeline.metrics import add_repeat_flags
+from ticket_analysis.pipeline.rules import RulesError, history_versions, load_rules, rules_from_texts, save_rules
+from ticket_analysis.pipeline.run import analyze
+
+from .conftest import RULES_EXAMPLE
+
+
+def _swap_first_two(texts):
+    th = yaml.safe_load(texts['themes'])
+    kr = th['keyword_rules']
+    kr[0], kr[1] = kr[1], kr[0]
+    # Put the broad Account rule ahead of everything: generic-category tickets drift to it.
+    kr.insert(0, kr.pop())
+    return dict(texts, themes=yaml.safe_dump(th, sort_keys=False))
+
+
+def test_rule_order_matters(raw, example_rules, truth):
+    exp = {'android_tickets': 15, 'planted_releases': []}
+    base_out, _ = analyze(raw, example_rules)
+    swapped = rules_from_texts(_swap_first_two(example_rules.texts))
+    new_out, _ = analyze(raw, swapped)
+    before = score(base_out, example_rules, truth, exp, 0)['theme_accuracy']
+    after = score(new_out, swapped, truth, exp, 0)['theme_accuracy']
+    assert after < before
+
+    moved, _, flows, sample, _ = preview(add_repeat_flags(base_out), _swap_first_two(example_rules.texts))
+    assert moved > 0
+    assert flows['tickets'].sum() == moved
+    assert set(flows['to']) >= {'Account lockout & password reset'}
+    assert len(sample) == moved
+
+
+def test_status_update_goes_to_admin(example_rules):
+    from ticket_analysis.pipeline.classify import ThemeClassifier
+    tc = ThemeClassifier.from_rules(example_rules.themes)
+    assert tc('MacOS', 'Ticket status update', '') == ('Ticket follow-up & admin', 'keyword-short')
+    assert tc('Disk Encryption', 'anything', '') == ('FileVault recovery & password sync', 'category')
+    assert tc('Other', 'nothing useful', 'user forgot the FileVault password')[1] == 'keyword-long'
+    assert tc('', 'zzz', 'zzz') == ('Other / unclassified', 'none')
+
+
+def test_version_mismatch_rejected(example_rules):
+    texts = dict(example_rules.texts)
+    texts['tags'] = texts['tags'].replace('version: example-1', 'version: other')
+    with pytest.raises(RulesError, match='disagree on version'):
+        rules_from_texts(texts)
+
+
+def test_bad_regex_rejected(example_rules):
+    texts = dict(example_rules.texts, tags=example_rules.texts['tags'] + '\n  broken: "(unclosed"\n')
+    with pytest.raises(RulesError, match='broken'):
+        rules_from_texts(texts)
+
+
+def test_save_new_version_keeps_history(tmp_path):
+    d = tmp_path / 'rules'
+    shutil.copytree(RULES_EXAMPLE, d)
+    r = load_rules(d)
+    texts = dict(r.texts, releases=r.texts['releases'].replace('rollout_business_days: 8', 'rollout_business_days: 9'))
+    new = save_rules(texts, d, 'example-1.1', note='longer Alpha window', author='tester')
+    assert new.version == 'example-1.1'
+    reloaded = load_rules(d)
+    assert reloaded.version == 'example-1.1'
+    assert reloaded.releases['releases'][0]['rollout_business_days'] == 9
+    assert history_versions(d) == ['example-1']
+    assert load_rules(d / 'history' / 'example-1').version == 'example-1'
+    log = yaml.safe_load((d / 'changelog.yaml').read_text())
+    assert log[-1]['version'] == 'example-1.1' and log[-1]['author'] == 'tester'
+    with pytest.raises(RulesError):
+        save_rules(texts, d, 'example-1.1')

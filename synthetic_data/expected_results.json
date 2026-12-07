@@ -1,0 +1,81 @@
+{
+  "seed": 7,
+  "rows": 6000,
+  "date_min": "2031-01-06 07:17:26",
+  "date_max": "2031-12-31 17:45:39",
+  "by_platform": {
+    "macOS": 5771,
+    "windows": 54,
+    "mobile": 175
+  },
+  "android_tickets": 15,
+  "mac_by_theme": {
+    "Microsoft 365 apps on Mac": 679,
+    "macOS updates & compliance": 672,
+    "FileVault recovery & password sync": 614,
+    "Hardware, peripherals & refresh": 548,
+    "Elevated privileges & software installs": 544,
+    "Network access: Wi-Fi, NAC & VPN": 504,
+    "Other applications": 432,
+    "Smart card login & exemptions": 429,
+    "Account lockout & password reset": 387,
+    "Keychain, SSO & certificates": 364,
+    "Ticket follow-up & admin": 226,
+    "Printing (Mac side)": 219,
+    "Backup": 153
+  },
+  "planted_releases": [
+    {
+      "name": "Release Alpha",
+      "start": "2031-02-11",
+      "business_days": 8,
+      "extra_tickets_per_business_day": {
+        "filevault": 3,
+        "updates": 5
+      },
+      "extra_tickets_total": 64
+    },
+    {
+      "name": "Release Bravo",
+      "start": "2031-05-13",
+      "business_days": 9,
+      "extra_tickets_per_business_day": {
+        "filevault": 7,
+        "updates": 6,
+        "keychain": 3
+      },
+      "extra_tickets_total": 144
+    },
+    {
+      "name": "Configuration Change Charlie",
+      "start": "2031-11-04",
+      "business_days": 7,
+      "extra_tickets_per_business_day": {
+        "filevault": 4,
+        "account": 2
+      },
+      "extra_tickets_total": 42
+    }
+  ],
+  "tag_counts": {
+    "self_service_fix": 984,
+    "filevault_recovery": 530,
+    "keychain_reset": 462,
+    "password_out_of_sync": 333,
+    "compliance_scan_wait": 278,
+    "network_profile_reset": 270,
+    "smartcard_pairing": 234,
+    "account_unlock": 221,
+    "vpn_reinstall": 176,
+    "device_replaced": 161,
+    "privilege_group_fix": 152,
+    "no_response": 139,
+    "badge_update": 123,
+    "local_admin_reset": 97,
+    "exemption_granted": 90,
+    "reader_replaced": 87,
+    "reimage": 61,
+    "mdm_policy_wait": 49,
+    "known_problem": 38
+  }
+}

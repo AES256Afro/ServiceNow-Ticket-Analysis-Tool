@@ -1,0 +1,121 @@
+# Ticket Analysis Tool
+
+Local tool for classifying and exploring helpdesk incident exports from a Mac fleet (with a small
+mobile slice). Classification is rules-based and lives in versioned YAML; a Streamlit app on
+`127.0.0.1` explores the results, and a static HTML snapshot shares aggregates without any ticket text.
+
+Built from the offsite kit spec in [docs/HANDOFF.md](docs/HANDOFF.md). All data in this repository is
+synthetic (fictional year 2031). Real ticket exports never go in this repository.
+
+## Quick start
+
+```bash
+./setup.sh                                  # .venv in the project folder, pinned packages
+.venv/bin/python -m ticket_analysis check   # acceptance check against synthetic ground truth
+./run.sh                                    # app at http://127.0.0.1:8501
+```
+
+On the Load data screen, drop one or more `.xlsx` exports or click **Load the bundled synthetic export**.
+
+Requires Python 3.11 or newer (tested on 3.13 and 3.14). Where Streamlit cannot be installed,
+`./setup.sh --core` installs only pandas, openpyxl and pyyaml; the check, workbook and static snapshot
+still work. For an offline install, put wheel files in `./wheels` before running `setup.sh`.
+
+## Command line
+
+```bash
+python -m ticket_analysis check [--export a.xlsx b.xlsx] [--rules rules_example] [--json out.json]
+python -m ticket_analysis snapshot    --export export.xlsx --out snapshot.html [--start 2031-07-01 --end 2031-12-31]
+python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
+python -m ticket_analysis methodology --export export.xlsx --out methodology.md
+```
+
+`check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
+matches `reference/reference_results.json` exactly.
+
+## Screens
+
+| Screen | What it does |
+|---|---|
+| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Default window: last 180 days. |
+| Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes; weekly trend with release markers. Bars and points open the explorer. |
+| Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
+| Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
+| Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days, timeline for any asset. |
+| Ticket explorer | Search and filter; shows platform, theme, sub-theme, basis, tags; full text of a selected row; CSV export scrubbed by default. |
+| Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, save as a new version. Spot-check mode for accuracy on real data. |
+| Export | Workbook of every table, static HTML snapshot, methodology note. |
+
+The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen.
+Release impact ignores the date window, because baselines reach back before it.
+
+## Rules
+
+`ticket_analysis/rules/` holds the active rule set: `themes.yaml`, `subthemes.yaml`, `tags.yaml`,
+`releases.yaml` and `mobile.yaml`. All files share one `version` string, recorded in every run and export.
+`rules_example/` is the kit's original set (version `example-1`), kept unchanged for the acceptance check.
+
+Order of evaluation:
+1. Platform (mobile model, mobile category or the "Type of Device" description line; then Windows; else macOS).
+2. Theme for macOS: specific `Category 3` from `category_map`, then ordered `keyword_rules` on the short
+   description, then on description plus close notes. The basis is kept per ticket.
+3. Sub-theme: ordered per-theme rules on short description plus the first 400 characters of the description.
+4. Template cleaning of work notes and comments (never close notes), then tags over close notes plus cleaned notes.
+5. Close notes that say nothing ("Resolved.") with no tag are reported as low-information, not guessed.
+
+Mobile tickets keep the out-of-scope platform theme in `theme` and get a `mobile_theme` (enrollment,
+compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
+
+Saving from the Rule tuning screen writes the new files in place, moves the previous version to
+`rules/history/<version>/`, and appends who, when and why to `rules/changelog.yaml`.
+
+## Privacy
+
+- The app binds to `127.0.0.1`, usage statistics are off (`.streamlit/config.toml`), and nothing loads from a CDN.
+- No ticket data is sent anywhere. Classification is regex rules on purpose.
+- Working data is cached in `.cache/` in the project folder; **Clear cached data** on the Load screen deletes it.
+- Every CSV, workbook and HTML export passes through `privacy.scrub()` (emails, phone numbers, ticket numbers).
+- The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
+  phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.
+
+## Tests
+
+```bash
+.venv/bin/python -m pytest ticket_analysis/tests
+```
+
+Covers the section 10 pipeline checks (exact match with the reference), a regenerated export
+(`--seed 11 --rows 12000`, also timed against the 30 s limit), rule order, a missing column, split
+files, scrubbing and the snapshot PII test, plus a headless render of every screen.
+
+Measured on the synthetic data: 6,000 rows classify in 0.3 s; 12,000 rows load and classify in about 2 s.
+
+## Layout
+
+```
+ticket_analysis/
+  pipeline/   load, clean, classify, subthemes, tags, metrics, releases, privacy, rules, run
+  rules/      active YAML rule set (+ history/, changelog.yaml after the first save)
+  app/        streamlit_app.py, state.py, charts.py, screens/ (one module per screen)
+  export/     workbook.py, static_html.py, methodology.py, common.py
+  tests/
+  acceptance.py   scoring against ground truth
+synthetic_data/  generator, 6,000-row export (seed 7), ground truth, expected results
+rules_example/   kit rules, version example-1
+reference/       kit reference pipeline and its results
+docs/HANDOFF.md  build spec
+```
+
+## Decisions on the spec's open questions
+
+- Chart library: Plotly in the app (Streamlit bundles plotly.js, so it works offline). The static
+  snapshot uses plain inline SVG so it needs no chart library at all.
+- Rule storage: YAML plus `changelog.yaml` and a `history/` copy of every superseded version.
+- Snapshot target: static HTML, plus the xlsx workbook as a feed for existing report templates.
+
+## Onsite swap
+
+1. Replace `ticket_analysis/rules/*.yaml` with the organization's rules and give them a new version string.
+2. Run the pipeline on the real export and compare counts with the internal reference analysis.
+3. Load real exports from their own location through the app. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
+4. Keep `synthetic_data/` and the tests as CI, so CI never needs real data.

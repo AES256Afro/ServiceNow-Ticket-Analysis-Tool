@@ -1,0 +1,41 @@
+"""Entry point: streamlit run ticket_analysis/app/streamlit_app.py (see run.sh)."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+# Streamlit puts this file's folder on sys.path, not the project root.
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import streamlit as st  # noqa: E402
+
+from ticket_analysis.app import state  # noqa: E402
+from ticket_analysis.app.screens import (explorer, export, load_data, overview, release_impact,  # noqa: E402
+                                       repeat_devices, rule_tuning, theme_detail)
+
+st.set_page_config(page_title='Ticket analysis', layout='wide')
+
+PAGES = {
+    'load': st.Page(load_data.render, title='Load data', url_path='load', default=True),
+    'overview': st.Page(overview.render, title='Overview', url_path='overview'),
+    'theme': st.Page(theme_detail.render, title='Theme detail', url_path='theme'),
+    'releases': st.Page(release_impact.render, title='Release impact', url_path='releases'),
+    'repeats': st.Page(repeat_devices.render, title='Repeat devices', url_path='repeats'),
+    'explorer': st.Page(explorer.render, title='Ticket explorer', url_path='explorer'),
+    'rules': st.Page(rule_tuning.render, title='Rule tuning', url_path='rules'),
+    'export': st.Page(export.render, title='Export', url_path='export'),
+}
+st.session_state['pages'] = PAGES
+
+nav = st.navigation(list(PAGES.values()))
+df = state.data()
+if df is not None and nav.title != 'Load data':
+    state.sidebar_filters(df)
+    if nav.title == 'Release impact':
+        st.sidebar.caption('The analysis window does not apply on this screen.')
+info = st.session_state.get('info')
+if info:
+    st.sidebar.caption(f'Rules {info.rules_version} · {info.rows:,} tickets loaded')
+nav.run()

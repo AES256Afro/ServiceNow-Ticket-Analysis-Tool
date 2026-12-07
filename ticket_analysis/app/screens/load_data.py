@@ -1,0 +1,92 @@
+"""Screen 1: load one or more exports, validate, pick the window and rules."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import streamlit as st
+
+from ... import DEFAULT_RULES_DIR, PROJECT_DIR
+from ...pipeline.rules import RulesError, load_rules
+from .. import state
+
+SAMPLE = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+
+
+def _show_report(rep, info=None):
+    if rep.problems():
+        for p in rep.problems():
+            st.error(f'Analysis blocked. {p}')
+        return
+    c = st.columns(2)
+    c[0].metric('Rows', f'{rep.rows:,}')
+    c[1].metric('Files', len(rep.files))
+    st.write(f'Date range: **{rep.date_min:%Y-%m-%d %H:%M}** to **{rep.date_max:%Y-%m-%d %H:%M}**')
+    st.caption('Rows per file: ' + ', '.join(f'{f} ({n:,})' for f, n in rep.rows_per_file.items()))
+    for w in rep.warnings():
+        st.warning(w)
+    if not rep.warnings():
+        st.success('No missing columns, duplicate incident numbers or rows without an asset.')
+    if info:
+        st.caption(f'Classified with rules {info.rules_version} in {info.seconds}s; '
+                   f'{info.template_lines} template lines found, {info.template_lines_removed:,} note lines removed '
+                   'before tagging.')
+
+
+def render():
+    st.title('Load data')
+    st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
+
+    with st.expander('Rules', expanded=False):
+        d = st.text_input('Rules folder', value=str(state.rules_dir()),
+                          help='Folder holding themes.yaml, tags.yaml, subthemes.yaml, releases.yaml '
+                               '(and optional mobile.yaml).')
+        if st.button('Use this rules folder'):
+            try:
+                st.session_state['rules'] = load_rules(d)
+                st.session_state['rules_dir'] = d
+                state.reanalyze()
+                st.success(f'Loaded rules version {st.session_state["rules"].version}')
+            except (RulesError, OSError) as e:
+                st.error(str(e))
+        if Path(d) != DEFAULT_RULES_DIR:
+            st.caption(f'Default rules: {DEFAULT_RULES_DIR}')
+    try:
+        rules = state.current_rules()
+    except (RulesError, OSError) as e:
+        st.error(f'Rules could not be loaded: {e}')
+        st.stop()
+    st.info(f'Rules version **{rules.version}** will be applied (from `{rules.source}`).')
+
+    ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True)
+    c1, c2 = st.columns([1, 3])
+    go_upload = c1.button('Analyze uploaded files', type='primary', disabled=not ups)
+    go_sample = c2.button('Load the bundled synthetic export', disabled=not SAMPLE.exists())
+
+    files = None
+    if go_upload and ups:
+        files = [(u.name, u.getvalue()) for u in ups]
+    elif go_sample:
+        files = [(SAMPLE.name, SAMPLE.read_bytes())]
+    if files:
+        with st.spinner('Loading and classifying…'):
+            df, info, rep = state.load_and_analyze(files, rules)
+        if df is None:
+            st.session_state.pop('data', None)
+            _show_report(rep)
+            st.stop()
+        state.set_data(df, info, rep, files)
+
+    if state.data() is not None:
+        st.subheader('Validation summary')
+        _show_report(st.session_state['report'], st.session_state['info'])
+        s, e = st.session_state['window']
+        st.write(f'Analysis window: **{s} to {e}** (default: the last {state.DEFAULT_WINDOW_DAYS} days of data). '
+                 'Change it in the sidebar. Release impact always uses all loaded data, because baselines '
+                 'reach back before the window.')
+        if st.button('Go to the overview', type='primary'):
+            st.switch_page(st.session_state['pages']['overview'])
+
+    st.divider()
+    if st.button('Clear cached data', help='Deletes the .cache folder in the project and forgets loaded data.'):
+        state.clear_cache()
+        st.success('Cached data cleared.')

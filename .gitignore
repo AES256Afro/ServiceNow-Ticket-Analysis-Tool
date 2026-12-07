@@ -1,0 +1,14 @@
+.venv/
+.uv-cache/
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/
+wheels/
+exports/
+reference/out.json
+.claude/
+.DS_Store
+# Real ticket exports never belong in this repository.
+*.xlsx
+!synthetic_data/synthetic_export.xlsx

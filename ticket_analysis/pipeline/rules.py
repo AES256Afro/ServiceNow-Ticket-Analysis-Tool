@@ -1,0 +1,156 @@
+"""Load, validate and save the versioned YAML rule set."""
+from __future__ import annotations
+
+import datetime as dt
+import getpass
+import re
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+REQUIRED_FILES = ('themes', 'tags', 'subthemes', 'releases')
+OPTIONAL_FILES = ('mobile',)
+VERSION_LINE = re.compile(r'^version:.*$', re.MULTILINE)
+
+
+class RulesError(ValueError):
+    pass
+
+
+@dataclass
+class Rules:
+    themes: dict
+    tags: dict
+    subthemes: dict
+    releases: dict
+    mobile: dict | None = None
+    texts: dict[str, str] = field(default_factory=dict)
+    source: str = ''
+
+    @property
+    def version(self) -> str:
+        return str(self.themes['version'])
+
+
+def _check_regex(problems: list, where: str, pattern) -> None:
+    try:
+        re.compile(str(pattern))
+    except re.error as e:
+        problems.append(f'{where}: invalid regex {pattern!r} ({e})')
+
+
+def validate(r: Rules) -> list[str]:
+    problems = []
+    docs = {n: getattr(r, n) for n in REQUIRED_FILES + OPTIONAL_FILES if getattr(r, n) is not None}
+    versions = {n: str(d.get('version')) for n, d in docs.items()}
+    if len(set(versions.values())) != 1:
+        problems.append(f'rule files disagree on version: {versions}')
+    th = r.themes
+    for key in ('platform', 'platform_theme', 'category_map', 'generic_categories', 'keyword_rules',
+                'unclassified_theme', 'template_cleaning'):
+        if key not in th:
+            problems.append(f'themes.yaml: missing key {key!r}')
+    for i, p in enumerate(th.get('platform', [])):
+        for k in ('model_pattern', 'description_pattern'):
+            if p.get(k):
+                _check_regex(problems, f'themes.yaml platform[{i}].{k}', p[k])
+    for i, kr in enumerate(th.get('keyword_rules', [])):
+        if 'theme' not in kr or 'pattern' not in kr:
+            problems.append(f'themes.yaml keyword_rules[{i}]: needs theme and pattern')
+        else:
+            _check_regex(problems, f'themes.yaml keyword_rules[{i}]', kr['pattern'])
+    for pat in th.get('template_cleaning', {}).get('always_drop_patterns', []):
+        _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
+    for name, pat in (r.tags.get('tags') or {}).items():
+        _check_regex(problems, f'tags.yaml {name}', pat)
+    if r.tags.get('low_information_pattern'):
+        _check_regex(problems, 'tags.yaml low_information_pattern', r.tags['low_information_pattern'])
+    _check_regex(problems, 'subthemes.yaml device_pattern', r.subthemes.get('device_pattern', ''))
+    for theme, rules in (r.subthemes.get('subthemes') or {}).items():
+        for s in rules:
+            _check_regex(problems, f'subthemes.yaml {theme}/{s.get("name")}', s.get('pattern', ''))
+    for i, rel in enumerate(r.releases.get('releases') or []):
+        try:
+            dt.date.fromisoformat(str(rel['start']))
+            int(rel['rollout_business_days'])
+        except (KeyError, ValueError, TypeError) as e:
+            problems.append(f'releases.yaml releases[{i}]: {e}')
+    if r.mobile:
+        for i, kr in enumerate(r.mobile.get('keyword_rules', [])):
+            _check_regex(problems, f'mobile.yaml keyword_rules[{i}]', kr.get('pattern', ''))
+    return problems
+
+
+def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
+    """Parse rule YAML from strings. Raises RulesError listing every problem found."""
+    docs = {}
+    for name in REQUIRED_FILES + OPTIONAL_FILES:
+        if name not in texts:
+            if name in REQUIRED_FILES:
+                raise RulesError(f'missing rule file {name}.yaml')
+            continue
+        try:
+            docs[name] = yaml.safe_load(texts[name]) or {}
+        except yaml.YAMLError as e:
+            raise RulesError(f'{name}.yaml: {e}') from e
+    r = Rules(**docs, texts=dict(texts), source=source)
+    problems = validate(r)
+    if problems:
+        raise RulesError('\n'.join(problems))
+    return r
+
+
+def load_rules(path: str | Path) -> Rules:
+    d = Path(path)
+    texts = {n: (d / f'{n}.yaml').read_text() for n in REQUIRED_FILES + OPTIONAL_FILES if (d / f'{n}.yaml').exists()}
+    return rules_from_texts(texts, source=str(d))
+
+
+def set_version(text: str, version: str) -> str:
+    if VERSION_LINE.search(text):
+        return VERSION_LINE.sub(f'version: {version}', text, count=1)
+    return f'version: {version}\n{text}'
+
+
+def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: str = '',
+               author: str | None = None) -> Rules:
+    """Write a new rule version into dest.
+
+    The previous files move to dest/history/<old version>/ and an entry goes into
+    dest/changelog.yaml, so every saved version can be restored and attributed.
+    """
+    dest = Path(dest)
+    new_version = new_version.strip()
+    if not re.fullmatch(r'[\w.\-]+', new_version):
+        raise RulesError('version may contain letters, digits, ".", "-" and "_" only')
+    stamped = {n: set_version(t, new_version) for n, t in texts.items()}
+    new_rules = rules_from_texts(stamped, source=str(dest))
+    old_version = None
+    if (dest / 'themes.yaml').exists():
+        old_version = str(yaml.safe_load((dest / 'themes.yaml').read_text()).get('version'))
+        if old_version == new_version:
+            raise RulesError(f'version {new_version} is already the current version; pick a new one')
+        if (dest / 'history' / new_version).exists():
+            raise RulesError(f'version {new_version} already exists in history')
+        archive = dest / 'history' / old_version
+        archive.mkdir(parents=True, exist_ok=True)
+        for n in REQUIRED_FILES + OPTIONAL_FILES:
+            if (dest / f'{n}.yaml').exists():
+                shutil.copy2(dest / f'{n}.yaml', archive / f'{n}.yaml')
+    dest.mkdir(parents=True, exist_ok=True)
+    for n, t in stamped.items():
+        (dest / f'{n}.yaml').write_text(t)
+    log_path = dest / 'changelog.yaml'
+    log = yaml.safe_load(log_path.read_text()) if log_path.exists() else None
+    log = log or []
+    log.append({'version': new_version, 'previous': old_version, 'author': author or getpass.getuser(),
+                'saved': dt.datetime.now().isoformat(timespec='seconds'), 'note': note})
+    log_path.write_text(yaml.safe_dump(log, sort_keys=False, allow_unicode=True))
+    return new_rules
+
+
+def history_versions(dest: str | Path) -> list[str]:
+    h = Path(dest) / 'history'
+    return sorted(p.name for p in h.iterdir() if p.is_dir()) if h.exists() else []

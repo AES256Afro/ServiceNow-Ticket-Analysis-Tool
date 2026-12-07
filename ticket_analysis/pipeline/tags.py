@@ -1,0 +1,32 @@
+"""Root-cause and resolution tags with evidence snippets, plus low-information detection."""
+from __future__ import annotations
+
+import re
+
+DEFAULT_LOW_INFO = r'(?i)^\W*(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
+SNIPPET_CHARS = 60
+KB_RE = re.compile(r'Knowledge article (KB\d+):?\s*\n?\s*([^\n]*)')
+
+
+class Tagger:
+    def __init__(self, tags_doc: dict):
+        self.tags = [(name, re.compile(pat)) for name, pat in (tags_doc.get('tags') or {}).items()]
+        self.low_info = re.compile(tags_doc.get('low_information_pattern') or DEFAULT_LOW_INFO)
+
+    def __call__(self, text: str) -> tuple[tuple[str, ...], dict[str, str]]:
+        found, evidence = [], {}
+        for name, pat in self.tags:
+            m = pat.search(text)
+            if m:
+                found.append(name)
+                a, b = max(0, m.start() - SNIPPET_CHARS), min(len(text), m.end() + SNIPPET_CHARS)
+                evidence[name] = ('…' if a else '') + text[a:b].replace('\n', ' ⏎ ') + ('…' if b < len(text) else '')
+        return tuple(sorted(found)), evidence
+
+    def is_low_information(self, close_notes: str) -> bool:
+        return bool(self.low_info.search(close_notes.strip()))
+
+
+def knowledge_articles(raw_notes: str) -> tuple[tuple[str, str], ...]:
+    """KB articles cited in the raw notes, as (id, title). Read before template cleaning drops them."""
+    return tuple(dict.fromkeys((kb, title.strip()) for kb, title in KB_RE.findall(raw_notes or '')))

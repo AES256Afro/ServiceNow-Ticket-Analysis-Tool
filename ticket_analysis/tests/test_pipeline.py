@@ -1,0 +1,115 @@
+"""Unit behaviour of cleaning, tagging, platform detection, metrics and releases."""
+import datetime as dt
+
+import pandas as pd
+
+from ticket_analysis.pipeline import metrics as M
+from ticket_analysis.pipeline.classify import PlatformClassifier
+from ticket_analysis.pipeline.clean import Cleaner, find_template_lines
+from ticket_analysis.pipeline.releases import business_days, phase_days, release_impact, windows_for
+from ticket_analysis.pipeline.tags import Tagger, knowledge_articles
+
+
+def test_template_line_counted_once_per_ticket():
+    tc = {'applies_to': ['Work notes', 'Additional comments'], 'min_repeat_tickets': 2, 'min_length': 5,
+          'always_drop_patterns': ['DO NOT DELETE']}
+    df = pd.DataFrame({'Work notes': ['Repeated line\nRepeated line\nRepeated line', 'other'],
+                       'Additional comments': ['Repeated line', '']})
+    assert find_template_lines(df, tc) == set()
+    df2 = pd.DataFrame({'Work notes': ['Repeated line', 'Repeated line'], 'Additional comments': ['', '']})
+    assert find_template_lines(df2, tc) == {'Repeated line'}
+
+
+def test_repair_the_problem_is_not_a_repair(example_rules):
+    tagger = Tagger(example_rules.tags)
+    tc = example_rules.themes['template_cleaning']
+    note = '5.  Repair the problem\n0000000000000001 - DO NOT DELETE\nReset OneDrive sync client.'
+    clean = Cleaner({'5.  Repair the problem'}, tc)(note)
+    assert 'Repair' not in clean and 'DO NOT DELETE' not in clean
+    assert tagger(clean)[0] == ()
+
+
+def test_template_cleaning_on_synthetic(analyzed, raw, package_rules):
+    out, info = analyzed
+    assert info.template_lines == 31
+    tmpl = find_template_lines(raw, package_rules.themes['template_cleaning'])
+    for notes in out['clean_work_notes'].head(500):
+        lines = {ln.strip() for ln in notes.splitlines()}
+        assert not lines & tmpl
+    assert not out['clean_work_notes'].str.contains('DO NOT DELETE').any()
+    assert not out['clean_work_notes'].str.contains('Knowledge article').any()
+    # Short checklist lines stay (under min_length) but must never produce a re-pair tag.
+    pairing = out[out['tags'].map(lambda t: 'smartcard_pairing' in t)]
+    assert not pairing['tag_evidence'].map(lambda e: 'Repair the problem' in e['smartcard_pairing']).any()
+
+
+def test_low_information_not_guessed(analyzed):
+    out, _ = analyzed
+    low = out[out['low_info']]
+    assert len(low) > 0
+    assert set(low['Close notes'].str.strip()) <= {'Resolved.', 'Closed.', ''}
+    assert all(len(t) == 0 for t in low['tags'])
+
+
+def test_platform_detection(example_rules):
+    p = PlatformClassifier(example_rules.themes['platform'])
+    assert p('Standard Laptop (macOS)', 'MacOS', '') == 'macOS'
+    assert p('Tablet (iPadOS)', 'Other', '') == 'mobile'
+    assert p('Standard Laptop (macOS)', 'Mobile MDM', '') == 'mobile'
+    assert p('Standard Laptop (macOS)', 'Other', 'Type of Device (iPad | iPhone | Android): Android') == 'mobile'
+    assert p('Desktop (Windows)', 'Other', '') == 'windows'
+
+
+def test_android_and_mobile_themes(analyzed):
+    out, _ = analyzed
+    mob = out[out['platform'] == 'mobile']
+    assert (mob['subtheme'] == 'Android').sum() == 15
+    assert set(mob['mobile_theme']) <= {'Enrollment', 'Compliance', 'Mail & chat apps', 'Sign-in & MFA', 'Mobile / other'}
+    assert (mob['mobile_theme'] == 'Mail & chat apps').any()
+    assert (out.loc[out['platform'] != 'mobile', 'mobile_theme'] == '').all()
+
+
+def test_knowledge_articles():
+    notes = 'Knowledge article KB9100003:\nSmart Card Support: Exemptions\nlater text'
+    assert knowledge_articles(notes) == (('KB9100003', 'Smart Card Support: Exemptions'),)
+
+
+def test_tag_evidence_snippet(analyzed):
+    out, _ = analyzed
+    row = out[out['tags'].map(lambda t: 'filevault_recovery' in t)].iloc[0]
+    assert 'filevault_recovery' in row['tag_evidence']
+    assert len(row['tag_evidence']['filevault_recovery']) < 200
+
+
+def test_business_days_and_baseline_skip_other_windows():
+    assert business_days(dt.date(2031, 2, 14), 2) == [dt.date(2031, 2, 14), dt.date(2031, 2, 17)]
+    rel = [{'name': 'A', 'start': '2031-03-03', 'rollout_business_days': 5},
+           {'name': 'B', 'start': '2031-03-10', 'rollout_business_days': 5}]
+    ph = phase_days(rel[1], windows_for(rel), baseline_days=10)
+    a_days = set(windows_for(rel)['A'])
+    assert len(ph['baseline']) == 10 and not a_days & set(ph['baseline'])
+    assert ph['baseline'][-1] < dt.date(2031, 3, 3)
+
+
+def test_release_impact_excess_formula():
+    days = pd.bdate_range('2031-01-01', '2031-03-31')
+    rows = []
+    for d in days:
+        n = 10 + (5 if dt.date(2031, 3, 3) <= d.date() <= dt.date(2031, 3, 7) else 0)
+        rows += [{'Created': d + pd.Timedelta(hours=9)}] * n
+    df = pd.DataFrame(rows)
+    imp = release_impact(df, [{'name': 'X', 'start': '2031-03-03', 'rollout_business_days': 5}])
+    r = imp.iloc[0]
+    assert r['baseline_per_day'] == 10 and r['window_per_day'] == 15
+    assert r['excess_tickets'] == 25 and r['pct_change'] == 50.0
+    assert r['after_per_day'] == 10
+
+
+def test_followup_and_repeats():
+    df = pd.DataFrame({'asset_id': ['A', 'A', 'A', 'B'], 'Number': ['1', '2', '3', '4'],
+                       'theme': ['x', 'y', 'x', 'x'],
+                       'Created': pd.to_datetime(['2031-01-01', '2031-01-10', '2031-03-01', '2031-01-02'])})
+    pairs = M.followup_pairs(df)
+    assert list(zip(pairs['from'], pairs['to'])) == [('x', 'y')]
+    flags = M.add_repeat_flags(df)
+    assert flags['repeat_30d'].tolist() == [False, True, False, False]

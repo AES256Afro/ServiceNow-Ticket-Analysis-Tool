@@ -1,0 +1,53 @@
+"""Headless render of every screen with the synthetic export loaded."""
+import pytest
+
+st_testing = pytest.importorskip('streamlit.testing.v1')
+AppTest = st_testing.AppTest
+
+SCREENS = ['load_data', 'overview', 'theme_detail', 'release_impact', 'repeat_devices', 'explorer', 'rule_tuning',
+           'export']
+
+
+def _screen(name):
+    import importlib
+
+    import pandas as pd
+    import streamlit as st
+
+    from ticket_analysis.app import state
+    if 'data' not in st.session_state:
+        from ticket_analysis import PROJECT_DIR
+        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+        df, info, rep = state.load_and_analyze([(p.name, p.read_bytes())], state.current_rules())
+        state.set_data(df, info, rep, [(p.name, p.read_bytes())])
+    st.session_state['pages'] = {}
+    state.sidebar_filters(st.session_state['data'])
+    importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
+
+
+@pytest.mark.parametrize('name', SCREENS)
+def test_screen_renders(name):
+    at = AppTest.from_function(_screen, args=(name,), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_release_screen_reproduces_reference_alpha():
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at.run()
+    vals = {m.label: m.value for m in at.metric}
+    assert vals['Change vs baseline'] == '+26.4%'
+    assert vals['Excess tickets in window'] == '+47'
+
+
+def test_rule_preview_shows_moves():
+    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at.run()
+    rules = at.session_state['rules']
+    at.session_state['draft_texts'] = dict(rules.texts, themes=rules.texts['themes'].replace(
+        "pattern: '(?i)file ?vault|recovery key'", "pattern: 'NEVER-MATCHES'"))
+    assert at.session_state['draft_texts']['themes'] != rules.texts['themes']
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    vals = {m.label: m.value for m in at.metric}
+    assert int(vals['Tickets that change theme'].replace(',', '')) > 0

@@ -1,0 +1,170 @@
+"""Screen 7: edit rules, preview how many tickets move, save a new version, spot-check accuracy."""
+from __future__ import annotations
+
+import re
+
+import pandas as pd
+import streamlit as st
+import yaml
+
+from ...pipeline.rules import RulesError, history_versions, rules_from_texts, save_rules
+from ...pipeline.run import analyze
+from .. import state
+
+FILES = ['themes', 'subthemes', 'tags', 'releases', 'mobile']
+
+
+def _draft() -> dict[str, str]:
+    if 'draft_texts' not in st.session_state:
+        st.session_state['draft_texts'] = dict(state.current_rules().texts)
+    return st.session_state['draft_texts']
+
+
+def _next_version(v: str) -> str:
+    m = re.search(r'(\d+)$', v)
+    return v[:m.start()] + str(int(m.group(1)) + 1) if m else f'{v}-1'
+
+
+def preview(df: pd.DataFrame, draft: dict[str, str]):
+    rules = rules_from_texts(draft)
+    new, _ = analyze(df.drop(columns=[c for c in ('platform', 'theme', 'theme_basis', 'subtheme', 'mobile_theme', 'tags',
+                                                   'tag_evidence', 'low_info', 'kb_articles', 'clean_work_notes',
+                                                   'clean_comments', 'week', 'month') if c in df]), rules)
+    moved = df['theme'] != new['theme']
+    sub_moved = (~moved) & (df['subtheme'] != new['subtheme'])
+    moves = pd.DataFrame({'from': df.loc[moved, 'theme'], 'to': new.loc[moved, 'theme']})
+    flows = moves.value_counts().rename('tickets').reset_index()
+    sample = pd.DataFrame({'Number': df.loc[moved, 'Number'], 'Short description': df.loc[moved, 'Short description'],
+                           'from': df.loc[moved, 'theme'], 'to': new.loc[moved, 'theme'],
+                           'new basis': new.loc[moved, 'theme_basis']})
+    old_tags = pd.Series([t for ts in df['tags'] for t in ts]).value_counts()
+    new_tags = pd.Series([t for ts in new['tags'] for t in ts]).value_counts()
+    tag_delta = pd.DataFrame({'current': old_tags, 'draft': new_tags}).fillna(0).astype(int)
+    tag_delta['change'] = tag_delta['draft'] - tag_delta['current']
+    tag_delta = tag_delta[tag_delta['change'] != 0].rename_axis('tag').reset_index()
+    return int(moved.sum()), int(sub_moved.sum()), flows, sample, tag_delta
+
+
+def render():
+    st.title('Rule tuning')
+    df = state.require_data()
+    rules = state.current_rules()
+    draft = _draft()
+    changed = [n for n in FILES if draft.get(n) != rules.texts.get(n)]
+    st.write(f'Current rules version **{rules.version}** in `{rules.source}`. '
+             + (f'Draft changes in: **{", ".join(changed)}**.' if changed else 'No draft changes.'))
+
+    t_kw, t_raw, t_prev, t_spot = st.tabs(['Keyword rules', 'Raw YAML', 'Preview impact and save', 'Spot-check'])
+
+    with t_kw:
+        st.caption('Ordered rules, matched against the short description, then description + close notes. '
+                   'First match wins. Edit, reorder by the order column, add or delete rows, then apply to the draft. '
+                   'Applying rewrites themes.yaml without its comments.')
+        try:
+            th = yaml.safe_load(draft['themes'])
+            kw = pd.DataFrame(th['keyword_rules'])
+        except (yaml.YAMLError, KeyError, TypeError) as e:
+            st.error(f'themes.yaml in the draft cannot be read: {e}. Fix it in the Raw YAML tab or discard the draft.')
+            th, kw = None, pd.DataFrame(columns=['theme', 'pattern'])
+        kw.insert(0, 'order', range(1, len(kw) + 1))
+        ed = st.data_editor(kw, num_rows='dynamic', width='stretch', key='kw_editor',
+                            column_config={'order': st.column_config.NumberColumn(step=1),
+                                           'theme': st.column_config.TextColumn(width='medium'),
+                                           'pattern': st.column_config.TextColumn(width='large')})
+        if st.button('Apply keyword rules to draft', disabled=th is None):
+            ed = ed.dropna(subset=['theme', 'pattern'])
+            ed = ed.sort_values('order', kind='stable')
+            th['keyword_rules'] = [{'theme': r.theme, 'pattern': r.pattern} for r in ed.itertuples()]
+            candidate = dict(draft, themes=yaml.safe_dump(th, sort_keys=False, allow_unicode=True, width=200))
+            try:
+                rules_from_texts(candidate)
+                st.session_state['draft_texts'] = candidate
+                st.success('Draft updated. Open "Preview impact and save".')
+            except RulesError as e:
+                st.error(str(e))
+
+    with t_raw:
+        name = st.selectbox('File', [n for n in FILES if n in draft])
+        txt = st.text_area(f'{name}.yaml', value=draft[name], height=480, key=f'raw_{name}')
+        if st.button('Apply YAML to draft'):
+            candidate = dict(draft, **{name: txt})
+            try:
+                rules_from_texts(candidate)
+                st.session_state['draft_texts'] = candidate
+                st.success('Draft updated.')
+            except RulesError as e:
+                st.error(str(e))
+
+    with t_prev:
+        if not changed:
+            st.info('Edit the draft in the first two tabs, then preview here.')
+        else:
+            try:
+                moved, sub_moved, flows, sample, tag_delta = preview(df, draft)
+            except RulesError as e:
+                st.error(str(e))
+                st.stop()
+            c = st.columns(3)
+            c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
+                        delta_color='off')
+            c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')
+            c[2].metric('Tags whose count changes', len(tag_delta))
+            if moved:
+                st.subheader('Moves between themes')
+                st.dataframe(flows, hide_index=True, width='stretch')
+                st.subheader('Sample of moved tickets')
+                st.dataframe(sample.sample(min(25, len(sample)), random_state=1), hide_index=True, width='stretch')
+            if len(tag_delta):
+                st.subheader('Tag count changes')
+                st.dataframe(tag_delta, hide_index=True, width='stretch')
+        st.divider()
+        st.subheader('Save as a new version')
+        c1, c2 = st.columns([1, 2])
+        ver = c1.text_input('New version', value=_next_version(rules.version))
+        note = c2.text_input('What changed and why')
+        b1, b2 = st.columns([1, 1])
+        if b1.button('Save rules', type='primary', disabled=not changed):
+            try:
+                new = save_rules(draft, state.rules_dir(), ver, note)
+                st.session_state['rules'] = new
+                st.session_state.pop('draft_texts', None)
+                state.reanalyze()
+                st.success(f'Saved version {new.version}; data reclassified. Previous version kept in history.')
+                st.rerun()
+            except RulesError as e:
+                st.error(str(e))
+        if b2.button('Discard draft', disabled=not changed):
+            st.session_state.pop('draft_texts', None)
+            st.rerun()
+        hist = history_versions(state.rules_dir())
+        if hist:
+            st.caption('Earlier versions in rules/history: ' + ', '.join(hist))
+
+    with t_spot:
+        st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '
+                   'over the ones you marked. Use this on real data, where there is no ground truth.')
+        seed = st.number_input('Sample seed', 0, 10_000, 1, key='spot_seed')
+        pool = df[(df['platform'] == 'macOS') & df['theme_basis'].str.startswith('keyword')]
+        if pool.empty:
+            st.info('No keyword-classified tickets.')
+        else:
+            s = pool.sample(min(30, len(pool)), random_state=int(seed))
+            marks = {}
+            for _, r in s.iterrows():
+                num = r['Number']
+                with st.container(border=True):
+                    a, b = st.columns([3, 1])
+                    a.markdown(f'**{num}** · {r["Short description"]}  \n→ **{r["theme"]}** / {r["subtheme"]} '
+                               f'({r["theme_basis"]})')
+                    with a.expander('Description and close notes'):
+                        st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
+                    marks[num] = b.radio('Mark', ['unmarked', 'right', 'wrong'], key=f'spot_{seed}_{num}',
+                                         label_visibility='collapsed')
+            right = sum(v == 'right' for v in marks.values())
+            wrong = sum(v == 'wrong' for v in marks.values())
+            if right + wrong:
+                st.metric('Spot-check accuracy', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
+                          delta_color='off')
+                wrong_ids = [k for k, v in marks.items() if v == 'wrong']
+                if wrong_ids:
+                    st.write('Marked wrong: ' + ', '.join(wrong_ids))

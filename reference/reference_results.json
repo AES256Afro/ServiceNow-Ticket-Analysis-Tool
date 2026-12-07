@@ -1,0 +1,161 @@
+{
+  "rules_version": "example-1",
+  "rows": 6000,
+  "by_platform": {
+    "macOS": 5771,
+    "windows": 54,
+    "mobile": 175
+  },
+  "android_tickets": 15,
+  "platform_accuracy": 1.0,
+  "theme_accuracy": 1.0,
+  "subtheme_accuracy": 0.9951,
+  "tag_micro_precision": 1.0,
+  "tag_micro_recall": 1.0,
+  "per_tag": {
+    "account_unlock": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "badge_update": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "compliance_scan_wait": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "device_replaced": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "exemption_granted": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "filevault_recovery": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "keychain_reset": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "known_problem": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "local_admin_reset": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "mdm_policy_wait": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "network_profile_reset": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "no_response": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "password_out_of_sync": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "privilege_group_fix": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "reader_replaced": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "reimage": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "self_service_fix": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "smartcard_pairing": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "vpn_reinstall": {
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "mac_by_theme": {
+    "Microsoft 365 apps on Mac": 679,
+    "macOS updates & compliance": 672,
+    "FileVault recovery & password sync": 614,
+    "Hardware, peripherals & refresh": 548,
+    "Elevated privileges & software installs": 544,
+    "Network access: Wi-Fi, NAC & VPN": 504,
+    "Other applications": 432,
+    "Smart card login & exemptions": 429,
+    "Account lockout & password reset": 387,
+    "Keychain, SSO & certificates": 364,
+    "Ticket follow-up & admin": 226,
+    "Printing (Mac side)": 219,
+    "Backup": 153
+  },
+  "template_lines_removed": 31,
+  "releases": [
+    {
+      "name": "Release Alpha",
+      "start": "2031-02-11",
+      "business_days": 8,
+      "baseline_per_day": 22.4,
+      "window_per_day": 28.2,
+      "pct_change": 26.4,
+      "excess_tickets": 47,
+      "planted_excess": 64,
+      "tolerance": 40
+    },
+    {
+      "name": "Release Bravo",
+      "start": "2031-05-13",
+      "business_days": 9,
+      "baseline_per_day": 20.7,
+      "window_per_day": 36.8,
+      "pct_change": 77.7,
+      "excess_tickets": 145,
+      "planted_excess": 144,
+      "tolerance": 50
+    },
+    {
+      "name": "Configuration Change Charlie",
+      "start": "2031-11-04",
+      "business_days": 7,
+      "baseline_per_day": 20.8,
+      "window_per_day": 27.3,
+      "pct_change": 30.9,
+      "excess_tickets": 45,
+      "planted_excess": 42,
+      "tolerance": 36
+    }
+  ],
+  "pii_rows_before_scrub": {
+    "email": 346,
+    "phone": 346,
+    "ticket_number": 114
+  },
+  "pii_rows_after_scrub": {},
+  "checks": {
+    "platform_accuracy": true,
+    "theme_accuracy": true,
+    "subtheme_accuracy": true,
+    "tag_micro_precision": true,
+    "tag_micro_recall": true,
+    "android_count_matches": true,
+    "release_excess_within_tolerance": true,
+    "pii_scrub_removes_all": true
+  },
+  "passed": true
+}

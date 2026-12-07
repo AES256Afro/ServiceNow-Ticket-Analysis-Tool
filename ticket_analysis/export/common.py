@@ -1,0 +1,129 @@
+"""Tables shared by the workbook, the static snapshot and the methodology note."""
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+
+import pandas as pd
+
+from ..pipeline import metrics as M
+from ..pipeline.releases import breakdown, rank_releases, release_impact
+from ..pipeline.rules import Rules
+from ..pipeline.run import RunInfo
+
+
+def window(df: pd.DataFrame, start=None, end=None) -> pd.DataFrame:
+    out = df
+    if start is not None and str(start):
+        out = out[out['Created'] >= pd.Timestamp(start)]
+    if end is not None and str(end):
+        out = out[out['Created'] < pd.Timestamp(end) + pd.Timedelta(days=1)]
+    return out
+
+
+@dataclass
+class ExportContext:
+    df: pd.DataFrame            # tickets inside the analysis window
+    full: pd.DataFrame          # all loaded tickets (release baselines can reach before the window)
+    info: RunInfo
+    rules: Rules
+    start: dt.date
+    end: dt.date
+    baseline_days: int = 20
+    window_days: int | None = None
+    generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
+
+    @classmethod
+    def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
+              baseline_days: int = 20, window_days: int | None = None) -> 'ExportContext':
+        full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
+        df = window(full, start, end)
+        s = pd.Timestamp(start).date() if start else full['Created'].min().date()
+        e = pd.Timestamp(end).date() if end else full['Created'].max().date()
+        return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
+                   baseline_days=baseline_days, window_days=window_days)
+
+    @property
+    def mac(self) -> pd.DataFrame:
+        return self.df[self.df['platform'] == 'macOS']
+
+    def releases(self) -> pd.DataFrame:
+        rel = self.rules.releases.get('releases') or []
+        if not rel:
+            return pd.DataFrame()
+        mac_all = self.full[self.full['platform'] == 'macOS']
+        return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days))
+
+    def release_by_theme(self) -> pd.DataFrame:
+        rel = self.rules.releases.get('releases') or []
+        mac_all = self.full[self.full['platform'] == 'macOS']
+        parts = []
+        for r in rel:
+            b = breakdown(mac_all, r, rel, 'theme', self.baseline_days, self.window_days)
+            b.insert(0, 'release', r['name'])
+            parts.append(b)
+        return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+
+    def release_by_subtheme(self) -> pd.DataFrame:
+        rel = self.rules.releases.get('releases') or []
+        mac_all = self.full[self.full['platform'] == 'macOS']
+        parts = []
+        for r in rel:
+            b = breakdown(mac_all, r, rel, ['theme', 'subtheme'], self.baseline_days, self.window_days)
+            b.insert(0, 'release', r['name'])
+            parts.append(b)
+        return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+
+    def aggregate_tables(self) -> dict[str, pd.DataFrame]:
+        """Aggregates only: no ticket text, no asset IDs, no incident numbers."""
+        df, mac = self.df, self.mac
+        stats = M.overview_stats(df)
+        summary = pd.DataFrame([
+            ('Tickets', stats['tickets']), ('Mac tickets', stats['mac_tickets']),
+            ('Unique Mac assets', stats['unique_mac_assets']), ('Mobile tickets', stats['mobile_tickets']),
+            *[(f'Mobile: {k}', v) for k, v in sorted(stats['mobile_by_device'].items())],
+            ('Windows tickets', stats['windows_tickets']), ('Share escalated', stats['escalated_share']),
+            ('Low-information tickets', stats['low_info_tickets']),
+        ], columns=['measure', 'value'])
+        mob = df[df['platform'] == 'mobile']
+        subthemes = mac.groupby(['theme', 'subtheme']).size().rename('tickets').reset_index() \
+            .sort_values(['theme', 'tickets'], ascending=[True, False])
+        weekly = M.trend(mac, 'week')
+        weekly['week'] = weekly['week'].dt.date
+        monthly = M.trend(mac, 'month', 'theme').pivot_table(index='month', columns='theme', values='tickets',
+                                                              fill_value=0).reset_index()
+        monthly['month'] = monthly['month'].dt.strftime('%Y-%m')
+        fm = M.followup_matrix(mac)
+        kb = M.kb_table(mac)
+        kb_counts = kb.groupby('article')['tickets'].sum().sort_values(ascending=False).reset_index() if len(kb) else kb
+        return {
+            'Summary': summary,
+            'Platforms': df['platform'].value_counts().rename_axis('platform').rename('tickets').reset_index(),
+            'Mobile themes': mob.groupby(['mobile_theme', 'subtheme']).size().rename('tickets').reset_index()
+                .rename(columns={'subtheme': 'device'}),
+            'Themes': M.theme_table(mac),
+            'Sub-themes': subthemes,
+            'Classification basis': M.basis_table(mac),
+            'Tag rates': M.tag_rates(mac, 'theme'),
+            'Weekly trend': weekly,
+            'Monthly by theme': monthly,
+            'Releases': self.releases(),
+            'Release by theme': self.release_by_theme(),
+            'Release by sub-theme': self.release_by_subtheme(),
+            'Follow-up 30d': fm.reset_index().rename(columns={'from': 'from \\ to'}) if len(fm) else fm,
+            'Tickets per asset': M.tickets_per_asset(mac),
+            'KB articles': kb_counts,
+        }
+
+    def methodology(self) -> dict:
+        return {
+            'rules_version': self.rules.version,
+            'data_window': f'{self.start} to {self.end}',
+            'source_files': self.info.source_files,
+            'rows_loaded': self.info.rows,
+            'rows_in_window': len(self.df),
+            'template_lines': self.info.template_lines,
+            'release_baseline_days': self.baseline_days,
+            'release_window_days': self.window_days or 'per release (releases.yaml)',
+            'generated': self.generated,
+        }

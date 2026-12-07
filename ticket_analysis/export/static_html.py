@@ -1,0 +1,219 @@
+"""Aggregates-only, read-only HTML snapshot. Inline SVG charts, no scripts, works offline.
+
+Uses only the standard library and pandas so it still runs where Streamlit cannot be installed.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import html
+import numbers
+import re
+
+import pandas as pd
+
+from ..pipeline.privacy import pii_in_text
+from .common import ExportContext
+
+ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
+INK, MUTED, BAR, GRID, MARK = '#1f2933', '#52606d', '#2f6f9f', '#d9e2ec', '#b44d12'
+
+
+class SnapshotPrivacyError(RuntimeError):
+    pass
+
+
+def esc(v) -> str:
+    return html.escape('' if v is None or (isinstance(v, float) and v != v) else str(v))
+
+
+def fmt(v) -> str:
+    if isinstance(v, bool):
+        return esc(v)
+    if isinstance(v, numbers.Integral):
+        return f'{int(v):,}'
+    if isinstance(v, numbers.Real):
+        if v != v:
+            return ''
+        return f'{int(v):,}' if float(v).is_integer() else f'{v:,.2f}'.rstrip('0')
+    return esc(v)
+
+
+def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = (), max_rows: int = 200) -> str:
+    if df is None or df.empty:
+        return f'<p class="muted">No data for {esc(caption) or "this table"}.</p>'
+    d = df.head(max_rows)
+    head = ''.join(f'<th scope="col">{esc(c)}</th>' for c in d.columns)
+    rows = []
+    for _, r in d.iterrows():
+        cells = []
+        for c in d.columns:
+            v = r[c]
+            if c in pct_cols and isinstance(v, numbers.Real) and v == v:
+                cells.append(f'<td class="num">{v:.1%}</td>')
+            elif isinstance(v, numbers.Real) and not isinstance(v, bool):
+                cells.append(f'<td class="num">{fmt(v)}</td>')
+            else:
+                cells.append(f'<td>{esc(v)}</td>')
+        rows.append('<tr>' + ''.join(cells) + '</tr>')
+    cap = f'<caption>{esc(caption)}</caption>' if caption else ''
+    return f'<div class="tbl"><table>{cap}<thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+
+
+def hbar(labels: list[str], values: list[float], title: str, width: int = 760) -> str:
+    if not values:
+        return ''
+    label_w, row_h, pad = 300, 26, 8
+    vmax = max(values) or 1
+    bar_w = width - label_w - 70
+    h = row_h * len(values) + pad * 2
+    parts = [f'<svg viewBox="0 0 {width} {h}" width="100%" role="img" aria-label="{esc(title)}">',
+             f'<title>{esc(title)}</title>']
+    for i, (lab, v) in enumerate(zip(labels, values)):
+        y = pad + i * row_h
+        w = max(1.0, bar_w * v / vmax)
+        parts.append(f'<text x="{label_w - 8}" y="{y + 17}" text-anchor="end" font-size="13" fill="{INK}">{esc(lab)}</text>')
+        parts.append(f'<rect x="{label_w}" y="{y + 4}" width="{w:.1f}" height="{row_h - 8}" fill="{BAR}" rx="2"/>')
+        parts.append(f'<text x="{label_w + w + 6:.1f}" y="{y + 17}" font-size="12" fill="{INK}">{v:,.0f}</text>')
+    parts.append('</svg>')
+    return ''.join(parts)
+
+
+def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt.date, str]], title: str,
+               width: int = 760, height: int = 260) -> str:
+    if len(values) < 2:
+        return ''
+    l, r, t, b = 48, 16, 28, 34
+    x0, x1 = min(dates), max(dates)
+    span = max((x1 - x0).days, 1)
+    vmax = max(values) * 1.1 or 1
+
+    def X(d):
+        return l + (width - l - r) * (d - x0).days / span
+
+    def Y(v):
+        return height - b - (height - t - b) * v / vmax
+
+    parts = [f'<svg viewBox="0 0 {width} {height}" width="100%" role="img" aria-label="{esc(title)}">',
+             f'<title>{esc(title)}</title>']
+    for k in range(5):
+        v = vmax * k / 4
+        parts.append(f'<line x1="{l}" x2="{width - r}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="{GRID}"/>')
+        parts.append(f'<text x="{l - 6}" y="{Y(v) + 4:.1f}" text-anchor="end" font-size="11" fill="{MUTED}">{v:.0f}</text>')
+    months = pd.date_range(x0, x1, freq='MS')
+    for m in months:
+        parts.append(f'<text x="{X(m.date()):.1f}" y="{height - 12}" font-size="11" fill="{MUTED}" '
+                     f'text-anchor="middle">{m.strftime("%b %Y")}</text>')
+    for i, (d, name) in enumerate(markers):
+        if x0 <= d <= x1:
+            x = X(d)
+            parts.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{t - 6}" y2="{height - b}" stroke="{MARK}" '
+                         f'stroke-dasharray="4 3"/>')
+            parts.append(f'<text x="{x + 3:.1f}" y="{t - 10 + (i % 2) * 12}" font-size="11" fill="{MARK}">'
+                         f'&#9660; {esc(name)}</text>')
+    pts = ' '.join(f'{X(d):.1f},{Y(v):.1f}' for d, v in zip(dates, values))
+    parts.append(f'<polyline points="{pts}" fill="none" stroke="{BAR}" stroke-width="2"/>')
+    parts.append('</svg>')
+    return ''.join(parts)
+
+
+CSS = f"""
+:root{{color-scheme:light}}
+body{{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:{INK};
+ margin:0;background:#f5f7fa}}
+main{{max-width:1080px;margin:0 auto;padding:24px 20px 60px}}
+h1{{font-size:24px;margin:0 0 4px}} h2{{font-size:19px;margin:36px 0 8px;border-bottom:1px solid {GRID};padding-bottom:4px}}
+h3{{font-size:16px;margin:20px 0 6px}}
+.muted{{color:{MUTED}}} .meta{{color:{MUTED};font-size:13px}}
+.tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}}
+.tile{{background:#fff;border:1px solid {GRID};border-radius:6px;padding:10px 12px}}
+.tile b{{display:block;font-size:22px}} .tile span{{font-size:13px;color:{MUTED}}}
+.card{{background:#fff;border:1px solid {GRID};border-radius:6px;padding:12px 14px;margin:10px 0}}
+.tbl{{overflow-x:auto}} table{{border-collapse:collapse;font-size:13px;margin:6px 0;min-width:50%}}
+caption{{text-align:left;font-weight:600;padding:4px 0}}
+th,td{{border-bottom:1px solid {GRID};padding:4px 8px;text-align:left;vertical-align:top}}
+th{{background:#eef2f6}} td.num{{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}}
+th,td{{white-space:nowrap}}
+details summary{{cursor:pointer;color:{BAR};margin:4px 0}}
+a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
+"""
+
+
+def build_snapshot(ctx: ExportContext) -> str:
+    t = ctx.aggregate_tables()
+    meth = ctx.methodology()
+    s = dict(zip(t['Summary']['measure'], t['Summary']['value']))
+    tiles = ''.join(f'<div class="tile"><b>{f"{v:.1%}" if k.startswith("Share") else fmt(v)}</b>'
+                    f'<span>{esc(k)}</span></div>' for k, v in s.items())
+    themes = t['Themes']
+    weekly = t['Weekly trend']
+    rel_cfg = ctx.rules.releases.get('releases') or []
+    markers = [(r['start'] if isinstance(r['start'], dt.date) else dt.date.fromisoformat(str(r['start'])), r['name'])
+               for r in rel_cfg]
+
+    sub_sections = []
+    for theme in themes['theme']:
+        st = t['Sub-themes'][t['Sub-themes']['theme'] == theme][['subtheme', 'tickets']]
+        tg = t['Tag rates'][t['Tag rates']['theme'] == theme][['tag', 'tickets', 'rate']]
+        sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
+                            f'{table(st, "Sub-themes")}{table(tg, "Tag rates", pct_cols=("rate",))}</div></details>')
+
+    rel_detail = []
+    for name in t['Releases']['name'] if len(t['Releases']) else []:
+        bt = t['Release by theme']
+        rel_detail.append(f'<details><summary>{esc(name)}: change by theme</summary>'
+                          f'{table(bt[bt["release"] == name].drop(columns="release"))}</details>')
+
+    body = f"""<main>
+<h1>Helpdesk ticket analysis: snapshot</h1>
+<p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
+{fmt(meth['rows_in_window'])} tickets · generated {esc(meth['generated'])} · read-only, aggregates only</p>
+<section class="tiles" aria-label="Key figures">{tiles}</section>
+
+<h2 id="themes">Mac themes</h2>
+<div class="card">{hbar(themes['theme'].tolist(), themes['tickets'].tolist(), 'Mac tickets by theme')}</div>
+<details><summary>Theme table</summary>{table(themes, pct_cols=('share', 'escalation_rate', 'repeat_share', 'reopen_rate', 'low_info_share'))}</details>
+
+<h2 id="trend">Weekly trend (Mac) with release markers</h2>
+<div class="card">{line_chart(list(weekly['week']), weekly['tickets'].tolist(), markers, 'Mac tickets per week; dashed lines mark release dates')}</div>
+<details><summary>Weekly data</summary>{table(weekly)}</details>
+
+<h2 id="releases">Release impact</h2>
+<p class="muted">Tickets per business day. Baseline {esc(meth['release_baseline_days'])} business days before the
+rollout window, skipping other release windows. Ranked by excess tickets.</p>
+{table(t['Releases'])}
+{''.join(rel_detail)}
+
+<h2 id="subthemes">Sub-themes and tags by theme</h2>
+{''.join(sub_sections)}
+
+<h2 id="mobile">Mobile</h2>
+{table(t['Mobile themes'], 'Mobile tickets by mobile theme and device')}
+
+<h2 id="repeats">Repeat devices</h2>
+{table(t['Tickets per asset'], 'Tickets per Mac asset')}
+<h3>Which theme follows which within 30 days</h3>
+<p class="muted">Rows: theme of a ticket. Columns: theme of the same asset's next ticket within 30 days.</p>
+{table(t['Follow-up 30d'])}
+
+<h2 id="method">Methodology</h2>
+<div class="card">
+<p>Rules version {esc(meth['rules_version'])}; source files: {esc(', '.join(meth['source_files']))};
+{fmt(meth['rows_loaded'])} tickets loaded, {fmt(meth['template_lines'])} template lines removed before tagging.</p>
+{table(t['Classification basis'], 'Classification basis per theme')}
+{table(t['KB articles'], 'Knowledge articles cited (Mac)')}
+</div>
+</main>"""
+    doc = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+           f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+           f'<title>Ticket analysis snapshot ({esc(meth["rules_version"])})</title><style>{CSS}</style></head>'
+           f'<body>{body}</body></html>')
+    check_snapshot(doc)
+    return doc
+
+
+def check_snapshot(doc: str) -> None:
+    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs."""
+    found = pii_in_text(doc)
+    assets = ASSET_ID.findall(doc)
+    if found or assets:
+        raise SnapshotPrivacyError(f'snapshot blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())
