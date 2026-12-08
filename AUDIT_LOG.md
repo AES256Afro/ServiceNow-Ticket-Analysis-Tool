@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #48
+Current category / sweep: bugs #42
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -153,6 +153,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 40 | 3 | 3 | 0 | no |
 | 2 | code quality | 47 | 0 | 0 | 0 | yes |
 | 2 | bugs | 41 | 3 | 3 | 0 | no |
+| 2 | code quality | 48 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -833,6 +834,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - last_files() caught fewer unpickling errors than load_and_analyze(); now the same set.
 - Reviewer's second sweep (CLI overwrite guard, save_rules base_version, cache functions, split_asset) found nothing; 200k idempotence fuzz clean; 18 adversarial 32k cells 3-25 ms.
 - Tests: 8 new. 337 pass, check PASS, lint clean.
+
+### S2 code quality #48
+- Reviewed e793a58. Pattern addition is commented and linear. In state.py the six-exception tuple for unreadable pickles was written out twice (load_and_analyze, last_files); now _UNREADABLE with a line on why AttributeError and ImportError belong.
+- 337 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

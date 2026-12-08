@@ -24,6 +24,8 @@ from ..pipeline.run import analyze
 DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
 LAST = 'last_files.pkl'
+# What reading a cut-off, foreign or outdated pickle raises (old class paths give AttributeError/ImportError).
+_UNREADABLE = (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError)
 
 
 def rules_dir() -> Path:
@@ -62,7 +64,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
         try:
             with open(path, 'rb') as fh:
                 return pickle.load(fh)
-        except (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError):
+        except _UNREADABLE:
             path.unlink(missing_ok=True)  # damaged entry: compute again rather than fail on every load
     df, rep = load_exports(files)
     if df is None:
@@ -135,7 +137,7 @@ def last_files() -> list[tuple[str, bytes]] | None:
     try:
         with open(path, 'rb') as fh:
             return pickle.load(fh)
-    except (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError):
+    except _UNREADABLE:
         return None
 
 
