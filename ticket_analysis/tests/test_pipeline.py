@@ -457,3 +457,25 @@ def test_evidence_never_cuts_a_url_from_its_path(text, tag):
     from ticket_analysis.pipeline.tags import Tagger
     shown = scrub(Tagger({'tags': {'t': tag}})(text)[1]['t'])
     assert 'C02QZXK1ABJG' not in shown and '900123' not in shown
+
+
+def test_kb_cited_twice_is_one_ticket_with_its_title():
+    from ticket_analysis.pipeline.tags import knowledge_articles
+    got = knowledge_articles('Knowledge article KB0010001:\n\nPlease follow the steps.',
+                             'Knowledge article KB0010001:\nReset FileVault key')
+    assert got == (('KB0010001', 'Reset FileVault key'),)
+
+
+def test_kb_title_does_not_come_from_the_next_field():
+    from ticket_analysis.pipeline.tags import knowledge_articles
+    assert knowledge_articles('Done.\nKnowledge article KB0010003:', 'Caller rang back') == (('KB0010003', ''),)
+
+
+def test_kb_counts_one_per_ticket():
+    import pandas as pd
+    from ticket_analysis.pipeline import metrics as M
+    from ticket_analysis.pipeline.tags import knowledge_articles
+    df = pd.DataFrame({'kb_articles': [knowledge_articles('Knowledge article KB1:\nA', 'Knowledge article KB1:\n\nx'),
+                                       knowledge_articles('Knowledge article KB1:\nB')]})
+    t = M.kb_table(df)
+    assert t['tickets'].sum() == 2 and t.groupby('article')['tickets'].sum()['KB1'] == 2

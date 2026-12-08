@@ -89,7 +89,7 @@ def analyze(df: pd.DataFrame, rules: Rules,
     out['tags'] = [t for t, _ in tagged]
     out['tag_evidence'] = [e for _, e in tagged]
     out['low_info'] = [(not t) and tagger.is_low_information(c) for (t, _), c in zip(tagged, out['Close notes'])]
-    out['kb_articles'] = [knowledge_articles(f'{w}\n{a}') for w, a in zip(out['Work notes'], out['Additional comments'])]
+    out['kb_articles'] = [knowledge_articles(w, a) for w, a in zip(out['Work notes'], out['Additional comments'])]
     out['week'] = out['Created'].dt.to_period('W-SUN').dt.start_time
     out['month'] = out['Created'].dt.to_period('M').dt.start_time
     info = RunInfo(rules_version=rules.version, rows=len(out), template_lines=len(tmpl),

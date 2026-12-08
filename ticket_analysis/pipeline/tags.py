@@ -103,6 +103,16 @@ class Tagger:
         return bool(self.low_info.search('' if note.lower() in NULL_WORDS else note))
 
 
-def knowledge_articles(raw_notes: str) -> tuple[tuple[str, str], ...]:
-    """KB articles cited in the raw notes, as (id, title). Read before template cleaning drops them."""
-    return tuple(dict.fromkeys((kb, title.strip()) for kb, title in KB_RE.findall(raw_notes or '')))
+def knowledge_articles(*raw_notes: str) -> tuple[tuple[str, str], ...]:
+    """KB articles cited in the raw note fields, as (id, title), one per id. Read before template cleaning.
+
+    Each field is searched on its own, so a citation on the last line of one field cannot take the first line
+    of the next as its title. One entry per id, with the first non-empty title: a ticket citing an article
+    twice, once without a title, is one ticket for that article in every count.
+    """
+    titles: dict[str, str] = {}
+    for notes in raw_notes:
+        for kb, title in KB_RE.findall(notes or ''):
+            if not titles.get(kb):
+                titles[kb] = title.strip()
+    return tuple(titles.items())
