@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #9
+Current category / sweep: usability #9
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -52,6 +52,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 8 | 0 | 0 | 0 | yes |
 | 1 | design | 9 | 1 | 1 | 0 | no |
 | 1 | quality of life | 9 | 0 | 0 | 0 | yes |
+| 1 | function | 9 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -199,6 +200,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 quality of life #9
 - Clean (third clean in a row: QoL retired). Walked the Export cards, reopen path and explorer once more.
+
+### S1 function #9
+- Clean. Both probes re-run after sweep 8 and 9 changes: 64 filter renders and 12 interactive paths, no exceptions.
 
 ## Plan and milestones
 
