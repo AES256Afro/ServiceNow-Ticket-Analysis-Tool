@@ -204,7 +204,8 @@ def build_snapshot(ctx: ExportContext) -> str:
 
 <h2 id="releases">Release impact</h2>
 <p class="muted">Tickets per business day. Baseline {esc(meth['release_baseline_days'])} business days before the
-rollout window, skipping other release windows. Ranked by excess tickets.</p>
+rollout window, skipping other release windows; after phase {esc(meth['release_after_days'])} business days. Ranked by
+excess tickets.</p>
 {table(t['Releases'].drop(columns=['baseline_days'], errors='ignore'))}
 {''.join(rel_detail)}
 

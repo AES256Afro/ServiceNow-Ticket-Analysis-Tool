@@ -210,3 +210,11 @@ def test_export_uses_after_days(analyzed, package_rules):
     assert ExportContext.build(out, info, package_rules, baseline_days=30, after_days=20).methodology()[
         'release_after_days'] == 20
     assert list(a['after_per_day']) != list(b['after_per_day'])
+
+
+def test_snapshot_states_after_days(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.static_html import build_snapshot
+    out, info = analyzed
+    doc = build_snapshot(ExportContext.build(out, info, package_rules, baseline_days=30, after_days=12))
+    assert 'after phase 12 business days' in doc

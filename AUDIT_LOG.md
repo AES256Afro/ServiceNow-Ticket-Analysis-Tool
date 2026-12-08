@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #21
+Current category / sweep: bugs #15
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -99,6 +99,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 13 | 1 | 1 | 0 | no |
 | 2 | code quality | 20 | 0 | 0 | 0 | yes |
 | 2 | bugs | 14 | 3 | 3 | 0 | no |
+| 2 | code quality | 21 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -464,6 +465,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Drills (st.switch_page) ran without the browser's widget values, so the explorer ignored the Site, group, model, platform and tag filters on first render (350 shown for 74) and its CSV held unfiltered rows. Filter values now live in f_<col> and the sidebar widgets (w_<col>) are refilled from them each run; values no longer offered are dropped. Opening Load data no longer clears the filters. Confirmed in the browser: the drill now shows 74. Test test_sidebar_filter_survives_lost_widget_state.
 - Theme detail: the unkeyed Theme selectbox was rebuilt at the top theme when a filter reordered its options. The choice is kept in td_theme_value and put back each run; a new drill theme still preselects. Test test_theme_choice_kept_when_filter_reorders_themes.
 - Release impact: the After length took the baseline only at creation, while the ranking table and workbook always used after = baseline, so the same release showed two after-per-day values. The ranking uses the After input; ExportContext gains after_days (ri_after_value), recorded as release_after_days in the methodology. Test test_export_uses_after_days.
+
+### S2 code quality #21
+- The HTML snapshot's release note named the baseline length but not the after length, which can now differ from the baseline (after_days). It now states "after phase N business days" from methodology['release_after_days']. Test test_snapshot_states_after_days.
+- Reviewed the rest of 615fb4a: shadow-key pattern in state._filter_widget and theme_detail._keep_theme is consistent; comments explain why; no unused names (lint clean).
 
 ## Plan and milestones
 
