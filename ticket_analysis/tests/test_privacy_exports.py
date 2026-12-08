@@ -380,3 +380,4 @@ def test_lower_case_export_file_name_does_not_block_the_snapshot(analyzed, packa
 def test_scrubbed_url_keeps_its_delimiter_and_quote():
     assert scrub("<a href='https://x/a?t=1'>") == "<a href='https://x/a?[URL_QUERY]'>"
     assert scrub('https://x/cb#access_token=abc&t=1') == 'https://x/cb#[URL_QUERY]'
+    assert scrub("path '/Users/jsmith' gone") == "path '/Users/[USER_PATH]' gone"

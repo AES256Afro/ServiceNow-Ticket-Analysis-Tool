@@ -39,8 +39,8 @@ SCRUB_PATTERNS = {
         r'[^\s<>"\']+', re.IGNORECASE),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
-                           r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"<>]|$))'
-                           r'[^\s/\\<>"]+', re.IGNORECASE),
+                           r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"\'<>]|$))'
+                           r'[^\s/\\<>"\']+', re.IGNORECASE),
     # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it.
     'account': re.compile(r'(?<![\w.+-])[\w.+-]+@[A-Z][A-Z0-9-]{1,14}\b(?!\.\w)'),
     # Colon form also without leading zeros, as macOS arp prints it (a4:83:e7:1:2:3).

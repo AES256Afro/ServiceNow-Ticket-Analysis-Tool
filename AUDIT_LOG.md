@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #41
+Current category / sweep: bugs #35
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -139,6 +139,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 33 | 5 | 5 | 0 | no |
 | 2 | code quality | 40 | 1 | 1 | 0 | no |
 | 2 | bugs | 34 | 4 | 4 | 0 | no |
+| 2 | code quality | 41 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -731,6 +732,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - README Layout: rules/ ships with history/ and changelog.yaml.
 - Fresh-clone walkthrough by the reviewer: check, snapshot, workbook, methodology and pytest all pass from a clone; setup.sh needs PyPI (sandbox has no network) and falls back as documented.
 - Tests: 13 new cases. 261 pass, check PASS, lint clean.
+
+### S2 code quality #41
+- Reviewed 863db65: url_query reads in labelled parts, serial comment matches the pattern.
+- Same class as the eaten href quote: user_path took a closing single quote into the user name ("'/Users/jsmith'" lost its quote). Single quote added to its stop set; test added.
+- 261 pass, check PASS.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
