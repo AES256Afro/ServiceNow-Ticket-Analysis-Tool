@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from ..pipeline import focus as F
 from ..pipeline import metrics as M
 from ..pipeline.privacy import scrub
 from ..pipeline.releases import as_ranges, breakdown, gaps, rank_releases, release_impact
@@ -147,6 +148,11 @@ class ExportContext:
     def release_by_subtheme(self) -> pd.DataFrame:
         return self._release_breakdown(['theme', 'subtheme'])
 
+    def focus(self) -> pd.DataFrame:
+        """Top Mac problems with reasons and suggested actions (pipeline.focus)."""
+        return F.focus(self.df, self.full, self.rules, end=self.end, ranges=self.data_range,
+                       baseline_days=self.baseline_days, window_days=self.window_days)
+
     def aggregate_tables(self) -> dict[str, pd.DataFrame]:
         """Aggregates only: no ticket text, no asset IDs, no incident numbers."""
         df, mac = self.df, self.mac
@@ -169,8 +175,12 @@ class ExportContext:
         fm = M.followup_matrix(mac)
         kb = M.kb_table(mac)
         kb_counts = kb.groupby('article')['tickets'].sum().sort_values(ascending=False).reset_index() if len(kb) else kb
+        focus = self.focus()
+        focus = focus[['rank', 'theme', 'subtheme', 'tickets', 'score', 'why', 'suggestions']].assign(
+            suggestions=focus['suggestions'].map(lambda s: '\n'.join(s)))
         return {
             'Summary': summary,
+            'Focus': focus,
             'Platforms': df['platform'].value_counts().rename_axis('platform').rename('tickets').reset_index(),
             'Mobile themes': mob.groupby(['mobile_theme', 'subtheme']).size().rename('tickets').reset_index()
                 .rename(columns={'subtheme': 'device'}),
@@ -204,6 +214,8 @@ class ExportContext:
             # all loaded data, so a gap before the window can still shorten a baseline.
             'data_gaps': [f'{a} to {b}' for a, b in gaps(self.data_range or [])] or ['none'],
             'repeat_30d': M.REPEAT_DEFINITION,
+            'focus_score': F.SCORE_NOTE,
+            'playbook_plays': len((self.rules.playbook or {}).get('plays') or []),
             'filters': self.filters or ['none'],
             'generated': self.generated,
         }

@@ -40,6 +40,7 @@ into the rules folder, which every load reads.
 | Screen | What it does |
 |---|---|
 | Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. |
+| Focus | The Mac sub-themes to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). Each shows why it ranks there and up to three suggested actions from `playbook.yaml`, with buttons to its tickets and theme. Opened from Load data after loading. |
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes; weekly trend with release markers. Bars and points open the explorer. |
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
@@ -58,10 +59,10 @@ All from the bundled synthetic export.
 
 | | |
 |---|---|
-| ![Overview](docs/screenshots/overview.png) Overview | ![Theme detail](docs/screenshots/theme-detail.png) Theme detail |
+| ![Focus](docs/screenshots/focus.png) Focus | ![Overview](docs/screenshots/overview.png) Overview |
+| ![Theme detail](docs/screenshots/theme-detail.png) Theme detail | ![Load data](docs/screenshots/load-data.png) Load data |
 | ![Release impact](docs/screenshots/release-impact.png) Release impact | ![Repeat devices](docs/screenshots/repeat-devices.png) Repeat devices |
 | ![Ticket explorer](docs/screenshots/ticket-explorer.png) Ticket explorer | ![Rule tuning](docs/screenshots/rule-tuning.png) Rule tuning |
-| ![Load data](docs/screenshots/load-data.png) Load data | |
 
 Regenerate them with `.venv/bin/python scripts/screenshots.py` (needs Google Chrome; it starts its own
 server and drives headless Chrome).
@@ -69,7 +70,7 @@ server and drives headless Chrome).
 ## Rules
 
 `ticket_analysis/rules/` holds the active rule set: `themes.yaml`, `subthemes.yaml`, `tags.yaml`,
-`releases.yaml` and `mobile.yaml`. All files share one `version` string, recorded in every run and export.
+`releases.yaml`, `mobile.yaml` and `playbook.yaml`. All files share one `version` string, recorded in every run and export.
 `rules_example/` is the kit's original set (version `example-1`), kept unchanged for the acceptance check.
 
 Order of evaluation:
@@ -85,6 +86,25 @@ Order of evaluation:
 
 Mobile tickets keep the out-of-scope platform theme in `theme` and get a `mobile_theme` (enrollment,
 compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
+
+### Focus and the playbook
+
+Focus ranks every Mac theme / sub-theme pair with at least 5 tickets in the analysis window:
+
+```
+score = tickets × (1 + escalation rate) × (1 + 30-day repeat share) × growth factor
+```
+
+The growth factor compares tickets per covered day in the last 28 days with the 84 days before, capped
+to 0.75 to 1.5, and is 1 when the earlier period has fewer than 10 tickets. A release whose rollout
+window falls in the analysis window and added 3 or more tickets to the sub-theme is named in the reasons.
+
+`playbook.yaml` holds the suggested actions. Each play has a `when` (theme, sub-theme, a tag at a minimum
+share, or minimum escalation, repeat, reopen, low-information, growth, release excess or model lift) and a
+`suggest` text with placeholders such as `{tag_rate}` and `{release}`. A problem shows the first three plays
+it matches, in file order. Validation refuses unknown themes, sub-themes, tags, conditions and placeholders,
+so a misspelt name cannot make a play silently never fire. Without `playbook.yaml` problems are ranked with
+no suggestions. The Focus list (with reasons and suggestions) is also in the workbook and the HTML snapshot.
 
 Saving from the Rule tuning screen writes the new files in place, moves the previous version to
 `rules/history/<version>/`, and appends who, when and why to `rules/changelog.yaml`.
@@ -133,7 +153,7 @@ match for the evidence snippets); 12,000 rows load and classify in about 2.5 s.
 
 ```
 ticket_analysis/
-  pipeline/   load, clean, classify, subthemes, tags, metrics, releases, privacy, rules, run
+  pipeline/   load, clean, classify, subthemes, tags, metrics, releases, focus, privacy, rules, run
   rules/      active YAML rule set, history/ of earlier versions, changelog.yaml
   app/        streamlit_app.py, state.py, charts.py, screens/ (one module per screen)
   export/     workbook.py, static_html.py, methodology.py, common.py

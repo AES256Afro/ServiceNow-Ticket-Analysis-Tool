@@ -172,6 +172,8 @@ caption{{text-align:left;font-weight:600;padding:4px 0}}
 th,td{{border-bottom:1px solid {GRID};padding:4px 8px;text-align:left;vertical-align:top;white-space:nowrap}}
 th{{background:#eef2f6}} td.num{{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}}
 details summary{{cursor:pointer;color:{BAR};margin:4px 0}}
+ol.focus{{padding-left:0;list-style:none}} ol.focus>li{{background:#fff;border:1px solid {GRID};border-radius:6px;
+ padding:10px 14px;margin:10px 0}} ol.focus p{{margin:2px 0}} ol.focus ul{{margin:6px 0 2px;padding-left:20px}}
 a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 """
 
@@ -206,6 +208,14 @@ def build_snapshot(ctx: ExportContext) -> str:
         sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
                             f'{table(subs, "Sub-themes")}{table(tg, "Tag rates", pct_cols=("rate",))}</div></details>')
 
+    focus_items = ''.join(
+        f'<li><b>{fmt(r["rank"])}. {esc(r["subtheme"])}</b> <span class="muted">{esc(r["theme"])} · score '
+        f'{fmt(r["score"])}</span><p>{esc(r["why"])}.</p>'
+        + (f'<ul>{"".join(f"<li>{esc(s)}</li>" for s in r["suggestions"].split(chr(10)))}</ul>' if r['suggestions'] else '')
+        + '</li>' for r in t['Focus'].to_dict('records'))
+    focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])}</p>' if focus_items
+             else '<p class="muted">No Mac sub-theme has enough tickets in the window to rank.</p>')
+
     rel_detail = []
     for name in t['Releases']['name'] if len(t['Releases']) else []:
         bt = t['Release by theme']
@@ -218,6 +228,9 @@ def build_snapshot(ctx: ExportContext) -> str:
 {fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {meth['generated']} · read-only, aggregates only</p>
 {gap_note}
 <section class="tiles" aria-label="Key figures">{tiles}</section>
+
+<h2 id="focus">Focus: what to work on first</h2>
+{focus}
 
 <h2 id="themes">Mac themes</h2>
 <div class="card">{hbar(themes['theme'].tolist(), themes['tickets'].tolist(), 'Mac tickets by theme')}</div>

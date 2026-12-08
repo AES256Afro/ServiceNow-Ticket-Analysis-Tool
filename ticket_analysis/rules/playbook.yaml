@@ -1,0 +1,136 @@
+# Suggested actions for the Focus screen. Each play is tested against every ranked problem (a Mac theme and
+# sub-theme); a problem shows the first three plays that match, in the order written here, so put the most
+# specific plays first.
+#
+# when: every condition must hold. Leave it out for a play that fits any problem.
+#   theme, subtheme      a name or a list of names from themes.yaml / subthemes.yaml
+#   tag                  a tag or a list from tags.yaml; matches when the share of the problem's tickets carrying
+#                        it is at least min_tag_rate (default 0.2)
+#   min_tickets, min_escalation_rate, min_repeat_share, min_reopen_rate, min_low_info_share,
+#   min_growth           (change over the last 28 days, 0.3 = +30%), min_release_excess (extra tickets during a
+#                        release in the window), min_model_lift (top model's share of the problem divided by its
+#                        share of all Mac tickets)
+# suggest: the text shown. Placeholders: {tickets} {theme} {subtheme} {tag} {tag_rate} {escalation_rate}
+#   {repeat_share} {reopen_rate} {low_info_share} {growth} {release} {release_excess} {model} {model_share}
+#   {model_fleet_share} {kb}
+version: 'example-14'
+plays:
+  # A release in the window that added tickets comes first: it names the change to look at.
+  - name: Rise during a release
+    when: {min_release_excess: 5}
+    suggest: >-
+      {release} added {release_excess} tickets here during its rollout. Check what it changed for {subtheme}
+      and fix or document it before the next rollout wave.
+
+  # Resolution tags: the fix the desk keeps repeating is the thing to automate or prevent.
+  - name: Self Service already fixes it
+    when: {tag: self_service_fix, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} were fixed by running a Self Service item. Put that item where users meet the problem (the
+      error message, the portal, the ticket form's auto-reply) so they fix it without a ticket.
+  - name: Missing privilege group
+    when: {tag: privilege_group_fix, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} ended with adding the user to the privilege group. Add the group at provisioning or through an
+      approval workflow, so users have it before they need it.
+  - name: VPN client reinstalls
+    when: {tag: vpn_reinstall, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} were fixed by reinstalling the VPN client. Find the client version or profile that breaks and
+      push the fix through MDM instead of one reinstall per ticket.
+  - name: Network access profile resets
+    when: {tag: network_profile_reset, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} needed the network access profile or certificate reset. Renew it through MDM before it expires
+      and alert on failed renewals.
+  - name: FileVault recovery key
+    when: {tag: filevault_recovery, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} were solved with the FileVault recovery key. Check that every key is escrowed and offer users a
+      way to retrieve their own key, so they are not locked out while a ticket waits.
+  - name: Password out of sync
+    when: {tag: password_out_of_sync, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} had a local password out of sync with the directory. Check the password sync setup on these
+      Macs and tell users to change their password while connected to the network.
+  - name: Keychain resets
+    when: {tag: keychain_reset, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} needed the keychain reset, usually after a password change the login keychain did not follow.
+      Fix the password sync so the keychain stays unlocked, rather than resetting it ticket by ticket.
+  - name: Smart card after a badge update
+    when: {tag: [badge_update, smartcard_pairing], min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} needed {tag} after the user's badge changed. Ask the badge office to hand out re-pairing steps
+      with every new badge, or re-pair cards at the badge desk.
+  - name: Card reader replacements
+    when: {tag: reader_replaced, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended with a new card reader. Check whether one reader model fails more than others and stock
+      spares at the desk.
+  - name: Waiting on the compliance agent
+    when: {tag: compliance_scan_wait, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} only needed the compliance agent to report again. Shorten its check-in interval, or say in the
+      compliance notice how long a fresh scan takes.
+  - name: Waiting on MDM commands
+    when: {tag: mdm_policy_wait, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} were waiting on pending MDM commands. Look for commands that stay pending on these devices and
+      add a check-in prompt users can run themselves.
+  - name: Exemptions
+    when: {tag: exemption_granted, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended with an exemption. Make the exemption a request users can file without a support ticket.
+  - name: Known problem record
+    when: {tag: known_problem, min_tag_rate: 0.2}
+    suggest: >-
+      {tag_rate} cite a problem record. Push for its fix, and until then publish the workaround where users and
+      the service desk see it.
+  - name: Reimages
+    when: {tag: reimage, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended in a reimage, the most expensive fix. Collect logs before the next one to find the cause.
+  - name: Hardware replacements
+    when: {tag: device_replaced, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended with a replacement or loaner. Check whether the failures cluster by model, age or batch.
+
+  # Theme plays.
+  - name: Catch-all bucket
+    when: {theme: [Other applications, Other / unclassified]}
+    suggest: >-
+      This is a catch-all bucket, so its rank says little about any one cause. Open its tickets in the explorer
+      and add sub-theme rules for the apps that come up most, so each can rank on its own.
+  - name: Users chasing tickets
+    when: {subtheme: Status inquiry}
+    suggest: >-
+      {tickets} tickets only ask for a status. Send status updates when a ticket waits on another team, and
+      give the expected time in the first reply.
+
+  # Generic plays: they fit any problem, so they come last.
+  - name: One model stands out
+    when: {min_model_lift: 1.5, min_tickets: 10}
+    suggest: >-
+      {model_share} of these tickets are on {model}, against {model_fleet_share} of all Mac tickets. Check that
+      model's firmware, drivers or batch.
+  - name: Rising
+    when: {min_growth: 0.3, min_tickets: 10}
+    suggest: >-
+      {growth} over the last 28 days against the 84 before. Look for a recent change (an update, a certificate,
+      a policy) that lines up with the rise.
+  - name: Fix not holding
+    when: {min_repeat_share: 0.35}
+    suggest: >-
+      {repeat_share} are on a device that had another ticket within 30 days, so the first fix is not holding.
+      Read the repeat devices' close notes (Repeat devices screen) for the underlying cause.
+  - name: Mostly escalated
+    when: {min_escalation_rate: 0.7}
+    suggest: >-
+      {escalation_rate} were escalated. Give the service desk a runbook or the access to close these at first
+      contact.
+  - name: Cause not recorded
+    when: {min_low_info_share: 0.15}
+    suggest: >-
+      {low_info_share} were closed without a usable note, so their cause is unknown. Require a resolution note
+      for this category.

@@ -13,7 +13,7 @@ from ...pipeline.privacy import scrub_frame
 from ...pipeline.run import analyze
 from .. import state
 
-FILES = ['themes', 'subthemes', 'tags', 'releases', 'mobile']
+FILES = ['themes', 'subthemes', 'tags', 'releases', 'mobile', 'playbook']
 
 
 def _draft() -> dict[str, str]:
