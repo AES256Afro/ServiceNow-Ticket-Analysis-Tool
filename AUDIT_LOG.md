@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #7
+Current category / sweep: usability #7
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -44,6 +44,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 6 | 3 | 3 | 0 | no |
 | 1 | design | 7 | 1 | 1 | 0 | no |
 | 1 | quality of life | 7 | 0 | 0 | 0 | yes |
+| 1 | function | 7 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -165,6 +166,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 quality of life #7
 - Clean. Re-walked Load, Overview, Explorer and Export for repeated steps after the sweep 6 changes; nothing new.
+
+### S1 function #7
+- Workbook, snapshot and methodology note built on the Export screen honour the sidebar filters (site, group, model, platform, tag) but did not say so: a one-site snapshot read as the whole fleet. `ExportContext` now carries the filters; the methodology note has "Filters applied: ...", the snapshot header shows them, the workbook Methodology sheet lists them, and the Export screen states them before you build. Test: `test_exports_record_filters`.
 
 ## Plan and milestones
 

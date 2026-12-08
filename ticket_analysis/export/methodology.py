@@ -11,6 +11,7 @@ def methodology_note(ctx: ExportContext) -> str:
 
 - Rules version: {m['rules_version']}
 - Data window: {m['data_window']} ({m['rows_in_window']} of {m['rows_loaded']} loaded tickets)
+- Filters applied: {'; '.join(m['filters'])}
 - Generated: {m['generated']}
 
 ## Source files

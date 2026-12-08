@@ -93,3 +93,13 @@ def test_workbook_headers_frozen_and_sized(analyzed, package_rules):
     ws = wb['Themes']
     assert ws.freeze_panes == 'A2' and ws['A1'].font.bold
     assert ws.column_dimensions['A'].width > 20
+
+
+def test_exports_record_filters(analyzed, package_rules):
+    out, info = analyzed
+    sub = out[out['Location'] == out['Location'].iloc[0]]
+    ctx = ExportContext.build(sub, info, package_rules, filters=[f'Site: {out["Location"].iloc[0]}'])
+    assert f'Filters applied: Site: {out["Location"].iloc[0]}' in methodology_note(ctx)
+    assert f'filters: Site: {out["Location"].iloc[0]}' in build_snapshot(ctx)
+    plain = ExportContext.build(out, info, package_rules)
+    assert 'Filters applied: none' in methodology_note(plain)

@@ -18,9 +18,11 @@ def render():
     # release baselines can still reach before it.
     base = state.filtered(full, use_window=False)
     ctx = ExportContext.build(base, st.session_state['info'], state.current_rules(), s, e,
-                              baseline_days=int(st.session_state.get('ri_base', 20)))
+                              baseline_days=int(st.session_state.get('ri_base', 20)),
+                              filters=state.active_filters())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
-             f'source: {", ".join(ctx.info.source_files)}. Sidebar filters apply.')
+             f'source: {", ".join(ctx.info.source_files)}. Sidebar filters apply and are recorded in every file: '
+             f'{"; ".join(ctx.filters) or "none"}.')
     stamp = f'{ctx.rules.version}_{s}_{e}'
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.

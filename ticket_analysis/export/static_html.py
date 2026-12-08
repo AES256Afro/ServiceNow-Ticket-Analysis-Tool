@@ -184,7 +184,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     body = f"""<main>
 <h1>Helpdesk ticket analysis: snapshot</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
-{fmt(meth['rows_in_window'])} tickets · generated {esc(str(meth['generated']).replace('T', ' ')[:16])} · read-only, aggregates only</p>
+{fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {esc(str(meth['generated']).replace('T', ' ')[:16])} · read-only, aggregates only</p>
 <section class="tiles" aria-label="Key figures">{tiles}</section>
 
 <h2 id="themes">Mac themes</h2>

@@ -31,17 +31,19 @@ class ExportContext:
     end: dt.date
     baseline_days: int = 20
     window_days: int | None = None
+    filters: list[str] = field(default_factory=list)
     generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
-              baseline_days: int = 20, window_days: int | None = None) -> 'ExportContext':
+              baseline_days: int = 20, window_days: int | None = None,
+              filters: list[str] | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
         df = window(full, start, end)
         s = pd.Timestamp(start).date() if start else full['Created'].min().date()
         e = pd.Timestamp(end).date() if end else full['Created'].max().date()
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
-                   baseline_days=baseline_days, window_days=window_days)
+                   baseline_days=baseline_days, window_days=window_days, filters=list(filters or []))
 
     @property
     def mac(self) -> pd.DataFrame:
@@ -125,5 +127,6 @@ class ExportContext:
             'template_lines': self.info.template_lines,
             'release_baseline_days': self.baseline_days,
             'release_window_days': self.window_days or 'per release (releases.yaml)',
+            'filters': self.filters or ['none'],
             'generated': self.generated,
         }
