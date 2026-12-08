@@ -88,6 +88,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 9 | 1 | 1 | 0 | no |
 | 2 | security | 9 | 0 | 0 | 0 | yes |
 | 2 | code quality | 14 | 1 | 1 | 0 | no |
+| 2 | code quality | 15 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -407,6 +408,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #14
 - After bugs #9 the numeric escalation_time column was computed on load and read nowhere; removed (only the escalated flag is used).
+
+### S2 code quality #15
+- Read acceptance.py, labels.py, charts.py and the AST lint (unused names, bare except): nothing to change. Clean (1 of 3).
 
 ## Plan and milestones
 
