@@ -827,3 +827,26 @@ def test_office_build_versions_are_not_phone_numbers(text):
     from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
     check_snapshot(f'<p>{text}</p>', set())
+
+
+def test_snapshot_says_why_a_short_window_has_no_trend_chart(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.static_html import build_snapshot
+    df, info = analyzed
+    day = df['Created'].max().normalize()
+    ctx = ExportContext.build(df, info, package_rules, day, day)
+    assert 'Fewer than two full weeks in the window' in build_snapshot(ctx)
+
+
+def test_tagless_selection_gets_the_no_data_tag_matrix_sheet(analyzed, package_rules):
+    import io
+
+    import pandas as pd
+
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.workbook import build_workbook
+    df, info = analyzed
+    df = df.assign(tags=[() for _ in range(len(df))])
+    ctx = ExportContext.build(df, info, package_rules)
+    sheet = pd.read_excel(io.BytesIO(build_workbook(ctx)), sheet_name='Tag matrix')
+    assert sheet.columns.tolist() == ['note']

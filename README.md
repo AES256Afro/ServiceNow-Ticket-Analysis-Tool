@@ -111,6 +111,9 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
   which is why the snapshot carries aggregates only.
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
   phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.
+  The check covers release, theme and tag names too, so a four-part version in a release name
+  ("Jamf agent 10.4.2.1") reads as an IP address and blocks the snapshot; write it as "Jamf agent 10.4.2 build 1"
+  or similar.
 
 ## Tests
 

@@ -198,6 +198,10 @@ def build_snapshot(ctx: ExportContext) -> str:
     full_weeks = weekly[~weekly['partial']] if 'partial' in weekly else weekly
     rel_cfg = ctx.rules.release_list
     markers = release_markers(rel_cfg)
+    # line_chart needs two points; an empty card would look like a rendering failure.
+    trend_chart = (line_chart(list(full_weeks['week']), full_weeks['tickets'].tolist(), markers,
+                              'Mac tickets per week; dashed lines mark release dates', max_step_days=7)
+                   or '<p class="muted">Fewer than two full weeks in the window, so there is no chart.</p>')
 
     sub_sections = []
     for theme in themes['theme']:
@@ -224,7 +228,7 @@ def build_snapshot(ctx: ExportContext) -> str:
 <details><summary>Theme table</summary>{table(themes, pct_cols=('share', 'escalation_rate', 'repeat_share', 'reopen_rate', 'low_info_share'))}</details>
 
 <h2 id="trend">Weekly trend (Mac) with release markers</h2>
-<div class="card">{line_chart(list(full_weeks['week']), full_weeks['tickets'].tolist(), markers, 'Mac tickets per week; dashed lines mark release dates', max_step_days=7)}</div>
+<div class="card">{trend_chart}</div>
 <p class="muted">Weeks the data window only partly covers are left out of the chart and marked in the table.</p>
 <details><summary>Weekly data</summary>{table(weekly)}</details>
 

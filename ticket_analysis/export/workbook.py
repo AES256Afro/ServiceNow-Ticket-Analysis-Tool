@@ -16,7 +16,9 @@ def build_workbook(ctx: ExportContext) -> bytes:
     tables = ctx.aggregate_tables()
     tables['Top assets'] = M.top_assets(ctx.mac, 100)
     tables['KB article titles'] = M.kb_table(ctx.mac)
-    tables['Tag matrix'] = M.tag_matrix(ctx.mac).reset_index() if len(ctx.mac) else pd.DataFrame()
+    # A matrix with group rows but no tag columns is as empty as no rows; the sheet then gets the no-data note.
+    matrix = M.tag_matrix(ctx.mac)
+    tables['Tag matrix'] = matrix.reset_index() if matrix.shape[1] else pd.DataFrame()
     meth = pd.DataFrame([(k, ', '.join(v) if isinstance(v, list) else v) for k, v in ctx.methodology().items()],
                         columns=['item', 'value'])
     buf = io.BytesIO()

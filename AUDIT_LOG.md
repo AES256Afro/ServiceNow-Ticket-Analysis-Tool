@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 76
+Current category / sweep: code quality 84
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -223,6 +223,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 82 | 9 | 8 | 0 | no |
 | 2 | bugs | 75 | 3 | 3 | 0 | no |
 | 2 | code quality | 83 | 12 | 12 | 0 | no |
+| 2 | bugs | 76 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1419,6 +1420,13 @@ Review of the bugs 61 narrowing for holes it opened.
 - run.py: classify_themes docstring names mobile_theme; analyze assigns the classifier columns from the frame instead of repeating five names; source_files worked out before RunInfo; why device detection reads the raw description is now a comment
 - state.py: DERIVED_KEYS shared by set_data and DATA_KEYS; TAG_FILTER used for reset, active filters, the sidebar widget and filtered(); cache-key comments sit on the code they explain; duplicate unlink comment dropped; clear_cache forgets data before resetting filters; LAST renamed LAST_FILES
 - 876 tests pass; check PASS
+
+### S2 bugs #76
+- Workbook Tag matrix: after code quality 83 kept every theme as a row, a selection with no tags wrote the theme names with no data columns, against the workbook's own no header-only sheet rule; the sheet now gets the no-data note when the matrix has no tag columns. Test added
+- Snapshot: with fewer than two full weeks in the window the trend card was empty with no explanation; it now says why there is no chart. Test added
+- README: the snapshot privacy check reads a four-part version in a release name (Jamf agent 10.4.2.1) as an IP address and blocks the snapshot; stated with a workaround (by design, not changed)
+- Checked clean: classify stripping, trend partial marks on every caller, tag_matrix on empty frames, analyze columns, state.py constants and clear_cache order, all 8 screens after Clear cache, a tag filter and Reset filters; every snapshot section against ExportContext, one-ticket windows, releases with no baseline, long quoted theme and release names; methodology figures including after a rules save
+- 878 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
