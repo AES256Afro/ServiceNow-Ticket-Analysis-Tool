@@ -201,7 +201,8 @@ def test_dates_and_versions_not_scrubbed(text):
                                   'serial. ' * 4000, 'http://x#' * 3500, "'a" * 16000, "a'" * 16000,
                                   'serial ' + 'C02XK1ABJG5H ' * 2400, "x''" * 16000, "'''x" * 8000,
                                   'http://a/home/x ' * 2000, 'https://a' + '/home/x' * 4500,
-                                  'serial ' + ' ' * 32000, 'Serial\n' + ' ' * 32000, 'Serial:\n' + ' \t' * 16000])
+                                  'serial ' + ' ' * 32000, 'Serial\n' + ' ' * 32000, 'Serial:\n' + ' \t' * 16000,
+                                  'Serial\n' + '\n ' * 16000, 'Serial (x)' * 3000, 'Serial</td>' * 3000])
 def test_new_scrub_patterns_stay_fast_on_long_cells(cell):
     t = time.perf_counter()
     scrub(cell)
@@ -491,6 +492,11 @@ def test_scrub_frame_rebuilds_categories():
     ('Serial number\nC02XK1ZZJGH5 (from box)', 'Serial number\n[SERIAL] (from box)'),
     ('Serial number\nC02XK1ZZJGH5.', 'Serial number\n[SERIAL].'),
     ('Serial number\nc02xk1zzjgh5', 'Serial number\n[SERIAL]'),
+    ('Serial Number (system):\nC02XK1ABJG5H', 'Serial Number (system):\n[SERIAL]'),
+    ('Serial number:\n\nC02XK1ABJG5H', 'Serial number:\n\n[SERIAL]'),
+    ('SerialNumber\r\n------------\r\n5CD1234XYZ', 'SerialNumber\r\n------------\r\n[SERIAL]'),
+    ('<td>Serial Number</td>\n<td>C02XK1ABJG5H</td>', '<td>Serial Number</td>\n<td>[SERIAL]</td>'),
+    ('Serial number:\n\nOffice365 reinstalled', 'Serial number:\n\nOffice365 reinstalled'),
 ])
 def test_serial_on_the_next_line_without_colon(text, want):
     assert scrub(text) == want

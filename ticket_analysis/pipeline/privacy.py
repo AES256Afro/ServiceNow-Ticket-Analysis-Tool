@@ -66,7 +66,12 @@ SCRUB_PATTERNS = {
         # The value on the next line, optionally as a list item ("Serial numbers:\n- C02..."). It counts when it
         # is an upper-case code with three or more digits, or a code of any case that fills its line or starts a
         # list there; "Serial number\nOffice365 reinstalled" and "Windows11 update pending" are sentences.
-        rf'(?::[ \t]*+)?\r?\n{_LIST_MARK}'
+        # Between label and value: a short qualifier ("Serial Number (system):"), a colon, a closing table cell,
+        # up to three line breaks (blank lines from mail converted to text), a dashed header rule (PowerShell
+        # table output: "SerialNumber\n------------\n5CD1234XYZ") and an opening table cell.
+        r'(?:\([^)\n]{1,30}\)[ \t]*+)?(?::[ \t]*+)?(?:</t[dh]>[ \t]*+)?(?:\r?\n[ \t]*+){1,3}+'
+        r'(?:-{3,}[ \t]*+\r?\n)?(?:<t[dh][^>\n]{0,40}>)?'
+        rf'{_LIST_MARK}'
         r'(?=(?-i:(?=(?:[A-Z]*\d){3})[A-Z0-9]{8,14})\b|[A-Z0-9]{8,14}(?:[ \t]*(?:\r?\n|$)|\s*[,/]|\s+(?:and|&)\s))'
         # or later on the same line; the gap never crosses a line break or a placeholder, so a second scrub finds
         # nothing new

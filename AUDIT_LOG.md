@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #41
+Current category / sweep: code quality #48
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -152,6 +152,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 46 | 0 | 0 | 0 | yes |
 | 2 | bugs | 40 | 3 | 3 | 0 | no |
 | 2 | code quality | 47 | 0 | 0 | 0 | yes |
+| 2 | bugs | 41 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -825,6 +826,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #47
 - Reviewed 8079170: the next-line rule, possessive runs and their comments match behaviour; the continuation separators after a found code stay linear on 32k whitespace tails (checked: three shapes, each under 20 ms). No findings.
+
+### S2 bugs #41
+- 8079170 stopped the same-line gap at a line break, which had been the only route for "Serial Number (system):\nC02..." (macOS System Information wrapped) and "Serial number:\n\nC02..." (blank line from HTML mail); both leaked. The next-line branch now accepts a short bracketed qualifier, a colon, up to three line breaks, a closing and an opening table cell.
+- PowerShell table output ("SerialNumber\n------------\n5CD1234XYZ", Get-CimInstance Win32_BIOS) leaked before and after; a dashed header rule between label and value is now allowed.
+- last_files() caught fewer unpickling errors than load_and_analyze(); now the same set.
+- Reviewer's second sweep (CLI overwrite guard, save_rules base_version, cache functions, split_asset) found nothing; 200k idempotence fuzz clean; 18 adversarial 32k cells 3-25 ms.
+- Tests: 8 new. 337 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

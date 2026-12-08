@@ -135,7 +135,7 @@ def last_files() -> list[tuple[str, bytes]] | None:
     try:
         with open(path, 'rb') as fh:
             return pickle.load(fh)
-    except (OSError, pickle.UnpicklingError, EOFError):
+    except (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError):
         return None
 
 
