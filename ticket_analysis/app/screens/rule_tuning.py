@@ -65,12 +65,10 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
 def _changed(draft: dict[str, str], rules) -> list[str]:
     """Rule files the draft changes. A version loaded from history differs from the live files in its version
     line alone, which is not a change; a file the draft lacks and the live rules have is one."""
-    out = []
-    for n in FILES:
-        text = set_version(draft[n], rules.version) if n in draft else None
-        if text != rules.texts.get(n):
-            out.append(n)
-    return out
+    def norm(texts, n):
+        # Both sides, so a live version line written unquoted or with a comment still equals its own copy.
+        return set_version(texts[n], rules.version) if n in texts else None
+    return [n for n in FILES if norm(draft, n) != norm(rules.texts, n)]
 
 
 def _apply_draft(candidate: dict[str, str], flash: str, reset_editors: bool) -> None:

@@ -421,3 +421,10 @@ def test_two_digit_years_are_named_in_the_dropped_date_message():
     raw['Created'] = '05/01/31'
     _, rep = load_exports([('all_short.xlsx', _xlsx(raw))])
     assert any('two-digit year' in p for p in rep.problems())
+
+
+def test_export_column_named_like_a_derived_flag_is_dropped():
+    raw = _small()
+    raw['repeat_30d'] = 'False'
+    df, rep = load_exports([('extra.xlsx', _xlsx(raw))])
+    assert rep.ok and 'repeat_30d' not in df

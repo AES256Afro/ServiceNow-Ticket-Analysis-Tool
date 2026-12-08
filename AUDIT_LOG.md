@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 74
+Current category / sweep: code quality 82
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -219,6 +219,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 80 | 12 | 10 | 0 | no |
 | 2 | bugs | 73 | 4 | 4 | 0 | no |
 | 2 | code quality | 81 | 8 | 8 | 0 | no |
+| 2 | bugs | 74 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1385,6 +1386,12 @@ Review of the bugs 61 narrowing for holes it opened.
 - Draft test asserts the exact change list
 - Correction: the bugs 73 entry said 872 tests; the count after that sweep was 871
 - 871 tests pass; check PASS
+
+### S2 bugs #74
+- Rule tuning _changed (from code quality 81) normalised only the draft's version line, so a live file whose version line was unquoted or carried a comment showed as a draft change that Discard could not clear; both sides are normalised now. Test added
+- An export column named repeat_30d stood in for the computed flag in CLI exports (ExportContext.build and theme_table compute it only when missing) and crashed workbook and snapshot on text values; normalize drops it. The app was unaffected (it always recomputes). Test added
+- Checked clean: KB_RE and _last_space against every code point, business_days, release_impact and breakdown after the refactor, Rule tuning tab functions (keys, st.stop, st.rerun, shared variables), CLI with split exports, spaces and unicode in paths, exit codes; load with cross-file duplicates, reordered and extra columns, stripped headers
+- 873 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -511,3 +511,16 @@ def test_old_version_in_draft_lists_only_files_that_differ():
     at.run()
     line = next(m.value for m in at.markdown if 'Draft changes in' in m.value)
     assert 'Draft changes in: **themes**.' in line
+
+
+def test_hand_written_version_line_is_not_a_draft_change():
+    from ticket_analysis.app.screens.rule_tuning import _changed
+    from ticket_analysis.app.state import current_rules
+    rules = current_rules()
+    texts = dict(rules.texts)
+    rules.texts['tags'] = rules.texts['tags'].replace(f"version: '{rules.version}'",
+                                                      f'version: {rules.version}  # hand edit')
+    try:
+        assert _changed(texts, rules) == []
+    finally:
+        rules.texts['tags'] = texts['tags']
