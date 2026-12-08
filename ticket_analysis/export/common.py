@@ -61,7 +61,11 @@ class ExportContext:
         e = pd.Timestamp(end).date() if end else full['Created'].max().date()
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
                    baseline_days=baseline_days, window_days=window_days,
-                   filters=safe_filters(list(filters or []), full), data_range=data_range)
+                   filters=safe_filters(list(filters or []), full),
+                   # Without a range from the caller, `full` is the whole export: its first and last day
+                   # over all platforms, as the app uses, not the Mac tickets' own.
+                   data_range=data_range or ((full['Created'].min().date(), full['Created'].max().date())
+                                             if len(full) else None))
 
     @property
     def mac(self) -> pd.DataFrame:

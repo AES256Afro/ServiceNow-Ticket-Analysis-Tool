@@ -191,3 +191,12 @@ def test_methodology_note_escapes_export_text(analyzed, package_rules):
     ctx = ExportContext.build(out, info, package_rules, filters=['Site: ![x](https://e.example/p.png)'])
     note = methodology_note(ctx)
     assert '![' not in note and '\\!\\[' in note
+
+
+def test_cli_export_context_uses_the_whole_export_range(analyzed, package_rules):
+    out, info = analyzed
+    o2 = out[~((out['platform'] == 'macOS') & (out['Created'] < '2031-01-21'))]
+    rng = (o2['Created'].min().date(), o2['Created'].max().date())
+    cli = ExportContext.build(o2, info, package_rules).releases()
+    app = ExportContext.build(o2, info, package_rules, data_range=rng).releases()
+    pd.testing.assert_frame_equal(cli, app)
