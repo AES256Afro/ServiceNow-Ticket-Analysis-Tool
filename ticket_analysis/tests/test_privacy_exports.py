@@ -154,7 +154,9 @@ def test_cli_rejects_reversed_or_empty_window(tmp_path):
     r = subprocess.run(base + ['--start', '2031-03-01', '--end', '2031-01-01'], capture_output=True, text=True)
     assert r.returncode != 0 and 'after --end' in r.stderr
     r = subprocess.run(base + ['--start', '2040-01-01'], capture_output=True, text=True)
-    assert r.returncode == 2 and 'no tickets' in r.stderr
+    assert r.returncode == 2 and 'reversed' in r.stderr
+    r = subprocess.run(base + ['--start', '2031-12-31', '--end', '2031-12-31'], capture_output=True, text=True)
+    assert r.returncode in (0, 2) and 'Traceback' not in r.stderr
 
 
 def test_short_version_does_not_hide_pii_from_the_gate():

@@ -23,8 +23,9 @@ def render():
     # Options are ordered by count, so a filter change reorders them and Streamlit would rebuild the
     # widget at the first theme. The choice is kept outside the widget and put back on every run.
     drilled = (st.session_state.get('drill') or {}).get('theme')
-    if drilled and drilled != st.session_state.get('td_drill_seen'):
-        st.session_state['td_drill_seen'] = drilled
+    seq = st.session_state.get('drill_seq', 0)
+    if drilled and seq != st.session_state.get('td_drill_seen'):
+        st.session_state['td_drill_seen'] = seq
         st.session_state['td_theme_value'] = drilled
     want = st.session_state.get('td_theme_value')
     st.session_state['td_theme'] = want if want in themes else themes[0]

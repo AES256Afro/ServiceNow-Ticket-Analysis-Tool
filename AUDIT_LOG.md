@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #15
+Current category / sweep: code quality #22
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -100,6 +100,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 20 | 0 | 0 | 0 | yes |
 | 2 | bugs | 14 | 3 | 3 | 0 | no |
 | 2 | code quality | 21 | 1 | 1 | 0 | no |
+| 2 | bugs | 15 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -469,6 +470,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #21
 - The HTML snapshot's release note named the baseline length but not the after length, which can now differ from the baseline (after_days). It now states "after phase N business days" from methodology['release_after_days']. Test test_snapshot_states_after_days.
 - Reviewed the rest of 615fb4a: shadow-key pattern in state._filter_widget and theme_detail._keep_theme is consistent; comments explain why; no unused names (lint clean).
+
+### S2 bugs #15
+- check crashed (TypeError) when the export had no measurable planted release window, and (KeyError) when releases.yaml had no `releases` key. acceptance.score reads `releases` with a default, returns [] for no releases, and only computes tolerances for measurable rows.
+- check passed release_excess_within_tolerance when a planted release was renamed or missing (all() over nothing). Every planted release must now be configured and measurable. Test test_check_fails_cleanly_when_planted_release_is_missing.
+- Duplicate release names gave both releases one window (windows_for keys by name). Rules validation rejects a repeated name. Test test_duplicate_release_names_rejected.
+- Theme detail ignored a second drill on the same theme after the user picked another. state.drill now bumps drill_seq and Theme detail compares that. Test test_same_theme_drilled_twice_is_preselected_again.
+- CLI: `--start` after the last data day with no `--end` reported "no tickets between" a reversed range; it now says the window is reversed. Load failures exited 1 (same as a failed check); now exit 2 with an error line on stderr.
 
 ## Plan and milestones
 

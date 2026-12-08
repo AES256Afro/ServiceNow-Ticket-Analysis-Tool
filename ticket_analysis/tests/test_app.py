@@ -256,3 +256,19 @@ def test_theme_choice_kept_when_filter_reorders_themes():
         box = next(s for s in at.selectbox if s.label == 'Theme')
         if pick in box.options:
             assert box.value == pick
+
+
+def test_same_theme_drilled_twice_is_preselected_again():
+    at = AppTest.from_function(_screen, args=('theme_detail',), default_timeout=60)
+    at.run()
+    box = next(s for s in at.selectbox if s.label == 'Theme')
+    first, other = box.options[0], box.options[1]
+    at.session_state['drill'] = {'theme': first}
+    at.session_state['drill_seq'] = 1
+    at.run()
+    next(s for s in at.selectbox if s.label == 'Theme').select(other).run()
+    assert next(s for s in at.selectbox if s.label == 'Theme').value == other
+    at.session_state['drill'] = {'theme': first}
+    at.session_state['drill_seq'] = 2
+    at.run()
+    assert next(s for s in at.selectbox if s.label == 'Theme').value == first

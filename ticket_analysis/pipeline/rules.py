@@ -141,6 +141,10 @@ def _pattern_problems(r: Rules) -> list[str]:
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         for s in rules:
             _check_regex(problems, f'subthemes.yaml {theme}/{s.get("name")}', s.get('pattern', ''))
+    names = [str(rel.get('name')).strip() for rel in r.releases.get('releases') or [] if isinstance(rel, dict)]
+    # Release windows are keyed by name, so a repeated name would give both releases one window.
+    for n in sorted({n for n in names if names.count(n) > 1}):
+        problems.append(f'releases.yaml: release name {n!r} is used more than once')
     for i, rel in enumerate(r.releases.get('releases') or []):
         try:
             dt.date.fromisoformat(str(rel['start']))

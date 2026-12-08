@@ -158,3 +158,24 @@ def test_preview_reports_mobile_theme_changes(analyzed, package_rules):
 def test_cache_key_depends_on_file_order(package_rules):
     a, b = ('old.xlsx', b'1'), ('new.xlsx', b'2')
     assert _cache_key([a, b], package_rules) != _cache_key([b, a], package_rules)
+
+
+def test_duplicate_release_names_rejected(package_rules):
+    t = dict(package_rules.texts)
+    names = [r['name'] for r in yaml.safe_load(t['releases'])['releases']]
+    t['releases'] = t['releases'].replace(f'name: {names[1]}', f'name: {names[0]}', 1)
+    with pytest.raises(RulesError, match='more than once'):
+        rules_from_texts(t)
+
+
+def test_check_fails_cleanly_when_planted_release_is_missing(raw, example_rules, truth):
+    out, _ = analyze(raw, example_rules)
+    exp = {'android_tickets': 15, 'planted_releases': [{'name': 'Renamed', 'extra_tickets_total': 40}]}
+    assert score(out, example_rules, truth, exp, 0)['checks']['release_excess_within_tolerance'] is False
+    no_rel = rules_from_texts(dict(example_rules.texts, releases='version: example-1\n'))
+    res = score(out, no_rel, truth, exp, 0)
+    assert res['releases'] == [] and res['checks']['release_excess_within_tolerance'] is False
+    few = out.head(3)
+    exp = {'android_tickets': 0, 'planted_releases': [{'name': n, 'extra_tickets_total': 40}
+                                                       for n in [r['name'] for r in example_rules.releases['releases']]]}
+    assert score(few, example_rules, truth, exp, 0)['checks']['release_excess_within_tolerance'] is False

@@ -38,17 +38,20 @@ def score(df: pd.DataFrame, rules: Rules, truth: pd.DataFrame, expected: dict, t
     prec, rec = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
     android = int(((j['platform'] == 'mobile') & (j['subtheme'] == 'Android')).sum())
 
-    rel = release_impact(df[df['platform'] == 'macOS'], rules.releases['releases'])
+    rel = release_impact(df[df['platform'] == 'macOS'], rules.releases.get('releases') or [])
     rel = rel[['name', 'start', 'business_days', 'baseline_per_day', 'window_per_day', 'pct_change',
-               'excess_tickets']].to_dict('records')
+               'excess_tickets']].to_dict('records') if len(rel) else []
     planted = {r['name']: r['extra_tickets_total'] for r in expected['planted_releases']}
     for r in rel:
         r['planted_excess'] = planted.get(r['name'])
-        if r['planted_excess'] is not None:
+        if r['planted_excess'] is not None and r['baseline_per_day'] is not None:
             r['tolerance'] = round(max(THRESHOLDS['release_excess_tolerance'] * r['planted_excess'],
                                        3 * (r['baseline_per_day'] * r['business_days']) ** 0.5))
-    rel_ok = all(abs(r['excess_tickets'] - r['planted_excess']) <= r['tolerance']
-                 for r in rel if r['planted_excess'] is not None)
+    # Every planted release must be configured and measurable: a renamed release or one outside the
+    # loaded data fails the check instead of dropping out of it.
+    measured = {r['name']: r for r in rel if r.get('tolerance') is not None and r['excess_tickets'] is not None}
+    rel_ok = all(n in measured and abs(measured[n]['excess_tickets'] - x) <= measured[n]['tolerance']
+                 for n, x in planted.items())
 
     text_cols = [c for c in FREE_TEXT_COLUMNS if c != 'Short description']
     pii_before = pii_hits(df, text_cols)

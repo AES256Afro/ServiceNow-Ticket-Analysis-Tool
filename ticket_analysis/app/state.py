@@ -246,6 +246,8 @@ EXPLORER_KEYS = ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low', '
 def drill(page: str, **filters) -> None:
     """Open another screen (normally the explorer) filtered to what was clicked."""
     st.session_state['drill'] = {k: v for k, v in filters.items() if v is not None}
+    # Screens that preselect from a drill compare this, not the values: the same theme drilled twice is still new.
+    st.session_state['drill_seq'] = st.session_state.get('drill_seq', 0) + 1
     # The explorer's own filters from an earlier visit would silently narrow the drilled tickets.
     for k in EXPLORER_KEYS:
         st.session_state.pop(k, None)

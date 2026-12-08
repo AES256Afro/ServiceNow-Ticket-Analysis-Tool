@@ -20,7 +20,8 @@ def _load(args):
     rules = load_rules(args.rules)
     df, rep = load_exports(args.export)
     if df is None:
-        sys.exit('cannot analyze: ' + '; '.join(rep.problems()))
+        print('error: cannot analyze: ' + '; '.join(rep.problems()), file=sys.stderr)
+        sys.exit(2)
     for w in rep.warnings():
         print('warning:', w, file=sys.stderr)
     out, info = analyze(df, rules, rep.files)
@@ -94,6 +95,10 @@ def _main(argv=None):
     if a.start and a.end and a.start > a.end:
         raise SystemExit(f'error: --start {a.start} is after --end {a.end}')
     ctx = ExportContext.build(out, info, rules, a.start, a.end)
+    if ctx.start > ctx.end:
+        print(f'error: the window {ctx.start} to {ctx.end} is reversed (data covers '
+              f'{out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d})', file=sys.stderr)
+        return 2
     if ctx.df.empty:
         print(f'error: no tickets between {ctx.start} and {ctx.end} '
               f'(data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d})', file=sys.stderr)
