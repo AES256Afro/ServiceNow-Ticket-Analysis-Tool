@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 50
+Current category / sweep: bugs 44
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -157,6 +157,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 42 | 5 | 2 | 0 | no |
 | 2 | code quality | 49 | 0 | 0 | 0 | yes |
 | 2 | bugs | 43 | 1 | 1 | 0 | no |
+| 2 | code quality | 50 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -855,6 +856,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 bugs #43
 - A listed serial on its own line was kept when a bare CR ended the line (no LF after it, or text after the CR). The two end-of-line lookaheads in the serial pattern now accept any CR or LF. Three tests added. Found before 15c8d83, not caused by it.
 - Regression run clean: 344 tests, check, snapshot, workbook and methodology exports, pii_in_text over the scrubbed CSV and all 1,377 workbook text cells; 32k adversarial cells under 0.02 s; 200k-case idempotence fuzz clean.
+
+### S2 code quality #50
+- Reviewed b50cb3a: the two end-of-line lookaheads share one form, the comment above the continuation branch still describes it, tests sit with the other next-line cases. Nothing to change.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
