@@ -84,4 +84,5 @@ def render():
             st.plotly_chart(fig, width='stretch')
             state.table(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']])
             if st.button('Open these tickets in the explorer'):
-                state.drill('explorer', asset=asset)
+                # Same tickets as the timeline: the window and the platform choice carry over.
+                state.drill('explorer', asset=asset, platform=None if platform == 'All' else 'macOS')

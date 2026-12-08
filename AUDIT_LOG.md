@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #3
+Current category / sweep: security #3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -65,6 +65,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | security | 2 | 3 | 3 | 0 | no |
 | 2 | code quality | 4 | 1 | 1 | 0 | no |
 | 2 | code quality | 5 | 0 | 0 | 0 | yes |
+| 2 | bugs | 3 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -284,6 +285,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #5
 - Read pipeline/clean.py, classify.py, tags.py, subthemes.py and the lint pass (unused names, bare except, leftovers): nothing to change.
+
+### S2 bugs #3
+- load.OFFSET missed hour-only offsets (+01): mixed files raised 'Mixed timezones' outside the per-file try and crashed the load; all-offset files brought back the tz-aware TypeError. Pattern now takes +hh, +hhmm and +hh:mm.
+- Rule validation passed shapes that crashed analyze(): missing platform_theme entry, missing template_cleaning keys, generic_categories null, string category_map values, tags or themes as lists. Shape checks added and any AttributeError/TypeError/KeyError in validation becomes a RulesError, so the rule tuning and load screens report it instead of failing.
+- Repeat devices 'Open these tickets' turned the window off and dropped the platform, so the explorer showed 73 tickets for a 30-ticket timeline. The drill now keeps both.
+- CLI wrote empty exports for a reversed window or one outside the data; both now exit with an error.
+- Spot-check marks survived a rules save on rows whose theme changed; keys now include the rules version.
+- device_pattern with an optional group could pass None to .lower().
+- 5 tests added (78 total).
 
 ## Plan and milestones
 

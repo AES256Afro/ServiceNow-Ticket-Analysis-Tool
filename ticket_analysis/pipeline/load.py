@@ -62,7 +62,7 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
     return df, name or 'upload.xlsx'
 
 
-OFFSET = r'(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|UTC|GMT|[+-]\d{2}:?\d{2})$'
+OFFSET = r'(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)$'
 
 
 def split_asset(asset: str) -> tuple[str, str]:

@@ -27,7 +27,7 @@ class SubthemeClassifier:
         m = self.device_re.search(description)
         # The captured word is free text: only a known device type may become a sub-theme, or a
         # name typed into the device line would reach the aggregates-only snapshot.
-        if m and m.group(1).lower() in KNOWN_DEVICES:
+        if m and (m.group(1) or '').lower() in KNOWN_DEVICES:
             return KNOWN_DEVICES[m.group(1).lower()]
         # Tablet or phone assets sometimes lack the device line; the model still names the type.
         for pat, name in MODEL_DEVICE_HINTS:

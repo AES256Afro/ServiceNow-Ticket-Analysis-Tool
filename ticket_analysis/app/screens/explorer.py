@@ -44,7 +44,7 @@ def render():
     st.title('Ticket explorer')
     drill = st.session_state.get('drill') or {}
     # A drill from the release screen targets a window that may lie outside the analysis window.
-    df = state.filtered(use_window=not (drill.get('start') or drill.get('asset')))
+    df = state.filtered(use_window=not drill.get('start'))
     if drill:
         st.info('Opened from another screen: ' + state.md(', '.join(f'{k} = {v}' for k, v in drill.items())))
         if st.button('Clear this filter'):

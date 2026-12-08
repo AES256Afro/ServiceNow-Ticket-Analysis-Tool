@@ -77,7 +77,13 @@ def _main(argv=None):
 
     from .export.common import ExportContext
     out, info, rules, _ = _load(a)
+    if a.start and a.end and a.start > a.end:
+        raise SystemExit(f'error: --start {a.start} is after --end {a.end}')
     ctx = ExportContext.build(out, info, rules, a.start, a.end)
+    if ctx.df.empty:
+        print(f'error: no tickets between {ctx.start} and {ctx.end} '
+              f'(data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d})', file=sys.stderr)
+        return 2
     target = Path(a.out)
     if a.cmd == 'snapshot':
         from .export.static_html import build_snapshot

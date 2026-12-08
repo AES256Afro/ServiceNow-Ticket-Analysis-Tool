@@ -146,3 +146,12 @@ def test_date_like_version_and_file_name_do_not_block_snapshot(analyzed, package
     assert '20310612' in html and 'jane@example.com' not in html
     meth = pd.read_excel(io.BytesIO(build_workbook(ctx)), sheet_name='Methodology')
     assert '20310612' in meth['value'].astype(str).tolist()
+
+
+def test_cli_rejects_reversed_or_empty_window(tmp_path):
+    import subprocess, sys
+    base = [sys.executable, '-m', 'ticket_analysis', 'methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md')]
+    r = subprocess.run(base + ['--start', '2031-03-01', '--end', '2031-01-01'], capture_output=True, text=True)
+    assert r.returncode != 0 and 'after --end' in r.stderr
+    r = subprocess.run(base + ['--start', '2040-01-01'], capture_output=True, text=True)
+    assert r.returncode == 2 and 'no tickets' in r.stderr

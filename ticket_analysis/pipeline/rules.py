@@ -43,7 +43,27 @@ def _check_regex(problems: list, where: str, pattern) -> None:
 
 
 def validate(r: Rules) -> list[str]:
+    try:
+        return _validate(r)
+    except (AttributeError, TypeError, KeyError) as e:
+        # A list where a mapping belongs (or the reverse) must come back as a rules problem,
+        # not a crash of the screen that applied the draft.
+        return [f'rules have an unexpected shape ({type(e).__name__}: {e}); compare with the shipped rule files']
+
+
+def _shape(problems: list, where: str, value, kind: type) -> bool:
+    if not isinstance(value, kind):
+        problems.append(f'{where}: expected a {"mapping" if kind is dict else "list"}, got {type(value).__name__}')
+        return False
+    return True
+
+
+def _validate(r: Rules) -> list[str]:
     problems = []
+    for n in REQUIRED_FILES + OPTIONAL_FILES:
+        doc = getattr(r, n)
+        if doc is not None and not _shape(problems, f'{n}.yaml', doc, dict):
+            return problems
     docs = {n: getattr(r, n) for n in REQUIRED_FILES + OPTIONAL_FILES if getattr(r, n) is not None}
     versions = {n: str(d.get('version')) for n, d in docs.items()}
     if len(set(versions.values())) != 1:
@@ -56,6 +76,31 @@ def validate(r: Rules) -> list[str]:
                 'unclassified_theme', 'template_cleaning'):
         if key not in th:
             problems.append(f'themes.yaml: missing key {key!r}')
+    if problems:
+        return problems
+    _shape(problems, 'themes.yaml category_map', th['category_map'], dict)
+    for theme, cats in (th['category_map'] if isinstance(th['category_map'], dict) else {}).items():
+        if cats is not None:
+            _shape(problems, f'themes.yaml category_map.{theme}', cats, list)
+    _shape(problems, 'themes.yaml generic_categories', th['generic_categories'], list)
+    _shape(problems, 'themes.yaml keyword_rules', th['keyword_rules'], list)
+    tc = th['template_cleaning']
+    if _shape(problems, 'themes.yaml template_cleaning', tc, dict):
+        for k in ('applies_to', 'min_repeat_tickets', 'min_length'):
+            if k not in tc:
+                problems.append(f'themes.yaml template_cleaning: missing key {k!r}')
+    if _shape(problems, 'themes.yaml platform', th['platform'], list) and \
+            _shape(problems, 'themes.yaml platform_theme', th['platform_theme'], dict):
+        for p in th['platform']:
+            if p.get('platform') not in th['platform_theme']:
+                problems.append(f'themes.yaml platform_theme: no theme for platform {p.get("platform")!r}')
+    _shape(problems, 'tags.yaml tags', r.tags.get('tags') or {}, dict)
+    for theme, rules in (r.subthemes.get('subthemes') or {}).items():
+        if _shape(problems, f'subthemes.yaml subthemes.{theme}', rules, list):
+            for s in rules:
+                _shape(problems, f'subthemes.yaml subthemes.{theme} entry', s, dict)
+    if problems:
+        return problems
     for i, p in enumerate(th.get('platform', [])):
         for k in ('model_pattern', 'description_pattern'):
             if p.get(k):

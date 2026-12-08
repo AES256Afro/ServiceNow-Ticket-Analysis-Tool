@@ -107,3 +107,20 @@ def test_bad_release_and_version_rejected(package_rules):
     t = {k: v.replace('version: example-2', "version: '../../x'") for k, v in package_rules.texts.items()}
     with pytest.raises(RulesError, match='letters, digits'):
         rules_from_texts(t)
+
+
+@pytest.mark.parametrize('edit', [
+    lambda t: t.replace('generic_categories:', 'generic_categories: null\nold_generic:', 1),
+    lambda t: t.replace('min_length:', 'old_min_length:', 1),
+    lambda t: '- a\n- b\n',
+])
+def test_rule_shapes_that_would_crash_analysis_are_rejected(package_rules, edit):
+    t = dict(package_rules.texts, themes=edit(package_rules.texts['themes']))
+    with pytest.raises(RulesError):
+        rules_from_texts(t)
+
+
+def test_tags_as_a_list_is_a_rules_error(package_rules):
+    t = dict(package_rules.texts, tags=package_rules.texts['tags'].replace('tags:', 'tags: [a, b]\nold_tags:', 1))
+    with pytest.raises(RulesError):
+        rules_from_texts(t)
