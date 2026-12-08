@@ -44,9 +44,18 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
                            'new basis': new.loc[moved, 'theme_basis']})
     old_tags = pd.Series([t for ts in df['tags'] for t in ts]).value_counts()
     new_tags = pd.Series([t for ts in new['tags'] for t in ts]).value_counts()
-    tag_delta = pd.DataFrame({'current': old_tags, 'draft': new_tags}).fillna(0).astype(int)
+    # Per ticket, not only totals: a pattern edit can move a tag to other tickets and keep its count.
+    gained, lost = {}, {}
+    for old, new_t in zip(df['tags'], new['tags']):
+        for t in set(new_t) - set(old):
+            gained[t] = gained.get(t, 0) + 1
+        for t in set(old) - set(new_t):
+            lost[t] = lost.get(t, 0) + 1
+    tag_delta = pd.DataFrame({'current': old_tags, 'draft': new_tags, 'tickets gaining': pd.Series(gained, dtype=int),
+                              'tickets losing': pd.Series(lost, dtype=int)}).fillna(0).astype(int)
     tag_delta['change'] = tag_delta['draft'] - tag_delta['current']
-    tag_delta = tag_delta[tag_delta['change'] != 0].rename_axis('tag').reset_index()
+    tag_delta = tag_delta[(tag_delta['tickets gaining'] > 0) | (tag_delta['tickets losing'] > 0)] \
+        .rename_axis('tag').reset_index()
     # Changes the theme/tag summary does not show: a mobile.yaml or low-information edit only moves these.
     other = {'Mobile theme': int((df['mobile_theme'] != new['mobile_theme']).sum()),
              'Low-information flag': int((df['low_info'] != new['low_info']).sum())}
@@ -124,7 +133,8 @@ def render():
             c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
                         delta_color='off', delta_arrow='off')
             c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')
-            c[2].metric('Tags whose count changes', len(tag_delta))
+            c[2].metric('Tags that change', len(tag_delta),
+                        help='Tags whose count changes or that move to other tickets.')
             for col, (what, n) in zip(c[3:], other.items()):
                 col.metric(f'{what} changes', f'{n:,}')
             if moved:
@@ -133,7 +143,7 @@ def render():
                 st.subheader('Sample of moved tickets')
                 state.table(sample.sample(min(25, len(sample)), random_state=1))
             if len(tag_delta):
-                st.subheader('Tag count changes')
+                st.subheader('Tag changes')
                 state.table(tag_delta)
         st.divider()
         st.subheader('Save as a new version')

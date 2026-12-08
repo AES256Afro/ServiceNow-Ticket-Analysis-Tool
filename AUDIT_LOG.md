@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 56
+Current category / sweep: code quality 64
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -183,6 +183,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 55 | 3 | 3 | 0 | no |
 | 2 | code quality | 62 | 1 | 1 | 0 | no |
 | 2 | code quality | 63 | 3 | 3 | 0 | no |
+| 2 | bugs | 56 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1035,6 +1036,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - `rules.releases.get('releases') or []` was written out in nine places: acceptance, two app screens, the snapshot, the export context and the validator. It is now the `Rules.release_list` property.
 - ExportContext filtered all loaded data to Mac tickets in two methods. It now has a `mac_all` property with a comment saying why release phases read outside the window. The breakdown loop now filters once instead of once per release.
 - `_overwrites_input` in the CLI repeated the try/samefile/except that `_same` already does. It now calls `_same`. A stray third blank line after `_load` is removed.
+
+### S2 bugs #56
+- `platform[].categories` in themes.yaml and the whole of mobile.yaml (category_map, generic_categories, keyword_rules) had no shape checks. A category list written as plain text was read letter by letter. In the reviewer's runs, Windows tickets became Mac tickets, and 91 of 175 mobile tickets changed mobile theme (Compliance went from 64 to 0). `_theme_map_problems` now checks themes.yaml and mobile.yaml the same way, and each platform entry and its categories are checked. Category values are compared as text, so an unquoted YAML number (365) still matches Category 3.
+- PyYAML keeps the last of two equal keys without a word. A second `vpn_reinstall:` line in tags.yaml dropped the first pattern, and the tag went from 176 to 90 tickets. Rule files now load through `_RuleLoader`, which raises "key ... appears more than once" with the line, reported as a RulesError. Every archived version in history still loads.
+- A tag pattern that matches empty text (for example a stray trailing "|") tagged all 6,000 tickets and cleared every low-information flag. Tag patterns that match '' are now refused. Theme and sub-theme patterns are exempt, because ".*" fallbacks there are deliberate.
+- Rule tuning's preview compared tag totals only, so a tag that moved to other tickets with the same total showed no change. The table now has "tickets gaining" and "tickets losing" per tag and lists any tag that moves.
+- Clean per the reviewer: CLI vs app aggregate tables on overlapping exports, preview vs save classification, keyword-editor YAML round trip, Explorer stale filters, repeat-flag windows and duplicate Numbers across files.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

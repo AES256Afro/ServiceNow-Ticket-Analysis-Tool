@@ -25,6 +25,34 @@ class RulesError(ValueError):
     pass
 
 
+class _RuleLoader(yaml.SafeLoader):
+    """safe_load that refuses a key written twice in one mapping.
+
+    PyYAML keeps the last of two equal keys without a word, so a second "vpn_reinstall:" added by hand would
+    silently replace the first pattern.
+    """
+
+
+def _unique_mapping(loader, node, deep=False):
+    seen = set()
+    for key_node, _ in node.value:
+        if key_node.tag == 'tag:yaml.org,2002:merge':
+            continue
+        key = loader.construct_object(key_node, deep=True)
+        try:
+            repeated = key in seen
+            seen.add(key)
+        except TypeError:  # an unhashable key; construct_mapping reports it
+            continue
+        if repeated:
+            raise yaml.constructor.ConstructorError(None, None, f'key {key!r} appears more than once',
+                                                    key_node.start_mark)
+    return loader.construct_mapping(node, deep=deep)
+
+
+_RuleLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping)
+
+
 @dataclass
 class Rules:
     themes: dict
@@ -99,12 +127,9 @@ def _structure_problems(r: Rules) -> list[str]:
             problems.append(f'themes.yaml: missing key {key!r}')
     if problems:
         return problems
-    _shape(problems, 'themes.yaml category_map', th['category_map'], dict)
-    for theme, cats in (th['category_map'] if isinstance(th['category_map'], dict) else {}).items():
-        if cats is not None:
-            _shape(problems, f'themes.yaml category_map.{theme}', cats, list)
-    _shape(problems, 'themes.yaml generic_categories', th['generic_categories'], list)
-    _shape(problems, 'themes.yaml keyword_rules', th['keyword_rules'], list)
+    _theme_map_problems(problems, 'themes.yaml', th)
+    if r.mobile:
+        _theme_map_problems(problems, 'mobile.yaml', r.mobile)
     tc = th['template_cleaning']
     if _shape(problems, 'themes.yaml template_cleaning', tc, dict):
         for k in ('applies_to', 'min_repeat_tickets', 'min_length'):
@@ -122,7 +147,11 @@ def _structure_problems(r: Rules) -> list[str]:
                     problems.append(f'themes.yaml always_drop_patterns[{i}]: expected a pattern, got {pat!r}')
     if _shape(problems, 'themes.yaml platform', th['platform'], list) and \
             _shape(problems, 'themes.yaml platform_theme', th['platform_theme'], dict):
-        for p in th['platform']:
+        for i, p in enumerate(th['platform']):
+            if not _shape(problems, f'themes.yaml platform[{i}]', p, dict):
+                continue
+            if p.get('categories') is not None:
+                _shape(problems, f'themes.yaml platform[{i}].categories', p['categories'], list)
             # The pipeline treats these two by name (device sub-themes, the Windows count); another name would
             # be classified but counted nowhere.
             if p.get('platform') not in ('mobile', 'windows'):
@@ -143,6 +172,19 @@ def _structure_problems(r: Rules) -> list[str]:
     if not problems:
         problems += _name_problems(r)
     return problems
+
+
+def _theme_map_problems(problems: list, where: str, doc: dict) -> None:
+    # A plain string where a list belongs is read letter by letter: the tickets it should route fall through to
+    # keywords or another platform with no error.
+    cm = doc.get('category_map')
+    if cm is not None and _shape(problems, f'{where} category_map', cm, dict):
+        for theme, cats in cm.items():
+            if cats is not None:
+                _shape(problems, f'{where} category_map.{theme}', cats, list)
+    for key in ('generic_categories', 'keyword_rules'):
+        if doc.get(key) is not None:
+            _shape(problems, f'{where} {key}', doc[key], list)
 
 
 def _name_problems(r: Rules) -> list[str]:
@@ -180,6 +222,14 @@ def _pattern_problems(r: Rules) -> list[str]:
         _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
     for name, pat in (r.tags.get('tags') or {}).items():
         _check_regex(problems, f'tags.yaml {name}', pat)
+        # A stray "|" or a pattern that is all optional tags every ticket, and a tagged ticket is never
+        # low-information; theme and sub-theme patterns may match anything on purpose (a ".*" fallback).
+        try:
+            if isinstance(pat, str) and pat and re.compile(pat).search('') is not None:
+                problems.append(f'tags.yaml {name}: pattern {pat!r} matches empty text, so it would tag every '
+                                'ticket (look for a stray "|" or a pattern that is all optional)')
+        except re.error:
+            pass
     if r.tags.get('low_information_pattern'):
         _check_regex(problems, 'tags.yaml low_information_pattern', r.tags['low_information_pattern'])
     _check_regex(problems, 'subthemes.yaml device_pattern', r.subthemes.get('device_pattern', ''))
@@ -222,7 +272,7 @@ def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
                 raise RulesError(f'missing rule file {name}.yaml' + (f' in {source}' if source else ''))
             continue
         try:
-            docs[name] = yaml.safe_load(texts[name]) or {}
+            docs[name] = yaml.load(texts[name], Loader=_RuleLoader) or {}
         except yaml.YAMLError as e:
             raise RulesError(f'{name}.yaml: {e}') from e
         except RecursionError:

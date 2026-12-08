@@ -514,3 +514,60 @@ def test_save_over_unreadable_themes_names_the_file(tmp_path):
     (d / 'themes.yaml').write_text('- just\n- a list\n')
     with pytest.raises(RulesError, match='themes.yaml in the rules folder cannot be read'):
         save_rules(texts, d, 'next-1')
+
+
+@pytest.mark.parametrize('file, where', [
+    ('themes', 'platform[1].categories'),
+    ('mobile', 'mobile.yaml category_map.'),
+])
+def test_category_lists_written_as_text_are_refused(file, where):
+    from ticket_analysis import DEFAULT_RULES_DIR
+    texts = dict(load_rules(DEFAULT_RULES_DIR).texts)  # the example rules have no mobile.yaml
+    doc = yaml.safe_load(texts[file])
+    if file == 'themes':
+        doc['platform'][1]['categories'] = 'Windows OS'
+    else:
+        theme = next(iter(doc['category_map']))
+        doc['category_map'][theme] = 'Mobile Enrollment'
+    texts[file] = yaml.safe_dump(doc, sort_keys=False)
+    with pytest.raises(RulesError, match=re.escape(where)):
+        rules_from_texts(texts)
+
+
+def test_numeric_category_matches_text_category():
+    from ticket_analysis.pipeline.classify import PlatformClassifier, ThemeClassifier
+    assert PlatformClassifier([{'platform': 'windows', 'categories': [365]}])('', '365', '') == 'windows'
+    assert ThemeClassifier({'Office': [365]}, [''], [], 'Other')('365', '', '') == ('Office', 'category')
+
+
+def test_repeated_key_in_a_rule_file_is_refused(example_rules):
+    texts = dict(example_rules.texts)
+    first = next(line for line in texts['tags'].splitlines() if line.startswith('  ') and ':' in line)
+    texts['tags'] = texts['tags'].replace(first, first + '\n' + first, 1)
+    with pytest.raises(RulesError, match='appears more than once'):
+        rules_from_texts(texts)
+
+
+def test_tag_pattern_matching_empty_text_is_refused(example_rules):
+    texts = dict(example_rules.texts)
+    doc = yaml.safe_load(texts['tags'])
+    name = next(iter(doc['tags']))
+    doc['tags'][name] = doc['tags'][name] + '|'
+    texts['tags'] = yaml.safe_dump(doc, sort_keys=False)
+    with pytest.raises(RulesError, match='matches empty text'):
+        rules_from_texts(texts)
+
+
+def test_preview_shows_a_tag_that_moves_with_the_same_count(analyzed, package_rules):
+    out, _ = analyzed
+    df = add_repeat_flags(out)
+    tagged = df.index[df['tags'].map(len) > 0][0]
+    tag = df.at[tagged, 'tags'][0]
+    plain = df.index[df['tags'].map(len) == 0][0]
+    # The loaded frame carries the tag on another ticket; the draft (the same rules) puts it back.
+    df.at[tagged, 'tags'] = [t for t in df.at[tagged, 'tags'] if t != tag]
+    df.at[plain, 'tags'] = [tag]
+    *_, tag_delta, _ = preview(df, package_rules.texts)
+    row = tag_delta.set_index('tag').loc[tag]
+    assert row['change'] == 0
+    assert row['tickets gaining'] == 1 and row['tickets losing'] == 1

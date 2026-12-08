@@ -14,7 +14,7 @@ class PlatformClassifier:
     def __init__(self, prules: list[dict]):
         self.rules = [(p['platform'],
                        re.compile(p['model_pattern']) if p.get('model_pattern') else None,
-                       set(p.get('categories') or []),
+                       {str(c) for c in p.get('categories') or []},
                        re.compile(p['description_pattern']) if p.get('description_pattern') else None)
                       for p in prules]
 
@@ -36,7 +36,8 @@ class ThemeClassifier:
         self.cat_to_theme = {}
         for theme, cats in category_map.items():
             for c in cats or []:
-                self.cat_to_theme.setdefault(c, theme)
+                # Category 3 is text; an unquoted YAML number (365) would otherwise never match it.
+                self.cat_to_theme.setdefault(str(c), theme)
         self.generic = {('' if g is None else str(g)) for g in generic_categories}
         self.keyword_rules = [(kr['theme'], re.compile(kr['pattern'])) for kr in keyword_rules]
         self.unclassified = unclassified
