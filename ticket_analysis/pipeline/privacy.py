@@ -52,7 +52,7 @@ _LABEL_START = r'(?<![\w-])(?:[\w-]*?(?:[_-]|(?-i:(?<=[a-z])(?=[A-Z]))))?'
 _PASSWORD_NAMES = r'pass(?:word|wd|code|phrase)|pwd'
 _SECRET_NAMES = (r'client[_ -]?secret|secret(?:[_ -]?(?:access[_ -]?)?key)?|(?:x-)?api[_ -]?key'
                  r'|(?:(?:access|refresh|id|auth)[_ -]?)?token|(?:wi-?fi|wpa2?|network)[ -]key|recovery[ -]key'
-                 r'|psk|pre-?shared[ -]key|session[_ -]?id')
+                 r'|psk|pre-?shared[ -]key')
 # Parameters that hold a secret in a URL. The generic names (code, key, session) count only here, since
 # "exited with code=127" or "plist key=CFBundleVersion" in prose is the ticket's diagnostic content.
 _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:token|secret)|(?:x-)?api[_-]?key'
@@ -64,7 +64,10 @@ _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:to
 # opening quote belongs to the label, so the closing one stays balanced.
 _COLON = rf'[ \t]*(?:=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
 _LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b|-|–|—|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
-          rf'(?=[^\s,;"\'<>=:|-]){_CREDENTIAL}{_LONG_VALUE}')
+          rf'(?=[^\s,;"\'<>=:|(-])(?![\w.-]+=[^\s=]){_CREDENTIAL}{_LONG_VALUE}')
+# Between a password label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest network". After
+# one only ":" or "is" separates, so "password for user jdoe123 locked" keeps the account name for its own pattern.
+_QUALIFIER = r'(?:[ \t]*\([^()\n]{1,30}\)|[ \t]+for[ \t]+[^:\n.]{1,40}?)'
 # "=" takes any value: in key=value text the label is a setting name, not prose.
 _EQUALS = r'[ \t]*=[ \t]*+["\']?'
 SCRUB_PATTERNS = {
@@ -75,6 +78,8 @@ SCRUB_PATTERNS = {
     'url_userinfo': re.compile(r'((?<![a-z0-9+.-])[a-z0-9+.-]*+://)(?!\[URL_USER\]@)'
                                r'(?:(?:[^\s/@<>"\'?#]|\'(?=\w))*+@)++',
                                re.IGNORECASE),
+    # The same with no scheme, as mount_smbfs and mount -t smbfs take it (//jdoe:pw@fs01/share).
+    'unc_userinfo': re.compile(r'((?<![\w:/])//)(?!\[URL_USER\]@)(?:[^\s/@<>"\']|\'(?=\w))*+@'),
     # A query string or fragment can carry a reset or OAuth token (#access_token=); the host and path stay,
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
     # not once per URL. The delimiter is kept, so a fragment still reads as a fragment.
@@ -96,15 +101,20 @@ SCRUB_PATTERNS = {
     # Bare "pass" and "pw" are words too ("pass the ticket to L2"), so after ":" their value must look like a
     # credential, and they take no loose separator.
     'password': re.compile(rf'({_LABEL_START}(?:(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE})'
+                           rf'|(?:{_PASSWORD_NAMES}){_QUALIFIER}(?:{_COLON}|[ \t]+is[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE})'
                            rf'|(?:pass|pw)["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}{_LONG_VALUE})'
-                           # "password was reset to X": the gap stops at a full stop, so it stays in one sentence
-                           rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:set|reset|changed)[ \t]+to[ \t]+["\']?'
-                           rf'{_CREDENTIAL}{_LONG_VALUE}))'
+                           # "password was reset to X", "password was X", "set temp password to X": the gap
+                           # stops at a full stop, so it stays in one sentence
+                           rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:set|reset|changed|updated)[ \t]+to:?|was)'
+                           rf'[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}'
+                           rf'|\b(?:set|reset|change|changed|update|updated)[ \t]+(?:[\w-]+[ \t]+){{0,2}}?'
+                           rf'(?:{_PASSWORD_NAMES})[ \t]+to:?[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
     # separators only one that looks like a credential, so "token: expired" stays.
-    'secret_label': re.compile(rf'({_LABEL_START}(?:{_SECRET_NAMES})["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}'
-                               rf'|{_LOOSE}))(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
+    # A session ID label is also a Windows session number (SessionId=3), so its value must look like a token.
+    'secret_label': re.compile(rf'({_LABEL_START}(?:(?:{_SECRET_NAMES})["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}'
+                               rf'|{_LOOSE})|session[_ -]?id["\']?(?:{_EQUALS}|{_COLON}|{_LOOSE}){_CREDENTIAL}{_LONG_VALUE}))(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # An Authorization header's value under any scheme (Bearer, Basic, NTLM, Negotiate, Digest); elsewhere a
     # bearer value must look like a token, so "Bearer token expired" keeps its words.
     'bearer': re.compile(r'(\bAuthorization:[ \t]*+[A-Za-z][\w-]*[ \t]++'
@@ -124,6 +134,13 @@ SCRUB_PATTERNS = {
     'aws_key': re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b'),
     # curl -u user:password, --user user:password: the password after the first colon.
     'cli_user': re.compile(r'((?<!\S)(?:-u|--user)[ \t]+[^\s:]+:)(?!\[SECRET\])[^\s,;"\'<>]+'),
+    # Commands that take a password as a plain argument: ConvertTo-SecureString 'x', net user name x,
+    # dscl . -passwd /Users/name [old] new, security add-generic-password ... -w x.
+    'cli_password': re.compile(r'(\bConvertTo-SecureString[ \t]+(?:-String[ \t]+)?["\']'
+                               r'|\bnet[ \t]+user[ \t]+[^\s/]+[ \t]+'
+                               r'|\bdscl\b[^\n]{0,80}?[ \t]-passwd[ \t]+\S+[ \t]+(?:(?!\[SECRET\])[^\s/*]\S*[ \t]+(?=[^\s/-]))?'
+                               r'|\bsecurity[ \t]+(?:add|set)-\w+-password\b[^\n]{0,200}?[ \t]-w[ \t]+)'
+                               r'(?!\[SECRET\]|[/*-])[^\s"\'<>]+', re.IGNORECASE),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
     'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\\\?(?:Users|Documents and Settings)\\\\?'
@@ -248,6 +265,8 @@ KEEP_PREFIX = {
     'user_switch': r'\1[ACCOUNT]',
     'jwt': '[SECRET]',
     'recovery_key': '[SECRET]',
+    'cli_password': r'\1[SECRET]',
+    'unc_userinfo': r'\1[URL_USER]@',
     'aws_key': '[SECRET]',
     'cli_user': r'\1[SECRET]',
     'user_path': _user_path,

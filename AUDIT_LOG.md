@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 65
+Current category / sweep: code quality 73
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -201,6 +201,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 71 | 9 | 8 | 0 | no |
 | 2 | bugs | 64 | 5 | 5 | 0 | no |
 | 2 | code quality | 72 | 11 | 11 | 0 | no |
+| 2 | bugs | 65 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1182,6 +1183,15 @@ Review of the bugs 61 narrowing for holes it opened.
 - Keep test name said numbers but holds other cases. Renamed test_prose_builds_and_status_values_are_kept.
 - AWS key case had a misleading "key" prefix. Bare key now.
 - README lacked pass/pw labels and "password reset to x". Added.
+
+### S2 bugs #65
+- LEAK: a qualifier between label and separator ("Password (temp):", "password for MAC-001:", "password for jdoe is X"). Fixed: _QUALIFIER, followed only by ":" or "is".
+- LEAK: "password was X", "set temp password to X", "updated to X", "changed to: X". Fixed in the password pattern's verb branches.
+- LEAK: ConvertTo-SecureString 'x' (the bracket was taken as the value). Loose values no longer start with "("; new cli_password pattern.
+- LEAK: //user:pw@host mounts with no scheme. New unc_userinfo pattern.
+- LEAK: net user name pw, dscl -passwd old new, security -w pw. Added to cli_password with bounded gaps.
+- Over-redaction: "token expiry=3600" (next key=value taken as the token), "SessionId=3". Loose values may not be key=value; session ID values must look like a token.
+- Clean: pipeline, exports and app/state on single-row, one-day, offset, no-Mac and blank-column inputs; 30k fuzz with no replay or idempotence mismatch.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

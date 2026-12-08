@@ -794,3 +794,31 @@ def test_spaced_equals_keeps_its_sign(raw, want):
 def test_prose_builds_and_status_values_are_kept(text):
     from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
+
+
+@pytest.mark.parametrize('raw, gone', [
+    ('Password (temp): Abc12345', 'Abc12345'), ('LAPS password for MAC-001: Xy7#kq92Lm', 'Xy7#kq92Lm'),
+    ('Password for the guest network: Guest2024!', 'Guest2024'), ('Temporary password for jdoe is Tr0ub4dor&3', 'Tr0ub4dor'),
+    ('User said their password was Winter2025', 'Winter2025'), ('Okta: set temp password to Welcome123 for user', 'Welcome123'),
+    ('Password updated to Abc12345 in AD', 'Abc12345'), ('password changed to: Abc12345', 'Abc12345'),
+    ("-NewPassword (ConvertTo-SecureString 'P@ssw0rd1' -AsPlainText -Force)", 'P@ssw0rd1'),
+    ('mount -t smbfs //jdoe:Secret123@fs01/share /mnt', 'jdoe:Secret123'),
+    ('net user jdoe NewPass123! /domain', 'NewPass123'), ('dscl . -passwd /Users/jdoe oldpw NewPass2024', 'oldpw NewPass2024'),
+    ('security add-generic-password -a jdoe -s wifi -w S3cretW1fi', 'S3cretW1fi'), ('SessionId=a1b2c3d4e5f6', 'a1b2c3d4e5f6'),
+])
+def test_qualified_labels_past_tense_and_command_passwords_are_scrubbed(raw, gone):
+    from ticket_analysis.pipeline.privacy import pii_spans, scrub
+    out = scrub(raw)
+    assert gone not in out and scrub(out) == out
+    start = raw.index(gone)
+    assert any(a <= start and start + len(gone) <= b for a, b in pii_spans(raw))
+
+
+@pytest.mark.parametrize('text', [
+    'token expiry=3600 refresh_token_lifetime=90d', 'SessionId=3', 'password was expired', 'net user jdoe /add',
+    'net user jdoe *', 'mount_smbfs //fs01/share', 'Password for the guest network: rotated', 'set the password to expire',
+    'Password complexity (AD): enabled',
+])
+def test_settings_flags_and_mounts_without_secrets_are_kept(text):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(text) == text
