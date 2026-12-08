@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: security #9
+Current category / sweep: code quality #14
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -86,6 +86,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 12 | 1 | 1 | 0 | no |
 | 2 | code quality | 13 | 1 | 1 | 0 | no |
 | 2 | bugs | 9 | 1 | 1 | 0 | no |
+| 2 | security | 9 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -399,6 +400,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - escalated was 'Time to first escalation parses as a number', so durations written as text (1 Day 2 Hours) or as Excel times counted as not escalated and share escalated fell towards 0% silently. It is now 'the cell is not blank', as the screens' help text says; escalation_time keeps the numeric parse. Synthetic data and check unchanged.
 - Round 9 also recounted overview tiles, theme table, repeat flags, follow-up matrix and month/week partial flags by brute force under four filter combinations, and read all 19 workbook sheets: all agree.
 - 1 test added (110 total).
+
+### S2 security #9
+- Round 9 reviewer read all 19 workbook sheets for scrub-pattern hits (none) and compared the snapshot with the workbook (same aggregate_tables). Clean (3 of 3): security retired.
 
 ## Plan and milestones
 
