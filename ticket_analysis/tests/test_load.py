@@ -84,3 +84,15 @@ def test_mixed_and_offset_dates_and_blank_numbers():
     assert str(df.loc[1, 'Created']) == '2031-12-30 09:00:00'
     assert rep.duplicate_numbers == [raw.loc[11, 'Number']]
     assert rep.rows == 39
+
+
+def test_other_offset_notations_keep_wall_time():
+    from ticket_analysis.pipeline.load import parse_created
+    s = pd.Series(['2031-01-06 9:15 PM +01:00', '01/06/2031 21:15 GMT+0100', '2031-01-06 21:15 UTC+1',
+                   '2031-01-06 21:15:00', ''])
+    out = parse_created(s)
+    assert out.dt.tz is None
+    assert [str(v) for v in out[:4]] == ['2031-01-06 21:15:00'] * 4
+    assert pd.isna(out[4])
+    allz = parse_created(pd.Series(['2031-01-06 9:15 PM +01:00'] * 3))
+    assert allz.dt.tz is None and str(allz[0]) == '2031-01-06 21:15:00'

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #4
+Current category / sweep: security #4
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -68,6 +68,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 3 | 6 | 6 | 0 | no |
 | 2 | security | 3 | 3 | 3 | 0 | no |
 | 2 | code quality | 6 | 1 | 1 | 0 | no |
+| 2 | bugs | 4 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -305,6 +306,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #6
 - rules.validate had grown to about 100 lines mixing shape checks and regex compilation, with an early return in the middle; split into _structure_problems and _pattern_problems. The version check no longer builds a throwaway docs dict.
+
+### S2 bugs #4
+- Rules with an empty or non-text pattern (tags: {empty_tag: }, pattern: 404), subtheme entries without name/pattern, or a non-integer min_length passed validation, were saved, and then every analyze() failed, including every load until the files were fixed by hand. Patterns must be non-empty text, the entries and thresholds are checked, and rules_from_texts now classifies two made-up tickets with the rules: any failure there is a RulesError before anything is saved or applied (adds about 0.1 s to a rules load).
+- Offset notations OFFSET does not know (9:15 PM +01:00, GMT+0100, UTC+1) still raised 'Mixed timezones' or made the column tz-aware. load.parse_created falls back to one value at a time, each at its wall time.
+- 4 tests added (82 total).
 
 ## Plan and milestones
 

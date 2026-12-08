@@ -124,3 +124,15 @@ def test_tags_as_a_list_is_a_rules_error(package_rules):
     t = dict(package_rules.texts, tags=package_rules.texts['tags'].replace('tags:', 'tags: [a, b]\nold_tags:', 1))
     with pytest.raises(RulesError):
         rules_from_texts(t)
+
+
+@pytest.mark.parametrize('name,old,new', [
+    ('tags', 'tags:\n', 'tags:\n  empty_tag:\n'),
+    ('themes', 'min_length:', 'min_length: x\n  old_min_length:'),
+])
+def test_rules_that_would_crash_analysis_are_refused(package_rules, name, old, new):
+    t = dict(package_rules.texts)
+    assert old in t[name]
+    t[name] = t[name].replace(old, new, 1)
+    with pytest.raises(RulesError):
+        rules_from_texts(t)

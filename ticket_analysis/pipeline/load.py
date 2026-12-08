@@ -65,6 +65,29 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
 OFFSET = r'(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)$'
 
 
+
+def _one_timestamp(v):
+    try:
+        t = pd.Timestamp(v)
+    except (ValueError, TypeError, OverflowError):
+        return pd.NaT
+    return t.tz_localize(None) if t is not pd.NaT and t.tzinfo else t
+
+
+def parse_created(values: pd.Series) -> pd.Series:
+    """Naive timestamps at local wall time, whatever offset notation the export used."""
+    s = values.fillna('').astype(str).str.strip().str.replace(OFFSET, r'\1', regex=True)
+    try:
+        out = pd.to_datetime(s, errors='coerce', format='mixed')
+        if out.dt.tz is None:
+            return out
+    except (ValueError, TypeError):
+        pass
+    # Offsets OFFSET does not know (GMT+0100, UTC+1, 9:15 PM +01:00): one value at a time, each
+    # kept at its wall time, so one odd row cannot make the whole column tz-aware or fail.
+    return pd.to_datetime(s.map(_one_timestamp), errors='coerce')
+
+
 def split_asset(asset: str) -> tuple[str, str]:
     asset = asset or ''
     if ' - ' in asset:
@@ -82,8 +105,7 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     # Element-wise parsing: a format inferred from the first row would turn every row in another
     # format into NaT. A UTC offset is dropped and the local wall time kept, as for naive rows,
     # so an evening ticket stays on its own business day.
-    created = df['Created'].str.strip().str.replace(OFFSET, r'\1', regex=True)
-    df['Created'] = pd.to_datetime(created, errors='coerce', format='mixed')
+    df['Created'] = parse_created(df['Created'])
     parts = [split_asset(a) for a in df['Asset']]
     df['asset_id'] = [p[0] for p in parts]
     df['model'] = [p[1] for p in parts]

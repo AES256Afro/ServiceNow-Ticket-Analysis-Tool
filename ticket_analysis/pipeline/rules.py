@@ -36,6 +36,9 @@ class Rules:
 
 
 def _check_regex(problems: list, where: str, pattern) -> None:
+    if not isinstance(pattern, str) or not pattern:
+        problems.append(f'{where}: pattern must be non-empty text, got {pattern!r}')
+        return
     try:
         re.compile(str(pattern))
     except re.error as e:
@@ -94,6 +97,8 @@ def _structure_problems(r: Rules) -> list[str]:
         for k in ('applies_to', 'min_repeat_tickets', 'min_length'):
             if k not in tc:
                 problems.append(f'themes.yaml template_cleaning: missing key {k!r}')
+            elif k != 'applies_to' and not isinstance(tc[k], int):
+                problems.append(f'themes.yaml template_cleaning.{k}: expected a whole number, got {tc[k]!r}')
     if _shape(problems, 'themes.yaml platform', th['platform'], list) and \
             _shape(problems, 'themes.yaml platform_theme', th['platform_theme'], dict):
         for p in th['platform']:
@@ -103,7 +108,9 @@ def _structure_problems(r: Rules) -> list[str]:
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         if _shape(problems, f'subthemes.yaml subthemes.{theme}', rules, list):
             for s in rules:
-                _shape(problems, f'subthemes.yaml subthemes.{theme} entry', s, dict)
+                if _shape(problems, f'subthemes.yaml subthemes.{theme} entry', s, dict) and \
+                        not ({'name', 'pattern'} <= set(s)):
+                    problems.append(f'subthemes.yaml subthemes.{theme}: entry needs name and pattern')
     return problems
 
 
@@ -162,10 +169,31 @@ def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
         except yaml.YAMLError as e:
             raise RulesError(f'{name}.yaml: {e}') from e
     r = Rules(**docs, texts=dict(texts), source=source)
-    problems = validate(r)
+    problems = validate(r) or _trial_run(r)
     if problems:
         raise RulesError('\n'.join(problems))
     return r
+
+
+def _trial_run(r: Rules) -> list[str]:
+    """Classify two made-up tickets with the rules.
+
+    Validation checks the shapes it knows about; this catches any other value the classifiers
+    cannot use (a number for a threshold, a missing key) before the rules are saved or applied.
+    """
+    import pandas as pd
+
+    from .load import REQUIRED_COLUMNS, normalize
+    from .run import analyze
+    rows = [{c: '' for c in REQUIRED_COLUMNS} for _ in range(2)]
+    for i, row in enumerate(rows):
+        row.update({'Number': f'T{i}', 'Created': '2031-01-06 09:00', 'Asset': 'X1 - Laptop',
+                    'Short description': 'trial', 'Work notes': 'trial line', 'Close notes': 'resolved'})
+    try:
+        analyze(normalize(pd.DataFrame(rows)), r)
+    except Exception as e:  # noqa: BLE001 - any failure here means the rules cannot be used
+        return [f'rules fail on a trial ticket ({type(e).__name__}: {e})']
+    return []
 
 
 def load_rules(path: str | Path) -> Rules:
