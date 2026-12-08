@@ -8,8 +8,9 @@ import pandas as pd
 FOLLOWUP_DAYS = 30
 
 
-REPEAT_DEFINITION = ('tickets whose asset had another ticket in the previous 30 days, looked up in all loaded '
-                     'data (any platform, before the window or outside the filters); blank asset IDs never repeat')
+REPEAT_DEFINITION = (f'tickets whose asset had another ticket in the previous {FOLLOWUP_DAYS} days, looked up in '
+                     'all loaded data (any platform, before the window or outside the filters); blank asset IDs '
+                     'never repeat')
 
 
 def add_repeat_flags(df: pd.DataFrame, days: int = FOLLOWUP_DAYS) -> pd.DataFrame:
@@ -110,8 +111,8 @@ def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None, start=Non
         out['partial'] = (out[col] < lo.normalize()) | (span_end > pd.Timestamp(hi).normalize())
     if ranges:
         spans = [(pd.Timestamp(a), pd.Timestamp(b)) for a, b in ranges]
-        days = [(s, e) for s, e in zip(out[col], span_end)]
-        covered = pd.Series([sum(max(0, (min(e, b) - max(s, a)).days + 1) for a, b in spans) for s, e in days],
+        covered = pd.Series([sum(max(0, (min(e, b) - max(s, a)).days + 1) for a, b in spans)
+                             for s, e in zip(out[col], span_end)],
                             index=out.index)
         length = (span_end - out[col]).dt.days + 1
         if 'partial' in out:
@@ -144,7 +145,8 @@ def top_assets(df: pd.DataFrame, n: int = 25) -> pd.DataFrame:
 def followup_pairs(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme') -> pd.DataFrame:
     """Consecutive tickets on one asset no more than `days` apart."""
     d = df.loc[df['asset_id'] != ''].sort_values(['asset_id', 'Created', 'Number'], kind='stable')
-    nxt = d.groupby('asset_id').shift(-1)
+    # Only the columns read below: shifting the whole frame copies every note field of every ticket.
+    nxt = d.groupby('asset_id')[['Created', by, 'Number']].shift(-1)
     gap = nxt['Created'] - d['Created']
     keep = gap <= pd.Timedelta(days=days)
     return pd.DataFrame({'asset_id': d.loc[keep, 'asset_id'], 'from': d.loc[keep, by], 'to': nxt.loc[keep, by],

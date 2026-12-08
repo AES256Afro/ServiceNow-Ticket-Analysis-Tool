@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 65
+Current category / sweep: bugs 58
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -186,6 +186,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 56 | 4 | 4 | 0 | no |
 | 2 | code quality | 64 | 2 | 2 | 0 | no |
 | 2 | bugs | 57 | 1 | 1 | 0 | no |
+| 2 | code quality | 65 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1053,6 +1054,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 bugs #57
 - `knowledge_articles` removed duplicates on (id, title). A ticket that cited one KB twice, once with a title and once without (or worded differently in work notes and comments), counted twice in kb_table, and the "KB articles" table in the workbook and snapshot summed both rows. The work notes and additional comments were also joined into one text, so a citation on the last line of the work notes took the first line of the comments as its title. Each field is now searched on its own, and there is one entry per article ID with the first non-empty title.
 - Clean per the reviewer: 3,000 by-theme and 800 by-subtheme random breakdown cases sum to the release total, 1,500 random trend cases, coverage/gaps/phases, release start parsing, every percentage with an empty denominator, screen vs export parity, app screens on edge filters, and session state resets.
+
+### S2 code quality #65
+- REPEAT_DEFINITION, the wording in the methodology note and the snapshot, spelled out "30 days" instead of using FOLLOWUP_DAYS, so changing the constant would have left the text wrong. It is now built from FOLLOWUP_DAYS, and the text is unchanged.
+- `followup_pairs` shifted the whole frame per asset, which copied every note field of every ticket, but it reads only Created, the group column and Number. It now shifts those three columns.
+- `trend` built a list of (start, end) pairs only to loop over it once; it now zips directly.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
