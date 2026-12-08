@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from xml.etree.ElementTree import ParseError
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,9 +35,11 @@ class LoadReport:
 
     def problems(self) -> list[str]:
         out = [f'{f}: cannot be read as an .xlsx workbook ({why})' for f, why in self.unreadable.items()]
-        out += [f'{f}: missing required column(s): {", ".join(cols)}' for f, cols in self.missing_columns.items()]
+        out += [f'{f}: missing required column(s): {", ".join(cols)} (the header must be row 1 of the first sheet)'
+                for f, cols in self.missing_columns.items()]
         if self.rows == 0 and not self.missing_columns and not self.unreadable:
-            out.append('no rows loaded')
+            out.append(f'no rows loaded: all {self.unparsed_dates} row(s) have an unreadable Created date'
+                       if self.unparsed_dates else 'no rows loaded')
         return out
 
     def warnings(self) -> list[str]:
@@ -57,11 +60,23 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
         name = name or Path(source).name
     elif isinstance(source, bytes):
         source = io.BytesIO(source)
-    df = pd.read_excel(source, sheet_name=0, dtype=str)
+    head = source.read(8) if hasattr(source, 'read') else Path(source).read_bytes()[:8]
+    if hasattr(source, 'seek'):
+        source.seek(0)
+    if head.startswith(OLE_MAGIC):
+        raise ValueError('password-protected, or an old .xls file renamed: open it in Excel and save as .xlsx')
+    try:
+        df = pd.read_excel(source, sheet_name=0, dtype=str)
+    except (ImportError, ParseError) as e:
+        # pandas asks for another engine when openpyxl does not recognise the file, and a damaged
+        # sheet inside a valid zip fails in the XML parser; both mean the file cannot be read.
+        raise ValueError(f'damaged or not an Excel workbook ({type(e).__name__})') from None
     df.columns = [str(c).strip() for c in df.columns]
-    return df, name or 'upload.xlsx'
+    # Fully blank rows between blocks of data are layout, not tickets with a bad date.
+    return df.dropna(how='all').reset_index(drop=True), name or 'upload.xlsx'
 
 
+OLE_MAGIC = bytes.fromhex('D0CF11E0A1B11AE1')
 OFFSET = r'(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)$'
 
 
@@ -77,6 +92,11 @@ def _one_timestamp(v):
 def parse_created(values: pd.Series) -> pd.Series:
     """Naive timestamps at local wall time, whatever offset notation the export used."""
     s = values.fillna('').astype(str).str.strip().str.replace(OFFSET, r'\1', regex=True)
+    # A Created column in General format arrives as Excel serial days (46000.33 is 2025-12-09 07:55).
+    serial = s.str.fullmatch(r'\d{5}(?:\.\d+)?')
+    if serial.any():
+        days = pd.to_numeric(s.where(serial), errors='coerce')
+        s = s.where(~serial, (pd.Timestamp('1899-12-30') + pd.to_timedelta(days, unit='D')).dt.round('s').astype(str))
     try:
         out = pd.to_datetime(s, errors='coerce', format='mixed')
         if out.dt.tz is None:
@@ -133,7 +153,9 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
         except (ValueError, OSError, KeyError, zipfile.BadZipFile) as e:
             # A renamed CSV or a damaged file should be named in the report, not crash the screen.
             rep.files.append(shown)
-            rep.unreadable[shown] = str(e).splitlines()[0][:200]
+            # openpyxl reports a zip without a workbook part (a renamed .docx) as a bare KeyError.
+            why = 'a zip file, not an Excel workbook' if isinstance(e, KeyError) else str(e).splitlines()[0][:200]
+            rep.unreadable[shown] = why
             continue
         if name in rep.files:
             # Two uploads may share a name (same file name from different folders); keep them apart.

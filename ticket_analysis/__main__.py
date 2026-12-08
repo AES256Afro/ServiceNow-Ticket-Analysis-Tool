@@ -19,11 +19,11 @@ def _load(args):
     from .pipeline.run import analyze
     rules = load_rules(args.rules)
     df, rep = load_exports(args.export)
+    for w in rep.warnings():
+        print('warning:', w, file=sys.stderr)
     if df is None:
         print('error: cannot analyze: ' + '; '.join(rep.problems()), file=sys.stderr)
         sys.exit(2)
-    for w in rep.warnings():
-        print('warning:', w, file=sys.stderr)
     out, info = analyze(df, rules, rep.files)
     return out, info, rules
 

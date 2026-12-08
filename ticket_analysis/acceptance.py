@@ -112,8 +112,12 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
     missing = [c for c in TRUTH_COLUMNS if c not in truth_df]
     if missing:
         raise CheckInputError(f'{truth}: missing columns {", ".join(missing)}')
-    if not isinstance(exp, dict) or not isinstance(exp.get('planted_releases'), list) or 'android_tickets' not in exp:
-        raise CheckInputError(f'{expected}: needs "android_tickets" and a "planted_releases" list')
+    if (not isinstance(exp, dict) or 'android_tickets' not in exp or not isinstance(exp.get('planted_releases'), list)
+            or not all(isinstance(p, dict) and isinstance(p.get('name'), str)
+                       and isinstance(p.get('extra_tickets_total'), (int, float))
+                       and not isinstance(p.get('extra_tickets_total'), bool) for p in exp['planted_releases'])):
+        raise CheckInputError(f'{expected}: needs "android_tickets" and a "planted_releases" list of '
+                              '{"name": text, "extra_tickets_total": number}')
     res = score(out, rules, truth_df, exp, info.template_lines)
     res['seconds'] = info.seconds
     return res

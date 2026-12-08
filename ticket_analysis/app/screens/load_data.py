@@ -16,6 +16,8 @@ def _show_report(rep, info=None):
     if rep.problems():
         for p in rep.problems():
             st.error(f'Analysis blocked. {state.md(p)}')
+        for w in rep.warnings():
+            st.warning(state.md(w))
         return
     c = st.columns(2)
     c[0].metric('Rows', f'{rep.rows:,}')

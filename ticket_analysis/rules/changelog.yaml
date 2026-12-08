@@ -10,3 +10,9 @@
   saved: '2026-12-07T23:56:31'
   note: 'Email patterns (Outlook sub-theme, Microsoft 365 theme, mobile Mail & chat)
     skip a contact "Email: address" line but match "emails" again.'
+- version: example-5
+  previous: example-4
+  author: audit
+  saved: '2026-12-08T00:02:29'
+  note: Email patterns skip contact labels in more forms (Email :, E-mail address:,
+    Email -, quoted name, N/A, blank) and no longer match "voicemail".

@@ -1,6 +1,6 @@
 # Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
 # Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
-version: 'example-4'
+version: 'example-5'
 
 platform:
   # Evaluated first, in order. A ticket matching none of these is macOS.
@@ -43,7 +43,7 @@ keyword_rules:
   - {theme: FileVault recovery & password sync, pattern: '(?i)file ?vault|recovery key'}
   - {theme: 'Keychain, SSO & certificates',      pattern: '(?i)keychain|kerberos|\bsso\b|certificate'}
   - {theme: Smart card login & exemptions,       pattern: '(?i)smart ?card|card ?reader|badge|\bpin\b|exemption'}
-  - {theme: Microsoft 365 apps on Mac,           pattern: '(?i)outlook|e-?mail(?!:\s*\S+@)|teams|onedrive|sharepoint|\bword\b|excel|office|chat message|\bbot\b'}
+  - {theme: Microsoft 365 apps on Mac,           pattern: '(?im)outlook|\be-?mail(?![ \t]*(?:address[ \t]*)?[:-][ \t]*(?:"[^"\n]*"[ \t]*)?(?:<?[^\s@<>]+@|n/?a\b|none\b|\r?\n|$))|teams|onedrive|sharepoint|\bword\b|excel|office|chat message|\bbot\b'}
   - {theme: macOS updates & compliance,          pattern: '(?i)\bupdate|upgrade|compliant|compliance|macos version|patch'}
   - {theme: Elevated privileges & software installs, pattern: '(?i)elevat|admin rights|install(ing)? software'}
   - {theme: 'Network access: Wi-Fi, NAC & VPN',  pattern: '(?i)\bvpn\b|wi-?fi|wired|network'}

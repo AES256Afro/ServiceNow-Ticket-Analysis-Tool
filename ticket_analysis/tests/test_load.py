@@ -121,3 +121,43 @@ def test_fully_duplicated_file_still_listed_as_a_source(package_rules):
     df, rep = load_exports([('a.xlsx', _xlsx(raw)), ('b.xlsx', _xlsx(raw))])
     _, info = analyze(df, package_rules, rep.files)
     assert info.source_files == ['a.xlsx', 'b.xlsx']
+
+
+def _small(n=5):
+    return pd.read_excel(EXPORT, dtype=str).head(n)
+
+
+def test_unreadable_workbooks_are_reported_not_raised():
+    import zipfile
+    good = _xlsx(_small())
+    ole = bytes.fromhex('D0CF11E0A1B11AE1') + b'\0' * 512
+    src, out = zipfile.ZipFile(io.BytesIO(good)), io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        for item in src.infolist():
+            data = src.read(item)
+            z.writestr(item, data[:len(data) // 2] if item.filename.endswith('sheet1.xml') else data)
+    docx = io.BytesIO()
+    with zipfile.ZipFile(docx, 'w') as z:
+        z.writestr('word/document.xml', '<w/>')
+    for name, data in (('locked.xlsx', ole), ('cut.xlsx', out.getvalue()), ('doc.xlsx', docx.getvalue())):
+        df, rep = load_exports([(name, data)])
+        assert df is None and name in rep.unreadable, (name, rep.unreadable)
+        assert any('cannot be read' in p for p in rep.problems())
+
+
+def test_excel_serial_dates_and_blank_rows():
+    raw = _small()
+    raw['Created'] = ['46000.33', '46001', '46002.5', '46003.75', '46004']
+    blank = pd.DataFrame([[None] * len(raw.columns)] * 3, columns=raw.columns)
+    df, rep = load_exports([('serial.xlsx', _xlsx(pd.concat([raw.iloc[:2], blank, raw.iloc[2:]])))])
+    assert rep.ok and rep.rows == 5 and rep.unparsed_dates == 0
+    assert rep.rows_per_file == {'serial.xlsx': 5}
+    assert df['Created'].iloc[0] == pd.Timestamp('2025-12-09 07:55:12')
+
+
+def test_all_dates_unreadable_says_why():
+    raw = _small()
+    raw['Created'] = 'not a date'
+    df, rep = load_exports([('bad.xlsx', _xlsx(raw))])
+    assert df is None
+    assert any('unreadable Created date' in p for p in rep.problems())

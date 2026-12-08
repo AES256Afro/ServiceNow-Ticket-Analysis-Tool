@@ -226,6 +226,9 @@ def test_check_input_errors_exit_2(tmp_path, capsys):
     bad = tmp_path / 'e.json'
     bad.write_text('{}')
     assert main(['check', '--expected', str(bad)]) == 2
+    for planted in ('[{"foo": 1}]', '["Release Alpha"]', '[{"name": "A", "extra_tickets_total": "40"}]'):
+        bad.write_text('{"android_tickets": 15, "planted_releases": %s}' % planted)
+        assert main(['check', '--expected', str(bad)]) == 2
     assert main(['check', '--export', str(tmp_path / 'missing.xlsx')]) == 2
     truth = tmp_path / 't.csv'
     truth.write_text('a,b\n1,2\n')

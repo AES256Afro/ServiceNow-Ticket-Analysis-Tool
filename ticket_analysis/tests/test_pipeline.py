@@ -2,6 +2,7 @@
 import datetime as dt
 
 import pandas as pd
+import pytest
 
 from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.classify import PlatformClassifier
@@ -233,3 +234,17 @@ def test_breakdown_total_on_exact_half():
     total = release_impact(df, rel, baseline_days=36, data_range=(days[0], days[-1]))['excess_tickets'].iloc[0]
     got = breakdown(df, rel[0], rel, 'theme', baseline_days=36, data_range=(days[0], days[-1]))
     assert got['excess_tickets'].sum() == total
+
+
+@pytest.mark.parametrize('text', ['Email : a@x.com', 'E-mail address: a@x.com', 'Email - a@x.com',
+                                  'Email: "A B" <a@x.com>', 'Email: N/A', 'Email: \nPhone: 555-0100', 'Voicemail full'])
+def test_contact_label_forms_are_not_outlook(package_rules, text):
+    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
+    s = SubthemeClassifier(package_rules.subthemes)
+    assert s.subtheme('Microsoft 365 apps on Mac', 'Word crashes', text) == 'Office apps'
+
+
+@pytest.mark.parametrize('short', ['Emails stuck in outbox', 'email: bounce errors', 'e-mail not syncing'])
+def test_email_subjects_are_outlook(package_rules, short):
+    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
+    assert SubthemeClassifier(package_rules.subthemes).subtheme('Microsoft 365 apps on Mac', short, '') == 'Outlook'

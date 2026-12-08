@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #18
+Current category / sweep: code quality #25
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -106,6 +106,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 23 | 0 | 0 | 0 | yes |
 | 2 | bugs | 17 | 5 | 5 | 0 | no |
 | 2 | code quality | 24 | 1 | 1 | 0 | no |
+| 2 | bugs | 18 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -505,6 +506,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #24
 - rules.py: the release-name error said "must be non-empty text" while numbers are accepted (an integer name works and is kept). Message now "non-empty text or a number"; test updated.
 - Rest of ea09c78 reviewed: CheckInputError wording and checks, breakdown total uses the same B/nb*nw order as release_impact, comments say why; lint clean.
+
+### S2 bugs #18
+- Encrypted or old .xls files renamed .xlsx (OLE header) raised ImportError, and a damaged sheet XML raised ParseError; both crashed the Load screen and the CLI. read_export checks the OLE header and turns those into ValueError, so the report says "cannot be read". A renamed .docx now reads "a zip file, not an Excel workbook" instead of ('zip'). Test test_unreadable_workbooks_are_reported_not_raised.
+- When every Created date was unreadable, the screen and CLI showed only "no rows loaded" and hid the warning. The problem line now says all N rows have an unreadable Created date, and warnings are shown with problems on the screen and before the CLI exits. Test test_all_dates_unreadable_says_why.
+- Created in General format (Excel serial days, 46000.33) was dropped. parse_created converts 5-digit serials from 1899-12-30. Test test_excel_serial_dates_and_blank_rows.
+- Fully blank rows were counted as bad dates and in rows per file; read_export drops them. Same test.
+- Missing-column problem now says the header must be row 1 of the first sheet.
+- Email patterns still matched contact labels written as "Email :", "E-mail address:", "Email -", a quoted name, N/A or blank, and matched "Voicemail". New pattern in subthemes, themes and mobile, saved as rules example-5. Tests test_contact_label_forms_are_not_outlook, test_email_subjects_are_outlook.
+- run_check did not check planted_releases entries ([{"foo":1}], ["x"], string totals gave tracebacks). Each entry needs a text name and a numeric total; otherwise CheckInputError, exit 2.
 
 ## Plan and milestones
 
