@@ -514,13 +514,11 @@ def test_old_version_in_draft_lists_only_files_that_differ():
 
 
 def test_hand_written_version_line_is_not_a_draft_change():
+    import dataclasses
+
     from ticket_analysis.app.screens.rule_tuning import _changed
     from ticket_analysis.app.state import current_rules
-    rules = current_rules()
-    texts = dict(rules.texts)
-    rules.texts['tags'] = rules.texts['tags'].replace(f"version: '{rules.version}'",
-                                                      f'version: {rules.version}  # hand edit')
-    try:
-        assert _changed(texts, rules) == []
-    finally:
-        rules.texts['tags'] = texts['tags']
+    live = current_rules()
+    edited = live.texts['tags'].replace(f"version: '{live.version}'", f'version: {live.version}  # hand edit')
+    rules = dataclasses.replace(live, texts={**live.texts, 'tags': edited})
+    assert _changed(dict(live.texts), rules) == []

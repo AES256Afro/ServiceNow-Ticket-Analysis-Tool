@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 82
+Current category / sweep: bugs 75
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -220,6 +220,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 73 | 4 | 4 | 0 | no |
 | 2 | code quality | 81 | 8 | 8 | 0 | no |
 | 2 | bugs | 74 | 2 | 2 | 0 | no |
+| 2 | code quality | 82 | 9 | 8 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1392,6 +1393,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - An export column named repeat_30d stood in for the computed flag in CLI exports (ExportContext.build and theme_table compute it only when missing) and crashed workbook and snapshot on text values; normalize drops it. The app was unaffected (it always recomputes). Test added
 - Checked clean: KB_RE and _last_space against every code point, business_days, release_impact and breakdown after the refactor, Rule tuning tab functions (keys, st.stop, st.rerun, shared variables), CLI with split exports, spaces and unicode in paths, exit codes; load with cross-file duplicates, reordered and extra columns, stripped headers
 - 873 tests pass; check PASS
+
+### S2 code quality #82
+- CLI: _load returns None on a failed load and _main returns 2, instead of sys.exit from inside a helper; --start after --end is refused before loading; the data-covers text is built once; stacked comment joined; run_check result made JSON-safe in one step
+- workbook: methodology comment says where each value is scrubbed (source files in methodology(), filters in safe_filters); needless dict() copy dropped
+- ExportContext.start and end typed as dt.date | None (empty data)
+- Version-line test uses dataclasses.replace instead of mutating the cached rules object
+- Not changed: safe_filters full fallback (used by tests only, optional)
+- 873 tests pass; check PASS; CLI error paths exit 2
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

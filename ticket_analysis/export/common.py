@@ -88,8 +88,8 @@ class ExportContext:
     full: pd.DataFrame          # all loaded tickets (release baselines can reach before the window)
     info: RunInfo
     rules: Rules
-    start: dt.date
-    end: dt.date
+    start: dt.date | None
+    end: dt.date | None
     baseline_days: int = 20
     window_days: int | None = None
     after_days: int | None = None     # None: the same length as the baseline

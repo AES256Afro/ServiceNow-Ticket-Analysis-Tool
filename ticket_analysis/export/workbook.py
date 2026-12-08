@@ -13,7 +13,7 @@ from .common import ExportContext
 
 
 def build_workbook(ctx: ExportContext) -> bytes:
-    tables = dict(ctx.aggregate_tables())
+    tables = ctx.aggregate_tables()
     tables['Top assets'] = M.top_assets(ctx.mac, 100)
     tables['KB article titles'] = M.kb_table(ctx.mac)
     tables['Tag matrix'] = M.tag_matrix(ctx.mac).reset_index() if len(ctx.mac) else pd.DataFrame()
@@ -21,8 +21,8 @@ def build_workbook(ctx: ExportContext) -> bytes:
                         columns=['item', 'value'])
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine='openpyxl') as xw:
-        # Values here are scrubbed at the source (ExportContext.methodology); scrubbing again would
-        # turn a date-like rules version such as 20310612 into [PHONE].
+        # Free-text values are scrubbed where they are built (source files in methodology(), filters in
+        # safe_filters); scrubbing again would turn a date-like rules version such as 20310612 into [PHONE].
         meth.to_excel(xw, sheet_name='Methodology', index=False)
         for name, t in tables.items():
             # A header-only sheet (or a blank one) looks like a failed export.
