@@ -32,18 +32,22 @@ def _show_report(rep, info=None):
                    'before tagging.')
 
 
+GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to try the tool.\n'
+         '2. Check the validation summary: analysis is blocked if a required column is missing.\n'
+         '3. Use the sidebar filters (window, site, group, model, platform, tag) on any screen.\n'
+         '4. **Overview** ranks themes; click any bar or point to open the tickets behind it.\n'
+         '5. **Rule tuning** changes the classification without code; **Export** writes the '
+         'workbook, the aggregates-only snapshot and the methodology note.')
+
+
 def render():
     st.title('Load data')
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
-    if state.data() is None:
+    # Button states are known before the buttons render, so the guide hides in the run that loads data.
+    loading = st.session_state.get('ld_upload') or st.session_state.get('ld_sample')
+    if state.data() is None and not loading:
         with st.expander('How this works', expanded=True):
-            st.markdown(
-                '1. Load one or more exports below, or the bundled synthetic export to try the tool.\n'
-                '2. Check the validation summary: analysis is blocked if a required column is missing.\n'
-                '3. Use the sidebar filters (window, site, group, model, platform, tag) on any screen.\n'
-                '4. **Overview** ranks themes; click any bar or point to open the tickets behind it.\n'
-                '5. **Rule tuning** changes the classification without code; **Export** writes the '
-                'workbook, the aggregates-only snapshot and the methodology note.')
+            st.markdown(GUIDE)
 
     with st.expander('Rules', expanded=False):
         d = st.text_input('Rules folder', value=str(state.rules_dir()),
@@ -68,8 +72,8 @@ def render():
 
     ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True)
     c1, c2 = st.columns([1, 3])
-    go_upload = c1.button('Analyze uploaded files', type='primary', disabled=not ups)
-    go_sample = c2.button('Load the bundled synthetic export', disabled=not SAMPLE.exists())
+    go_upload = c1.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload')
+    go_sample = c2.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
 
     files = None
     if go_upload and ups:

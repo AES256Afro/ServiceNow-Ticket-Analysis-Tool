@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #2
+Current category / sweep: quality of life #2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -22,6 +22,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 1 | 5 | 5 | 0 | no |
 | 1 | function | 1 | 6 | 6 | 0 | no |
 | 1 | usability | 1 | 6 | 6 | 0 | no |
+| 1 | design | 2 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -52,6 +53,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Explorer columns mixed raw field names (`theme_basis`, `asset_id`, `source_file`) with export headers; they now have readable labels. The CSV keeps the raw names for scripts.
 - "Share escalated" did not say what counts as escalated; help text names the field.
 - Theme detail tile "Share of all filtered" read as a fragment; now "Share of filtered tickets".
+
+### S1 design #2
+- Release impact: "After business days" sat under "Window business days", leaving a ragged control area; the four controls now share one row.
+- Release impact "Excess tickets by theme": rises and falls had the same colour; rises are now orange and falls grey. The signed labels (+44, -7) still carry the meaning without colour.
+- Load data: the "How this works" panel stayed on screen above the validation summary in the run that loaded data. It now hides in that run. Test: `test_load_sample_hides_first_run_guide`.
 
 ## Plan and milestones
 

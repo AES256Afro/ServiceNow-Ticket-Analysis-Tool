@@ -23,7 +23,7 @@ def render():
     rules = state.current_rules()
     configured = list(rules.releases.get('releases') or [])
 
-    c1, c2, c3 = st.columns([2, 1, 1])
+    c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     names = [r['name'] for r in configured] + ['Custom date…']
     pick = c1.selectbox('Release', names)
     if pick == 'Custom date…':
@@ -36,7 +36,7 @@ def render():
         rel = next(r for r in configured if r['name'] == pick)
     baseline_days = c2.number_input('Baseline business days', 5, 60, 20, key='ri_base')
     window_days = c3.number_input('Window business days', 1, 40, int(rel['rollout_business_days']), key='ri_win')
-    after_days = c3.number_input('After business days', 0, 60, int(baseline_days), key='ri_after')
+    after_days = c4.number_input('After business days', 0, 60, int(baseline_days), key='ri_after')
 
     rel = {**rel, 'rollout_business_days': int(window_days)}
     all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
@@ -73,7 +73,7 @@ def render():
     st.subheader('Change by theme')
     bt = breakdown(mac, rel, all_rel, 'theme', int(baseline_days))
     ev = st.plotly_chart(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
-                                     '{:+,.0f}'), on_select='rerun', selection_mode='points', key='ri_theme',
+                                     '{:+,.0f}', diverging=True), on_select='rerun', selection_mode='points', key='ri_theme',
                          width='stretch')
     pts = state.selected_points(ev)
     if pts:

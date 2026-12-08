@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 
 BAR = '#2f6f9f'
 MARK = '#b44d12'
+FALL = '#7b8794'
 FONT = dict(family='-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif', size=13)
 
 
@@ -17,9 +18,13 @@ def layout(fig, height):
     return fig
 
 
-def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: str = '{:,.0f}') -> go.Figure:
+def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: str = '{:,.0f}',
+         diverging: bool = False) -> go.Figure:
+    """Horizontal bars, largest at the top. diverging=True colours rises and falls apart; the signed
+    labels still carry the meaning for anyone who cannot tell the colours apart."""
     d = df.sort_values(value, ascending=True)
-    fig = go.Figure(go.Bar(x=d[value], y=d[label].astype(str), orientation='h', marker_color=BAR,
+    colors = [MARK if v > 0 else FALL for v in d[value]] if diverging else BAR
+    fig = go.Figure(go.Bar(x=d[value], y=d[label].astype(str), orientation='h', marker_color=colors,
                            text=[text_fmt.format(v) for v in d[value]], textposition='outside', cliponaxis=False,
                            customdata=d[label].astype(str), hovertemplate='%{y}: %{x}<extra></extra>'))
     fig.update_layout(title=title)

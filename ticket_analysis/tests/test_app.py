@@ -95,3 +95,22 @@ def test_discard_draft_resets_raw_editor():
     next(b for b in at.button if b.label == 'Discard draft').click()
     at.run()
     assert '# draft edit' not in at.text_area[0].value
+
+
+def _load_screen():
+    import streamlit as st
+
+    from ticket_analysis.app.screens import load_data
+    st.session_state['pages'] = {}
+    load_data.render()
+
+
+def test_load_sample_hides_first_run_guide():
+    at = AppTest.from_function(_load_screen, default_timeout=60)
+    at.run()
+    assert any(e.label == 'How this works' for e in at.expander)
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not any(e.label == 'How this works' for e in at.expander)
+    assert at.metric[0].value == '6,000'
