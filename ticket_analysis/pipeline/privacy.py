@@ -197,6 +197,18 @@ def pii_spans(text: str) -> list[tuple[int, int]]:
     only after an address between them became [EMAIL], and that serial is part of a range here too. Each
     character of the working text carries the raw range it stands for, so a later match maps back.
     """
+    merged: list[tuple[int, int]] = []
+    for a, b in sorted(_replay(text)[1]):
+        if merged and a < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def _replay(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """scrub(), keeping the raw range of every replacement. Its text must equal scrub(text); a test holds them
+    together."""
     cur, lo, hi = text, list(range(len(text))), list(range(1, len(text) + 1))
     found = []
     for _ in range(5):
@@ -220,13 +232,7 @@ def pii_spans(text: str) -> list[tuple[int, int]]:
                 lo, hi = nlo + lo[last:], nhi + hi[last:]
         if cur == before:
             break
-    merged: list[tuple[int, int]] = []
-    for a, b in sorted(found):
-        if merged and a < merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
-        else:
-            merged.append((a, b))
-    return merged
+    return cur, found
 
 
 def pii_in_text(text: str, patterns: dict = SCRUB_PATTERNS) -> dict[str, list[str]]:

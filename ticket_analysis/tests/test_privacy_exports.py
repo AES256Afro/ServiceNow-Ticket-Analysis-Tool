@@ -562,3 +562,15 @@ def test_cli_rules_folder_check_ignores_case(tmp_path, capsys):
     assert _main(['methodology', '--export', str(EXPORT), '--rules', str(rules), '--out', str(out)]) == 2
     assert 'rules folder' in capsys.readouterr().err
 
+
+
+def test_span_replay_gives_the_same_text_as_scrub():
+    import random
+    from ticket_analysis.pipeline.privacy import _replay
+    rnd = random.Random(57)
+    pieces = ['jane.doe@example.com', '+44 7700 900123', '10.1.2.3', 'a4-83-e7-01-02-03', 'https://u:pw@intranet/x?t=1',
+              r'C:\Users\jsmith\x', '/home/jsmith', 'jsmith@CORP', 'INC0012345', 'Serial numbers for a@b.com:',
+              'S/N: C02XK1ABJG5H', 'C02XK1ABJG5H', '\n', 'word', '2031-03-03 10:30']
+    for _ in range(2000):
+        text = rnd.choice([' ', '', ', ']).join(rnd.choice(pieces) for _ in range(rnd.randint(1, 14)))
+        assert _replay(text)[0] == scrub(text), text

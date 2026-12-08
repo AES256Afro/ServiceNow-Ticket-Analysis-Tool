@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 57
+Current category / sweep: bugs 51
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -171,6 +171,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 49 | 5 | 5 | 0 | no |
 | 2 | code quality | 56 | 1 | 1 | 0 | no |
 | 2 | bugs | 50 | 1 | 1 | 0 | no |
+| 2 | code quality | 57 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -966,6 +967,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - pii_spans ran each pattern once on the raw text, but scrub() runs them in order over up to five passes. A serial label more than 40 characters from its list (an address in between) reaches the codes only after [EMAIL] replaces the address, so that list was never a span; a snippet cut inside it showed raw serials without their label. pii_spans now replays scrub's passes, each working character carrying the raw range it stands for, and records every replacement mapped back to raw positions.
 - Tests: the reviewer's repro, and a seeded 300-text fuzz that checks no token removed by a whole-cell scrub appears in any scrubbed snippet (both fail on the old pii_spans).
 - analyze on the synthetic export 0.83 s; a dense 32k cell's spans 12 ms. 413 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #57
+- Reviewed 3860874. pii_spans held a second copy of scrub's pass loop with nothing keeping the two in step. The replay is now _replay(text) -> (text, raw ranges), and a 2000-text seeded test asserts its text equals scrub(text); pii_spans only merges its ranges. 414 tests, check pass.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
