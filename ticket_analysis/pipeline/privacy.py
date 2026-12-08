@@ -54,17 +54,24 @@ SCRUB_PATTERNS = {
     # may sit between label and value ("Serial Number (system): ", "serial number of the device is "). The gap
     # may not cross a clause or a new sentence ("; ", ", ", ". Error"), so a code there is kept; punctuation
     # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
-    'serial': re.compile(r'(\b(?-i:(?!SERIAL\]))(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))'
-                         # the gap never crosses a placeholder, so a second scrub finds nothing new
-                         r'(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?)'
-                         r'\b(?!0x|KB\d)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
+    # Group 1 is the label and gap, group 2 the codes; _serial replaces each code and keeps the separators.
+    'serial': re.compile(r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]))'
+                         # the value on the next line, optionally as a list item ("Serial numbers:\n- C02...")
+                         r'(?:[ \t]*:?[ \t]*\r?\n[ \t]*(?:[-*•]|\d{1,2}[.)])?[ \t]*'
+                         # or later on the same line; the gap never crosses a placeholder, so a second scrub
+                         # finds nothing new
+                         r'|(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?))'
+                         r'(\b(?!0x|KB\d)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
                          # More serials listed after one label: upper-case letters and digits mixed, not an error
-                         # code (0x...) or KB number, separated by a comma, slash, line break, "and" or "&". A bare
-                         # space separates only 10-12 character codes (Apple, HP), so a following model, image or
-                         # error name stays.
-                         r'(?:(?:\s*[,/\n]\s*|\s+(?:and|&)\s+)'
+                         # code (0x...) or KB number, separated by a comma, slash, "and" or "&". A bare space
+                         # separates only 10-12 character codes (Apple, HP), so a following model, image or error
+                         # name stays. A following line counts only when it holds nothing but a code (an optional
+                         # list mark aside), so "RMA12345678 opened with Apple" on the next line stays.
+                         r'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+)'
                          r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})\b'
-                         r'|\s+(?!KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{10,12})\b)*',
+                         r'|[ \t]+(?!KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{10,12})\b'
+                         r'|\r?\n[ \t]*(?:[-*•]|\d{1,2}[.)])?[ \t]*'
+                         r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})(?=[ \t]*(?:\r?\n|$)))*)',
                          re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
@@ -87,10 +94,15 @@ SCRUB_PATTERNS = {
           | \d{10,13}                                                   # 5550123456
         )
         (?:\ ?(?:x|ext\.?)\ ?\d{1,5})?                  # extension
-        (?![\w-]|:\d)                                    # stop before a time (12:30), not before "number: note"
+        (?![\w-]|:\d{1,2}(?!\d))                         # stop before a time (12:30), not before "number: note"
         """, re.VERBOSE | re.IGNORECASE),
 }
-_URL_END = re.compile(r'[\s,;<>"\'()\[\]]')
+_URL_END = re.compile(r'[\s,;<>"\'()\[\]{}|`]')
+_SERIAL_CODE = re.compile(r'(?<![\w\[])(?=[A-Za-z]*\d)[A-Za-z0-9]{8,14}(?!\w)')
+
+
+def _serial(m: re.Match) -> str:
+    return m.group(1) + _SERIAL_CODE.sub('[SERIAL]', m.group(2))
 
 
 def _user_path(m: re.Match) -> str:
@@ -107,7 +119,7 @@ def _user_path(m: re.Match) -> str:
 
 
 # Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
-KEEP_PREFIX = {'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': r'\1[SERIAL]'}
+KEEP_PREFIX = {'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': _serial}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 
@@ -116,8 +128,8 @@ def scrub(text):
     if not isinstance(text, str):
         return text
     # A later pattern can shorten text an earlier one reads (a phone inside a serial's label gap), so repeat
-    # until nothing changes. Two passes settle every case found so far; the third is a margin.
-    for _ in range(3):
+    # until nothing changes. Two passes settle every case found so far; the rest is a margin.
+    for _ in range(5):
         before = text
         for name, pat in SCRUB_PATTERNS.items():
             text = pat.sub(KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
@@ -128,11 +140,13 @@ def scrub(text):
 
 def scrub_frame(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    for c in out.columns:
-        if out[c].dtype == object or pd.api.types.is_string_dtype(out[c]):
-            # Template lines and repeated contact details recur across rows; scrub each distinct value once.
-            done = {v: scrub(v) for v in out[c].dropna().unique() if isinstance(v, str)}
-            out[c] = out[c].map(lambda v: done.get(v, v) if isinstance(v, str) else v)
+    # By position: a frame may carry two columns with one name.
+    for i in range(out.shape[1]):
+        col = out.iloc[:, i]
+        if col.dtype == object or pd.api.types.is_string_dtype(col):
+            # Template lines and repeated contact details recur across rows; scrub each distinct string once.
+            done = {v: scrub(v) for v in {x for x in col if isinstance(x, str)}}
+            out.isetitem(i, col.map(lambda v: done.get(v, v) if isinstance(v, str) else v))
     return out
 
 

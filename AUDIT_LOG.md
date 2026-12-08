@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #38
+Current category / sweep: code quality #45
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -146,6 +146,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 43 | 2 | 2 | 0 | no |
 | 2 | bugs | 37 | 5 | 5 | 0 | no |
 | 2 | code quality | 44 | 1 | 1 | 0 | no |
+| 2 | bugs | 38 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -782,6 +783,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #44
 - Reviewed 1c847fa. The repeat-until-stable loop gives every changed cell a confirming pass; scrub_frame on the 6000-row synthetic export took 0.81 s. It now scrubs each distinct string per column once and maps the rest (0.58 s, identical output checked with DataFrame.equals).
 - 301 pass, check PASS, lint clean.
+
+### S2 bugs #38
+- The line-break list separator from 1c847fa took any mixed code starting the next line, and the line break with it ("Serial: C02...\nRMA12345678 opened" lost the RMA). A following line now joins the list only when it holds nothing but a code (an optional "-", "*", bullet or "1." aside). The serial match now has two groups and _serial replaces each code with [SERIAL], so separators, list marks and line breaks stay.
+- Bulleted, numbered and colon-less lists after a label leaked ("Serial numbers:\n- C02..."): the label now accepts plurals (serials, numbers, nos.) and a value on the next line, optionally as a list item.
+- Colon-joined phone chains needed one pass per phone: the time guard (:\d) now stops only before a one- or two-digit minute, so all four in "555-...:555-...:555-...:555-..." go in one pass. Pass cap raised to 5 as margin.
+- scrub_frame crashed on unhashable cells (list, dict) after 8c74634 and on duplicate column names before it; it now walks columns by position (isetitem) and builds the distinct-value table from strings only.
+- _URL_END also ends a URL at |, {, } and backtick.
+- Reviewer's 200k-string fuzz, 40 adversarial 32k cells and the synthetic data check found nothing else.
+- Tests: 12 new. 312 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

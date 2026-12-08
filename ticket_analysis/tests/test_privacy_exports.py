@@ -441,3 +441,26 @@ def test_scrub_is_idempotent_on_random_ticket_text():
         text = ' '.join(rng.choice(tokens) for _ in range(rng.randint(3, 14)))
         once = scrub(text)
         assert scrub(once) == once, text
+
+
+@pytest.mark.parametrize('text,want', [
+    ('Serial: C02XK1ZZJGH5\nRMA12345678 opened with Apple', 'Serial: [SERIAL]\nRMA12345678 opened with Apple'),
+    ('Serial: C02XK1ZZJGH5\r\nPO45001234 shipped', 'Serial: [SERIAL]\r\nPO45001234 shipped'),
+    ('Serial numbers:\n- C02XK1ZZJGH5\n- C02XK1ZZJGH6', 'Serial numbers:\n- [SERIAL]\n- [SERIAL]'),
+    ('Serial numbers:\n1. C02XK1ZZJGH5\n2. C02XK1ZZJGH6', 'Serial numbers:\n1. [SERIAL]\n2. [SERIAL]'),
+    ('Serial Number\nC02XK1ZZJGH5', 'Serial Number\n[SERIAL]'),
+    ('Serial numbers: C02XK1ABJG5H, C02XK1ABJG5J', 'Serial numbers: [SERIAL], [SERIAL]'),
+    ('serials were checked\nPO45001234 raised', 'serials were checked\nPO45001234 raised'),
+    ('555-123-4567:555-123-4568:555-123-4569:555-123-4570', '[PHONE]:[PHONE]:[PHONE]:[PHONE]'),
+    ('meeting 555-0123 at 12:30', 'meeting [PHONE] at 12:30'),
+    ('https://intranet/a|/Users/jsmith/Desktop', 'https://intranet/a|/Users/[USER_PATH]/Desktop'),
+])
+def test_serial_lists_keep_their_layout_and_phone_chains_scrub(text, want):
+    assert scrub(text) == want
+
+
+def test_scrub_frame_handles_unhashable_cells_and_duplicate_names():
+    df = pd.DataFrame([[['a'], 'x a@b.com', 1], [{'k': 1}, 'y a@b.com', 2]], columns=['l', 't', 't'])
+    out = scrub_frame(df)
+    assert out.iloc[:, 0].tolist() == [['a'], {'k': 1}]
+    assert out.iloc[:, 1].tolist() == ['x [EMAIL]', 'y [EMAIL]'] and out.iloc[:, 2].tolist() == [1, 2]
