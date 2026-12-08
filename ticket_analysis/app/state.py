@@ -199,10 +199,19 @@ def reanalyze() -> None:
 
 
 DATA_KEYS = ('data', 'info', 'report', 'files', 'window') + DERIVED_KEYS
-# Screen choices kept across a drill (see release_impact and repeat_devices). They name releases, dates and assets of
-# the loaded data, so forgetting the data forgets them; baseline and after days are preferences and stay.
-VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_asset_value',
-             'rd_row_asset', 'rd_typed_value', 'td_freq_value')
+# Streamlit drops the state of a widget that a run does not draw (a drill to the explorer, the Load data screen), so a
+# screen choice that should come back is copied into a key no widget uses. Two ways of doing it:
+# - Seed index= or value= from the copy and write the result back after the call (release_impact, repeat_devices'
+#   platform, pair and typed ID, theme_detail's interval).
+# - Set the widget's own key from the copy before drawing it and copy back in on_change (the sidebar filters, the
+#   theme and asset boxes). Needed where code must move the widget (a drill, a newly selected row), since a keyed
+#   widget that has state ignores index=, and where a filter can take the pick away and bring it back: the copy is
+#   only written by the user, so the fallback shown meanwhile does not replace it.
+# Each screen checks its copy against the options it has now, which is what keeps a choice from other data out.
+# These are the copies forget_data drops with the data; the export reads ri_base_value and ri_after_value, so they
+# stay.
+VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_pair_value',
+             'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value')
 
 
 def forget_data() -> None:
@@ -283,9 +292,8 @@ def _keep_filter(col: str) -> None:
 
 
 def _filter_widget(label: str, opts: list, col: str) -> None:
-    # The run that st.switch_page starts arrives without the browser's widget values, and the Load
-    # data screen draws no filters, so the selection lives in f_<col> and the widget is refilled
-    # from it on every run. Values no longer offered (a tag removed by a rules save) are dropped.
+    # The second way described above VIEW_KEYS: the selection lives in f_<col>. Values no longer offered (a tag
+    # removed by a rules save) are dropped.
     keep = [v for v in st.session_state.get(f'f_{col}') or [] if v in opts]
     st.session_state[f'f_{col}'] = keep
     st.session_state[f'w_{col}'] = keep
@@ -383,6 +391,14 @@ def table(df: pd.DataFrame, **kw):
     kw.setdefault('hide_index', True)
     kw.setdefault('width', 'stretch')
     return st.dataframe(df, column_config=column_config(df), **kw)
+
+
+def drill_bars(fig, key: str, field: str, **extra) -> None:
+    """Bar chart whose bars open the explorer with {field: clicked bar} plus `extra`."""
+    ev = st.plotly_chart(fig, on_select='rerun', selection_mode='points', key=key, width='stretch')
+    pts = selected_points(ev)
+    if pts:
+        drill('explorer', **{field: bar_label(pts[0])}, **extra)
 
 
 def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, **extra) -> None:
