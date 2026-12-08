@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #44
+Current category / sweep: bugs #38
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -145,6 +145,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 36 | 5 | 5 | 0 | no |
 | 2 | code quality | 43 | 2 | 2 | 0 | no |
 | 2 | bugs | 37 | 5 | 5 | 0 | no |
+| 2 | code quality | 44 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -777,6 +778,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Serial lists split by line breaks (Lenovo 8-character codes) now continue.
 - Reviewer data check: every match in the synthetic export is a real email, phone or ticket number; nothing left after scrub_frame. pytest, check and the three CLI exports pass.
 - Tests: 13 new incl. a seeded 3000-case idempotence fuzz (fails on the old code). 301 pass, check PASS, lint clean.
+
+### S2 code quality #44
+- Reviewed 1c847fa. The repeat-until-stable loop gives every changed cell a confirming pass; scrub_frame on the 6000-row synthetic export took 0.81 s. It now scrubs each distinct string per column once and maps the rest (0.58 s, identical output checked with DataFrame.equals).
+- 301 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

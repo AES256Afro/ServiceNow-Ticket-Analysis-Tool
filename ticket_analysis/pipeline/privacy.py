@@ -130,7 +130,9 @@ def scrub_frame(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     for c in out.columns:
         if out[c].dtype == object or pd.api.types.is_string_dtype(out[c]):
-            out[c] = out[c].map(scrub)
+            # Template lines and repeated contact details recur across rows; scrub each distinct value once.
+            done = {v: scrub(v) for v in out[c].dropna().unique() if isinstance(v, str)}
+            out[c] = out[c].map(lambda v: done.get(v, v) if isinstance(v, str) else v)
     return out
 
 
