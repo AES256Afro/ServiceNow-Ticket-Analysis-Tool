@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #7
+Current category / sweep: quality of life #7
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -42,6 +42,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 6 | 1 | 1 | 0 | no |
 | 1 | function | 6 | 1 | 1 | 0 | no |
 | 1 | usability | 6 | 3 | 3 | 0 | no |
+| 1 | design | 7 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -157,6 +158,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - CLI: an output path in a missing folder, a missing rules folder, or a damaged snapshot check ended in a Python traceback. `main()` now prints `error: <reason>` and exits 2. Test: `test_cli_reports_operator_errors_without_traceback`.
 - CLI: an invalid `--start`/`--end` (for example 2031-13-01) failed deep inside pandas; argparse now rejects it with "is not a date in YYYY-MM-DD form".
 - A missing rules folder was reported as "missing rule file themes.yaml"; it now says "rules folder not found: <path>", and a missing file names the folder.
+
+### S1 design #7
+- The workbook opened with every column at Excel's default width (theme names and KB titles cut off) and a header row that scrolled away. Each sheet now has a frozen bold header and columns sized to content (10 to 60 characters). Test: `test_workbook_headers_frozen_and_sized`.
 
 ## Plan and milestones
 

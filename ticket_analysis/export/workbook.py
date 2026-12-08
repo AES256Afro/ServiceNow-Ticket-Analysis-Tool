@@ -4,6 +4,8 @@ from __future__ import annotations
 import io
 
 import pandas as pd
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
 
 from ..pipeline import metrics as M
 from ..pipeline.privacy import scrub_frame
@@ -26,4 +28,16 @@ def build_workbook(ctx: ExportContext) -> bytes:
                 if pd.api.types.is_datetime64_any_dtype(t[c]):
                     t[c] = t[c].dt.strftime('%Y-%m-%d %H:%M')
             scrub_frame(t).to_excel(xw, sheet_name=name[:31], index=False)
+        for ws in xw.book.worksheets:
+            _tidy(ws)
     return buf.getvalue()
+
+
+def _tidy(ws) -> None:
+    """Readable on open: header row frozen and bold, columns sized to their content (capped)."""
+    ws.freeze_panes = 'A2'
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for col in ws.columns:
+        longest = max((len(str(c.value)) for c in col if c.value is not None), default=8)
+        ws.column_dimensions[get_column_letter(col[0].column)].width = min(max(10, longest + 2), 60)

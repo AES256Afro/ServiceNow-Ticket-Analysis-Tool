@@ -84,3 +84,12 @@ def test_cli_reports_operator_errors_without_traceback(tmp_path, capsys):
     assert 'rules folder not found' in capsys.readouterr().err
     assert main(['snapshot', '--export', str(EXPORT), '--out', str(tmp_path / 'no' / 'dir' / 'x.html')]) == 2
     assert 'No such file or directory' in capsys.readouterr().err
+
+
+def test_workbook_headers_frozen_and_sized(analyzed, package_rules):
+    import openpyxl
+    out, info = analyzed
+    wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ExportContext.build(out, info, package_rules))))
+    ws = wb['Themes']
+    assert ws.freeze_panes == 'A2' and ws['A1'].font.bold
+    assert ws.column_dimensions['A'].width > 20
