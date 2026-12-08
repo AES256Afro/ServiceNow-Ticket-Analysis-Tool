@@ -165,7 +165,9 @@ def test_short_version_does_not_hide_pii_from_the_gate():
 
 
 @pytest.mark.parametrize('text', ['+44 (0)7700 900123', '+1-555-123-4567x89', '0044 7700 900123',
-                                  'phone 555-123-4567 ext. 12'])
+                                  'phone 555-123-4567 ext. 12', 'call 555-012-3456: away', '07700 900123:',
+                                  '01.23.45.67.89', 'tel 06-12-34-56-78', '1-555-012-3456', '+7 (495) 123-45-67',
+                                  '+33 (1) 23 45 67 89', '98765 43210'])
 def test_more_phone_forms_scrubbed(text):
     assert not any(ch.isdigit() for ch in scrub(text))
 
@@ -174,3 +176,10 @@ def test_more_phone_forms_scrubbed(text):
                                   'macOS 14.4.1 build 23E224', 'IP 10.20.30.40'])
 def test_dates_and_versions_not_scrubbed(text):
     assert scrub(text) == text
+
+
+def test_scrub_is_linear_on_long_unbroken_cells():
+    import time
+    t = time.perf_counter()
+    scrub('a' * 32767)
+    assert time.perf_counter() - t < 0.5

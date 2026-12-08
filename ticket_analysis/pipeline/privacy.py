@@ -16,18 +16,22 @@ PII_PATTERNS = {
 # international and unseparated numbers, URL-encoded or apostrophe addresses, lower-case or
 # spaced ticket numbers and more record prefixes. It over-redacts some plain numbers on purpose.
 SCRUB_PATTERNS = {
-    'email': re.compile(r"(?:mailto:)?[\w.+'%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
+    # The lookbehind starts a match only at the start of a run; without it every position of a
+    # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
+    'email': re.compile(r"(?:mailto:)?(?<![\w.+'%-])[\w.+'%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
     'phone': re.compile(r"""
         (?<![\w.-])
-        (?!\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b)          # a day-first date is not a number to hide
+        (?!\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?![./-]?\d))  # a day-first date (not 01.23.45.67.89) is not a number
         (?:
-            (?:\+\d{1,3}(?:\ ?\(0\))?|00\d{1,3}|0)(?:[ .-]?\d){8,13}   # +44 (0)7700 900123, 0044 ..., 07700 900123
-          | (?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}   # (555) 012-3456, 555-0123
-          | \+?\d{10,13}                                                   # 5550123456
+            \+\d{1,3}\ ?(?:\(\d{1,4}\)\ ?)?(?:[ .-]?\d){6,13}            # +44 (0)7700 900123, +7 (495) 123-45-67
+          | (?:00\d{1,3}|0)(?:[ .-]?\d){8,13}                          # 0044 7700 900123, 07700 900123, 01.23.45.67.89
+          | (?:\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}   # 1-555-012-3456, 555-0123
+          | \d{5}\ \d{5}                                               # 98765 43210
+          | \d{10,13}                                                   # 5550123456
         )
         (?:\ ?(?:x|ext\.?)\ ?\d{1,5})?                  # extension
-        (?![\w:-])
+        (?![\w-]|:\d)                                    # stop before a time (12:30), not before "number: note"
         """, re.VERBOSE | re.IGNORECASE),
 }
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']

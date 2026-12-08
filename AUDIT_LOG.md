@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: security #5
+Current category / sweep: code quality #8
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -72,6 +72,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | security | 4 | 2 | 2 | 0 | no |
 | 2 | code quality | 7 | 2 | 2 | 0 | no |
 | 2 | bugs | 5 | 1 | 1 | 0 | no |
+| 2 | security | 5 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -327,6 +328,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 bugs #5
 - An empty always_drop_patterns or mobile keyword_rules (YAML null, a natural way to clear a list) was rejected as 'unexpected shape' although the classifiers accept it. Validation reads these with or [].
 - 1 test added (92 total).
+
+### S2 security #5
+- Regression from security #4: the colon in the closing lookahead stopped any number followed by ':' (call 555-012-3456: away) from being scrubbed. The lookahead now refuses only a colon followed by a digit (a time).
+- Regression from security #4: the day-first date guard matched the start of French numbers (01.23.45.67.89, 06-12-34-56-78). The guard now needs the date to end there.
+- Forms the old pattern also missed: 1-555-012-3456, 1.555.012.3456, +7 (495) 123-45-67, +33 (1) 23 45 67 89, 98765 43210. Branches extended.
+- Email pattern retried from every position of a long unbroken cell (2.6 s on 32k characters); a lookbehind limits starts to the beginning of a run (1 ms).
+- 9 tests added (101 total).
 
 ## Plan and milestones
 
