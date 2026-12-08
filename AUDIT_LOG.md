@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #5
+Current category / sweep: usability #5
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -36,6 +36,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 4 | 1 | 1 | 0 | no |
 | 1 | design | 5 | 4 | 4 | 0 | no |
 | 1 | quality of life | 5 | 0 | 0 | 0 | yes |
+| 1 | function | 5 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -128,6 +129,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 quality of life #5
 - Clean. Walked each screen for repeated steps, lost state and missing shortcuts; nothing new beyond sweeps 1-4.
+
+### S1 function #5
+- Clean. Ran all 8 screens under 8 narrow filter sets (one site, one group, one model, Windows only, one tag, a one-day window, a Sunday-only window, site plus a rare tag): 64 renders, no exceptions.
 
 ## Plan and milestones
 
