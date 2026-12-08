@@ -14,4 +14,4 @@ reference/out.json
 !synthetic_data/synthetic_export.xlsx
 
 # Pinned reference counts from an onsite analysis (check --expected local/expected.yaml).
-local/
+/local/

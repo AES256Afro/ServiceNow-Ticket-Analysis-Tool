@@ -130,7 +130,8 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
                        and _number(p.get('extra_tickets_total')) for p in exp['planted_releases'])
             or not _number(exp['android_tickets'])):
         raise CheckInputError(f'{expected}: needs a numeric "android_tickets" and a "planted_releases" list of '
-                              '{"name": text, "extra_tickets_total": number}')
+                              '{"name": text, "extra_tickets_total": number}, or "theme_counts" for a comparison '
+                              'with pinned counts')
     res = score(out, rules, truth_df, exp, info.template_lines)
     res['seconds'] = info.seconds
     return res
