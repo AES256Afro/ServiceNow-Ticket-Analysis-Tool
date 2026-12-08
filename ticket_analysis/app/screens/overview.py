@@ -22,8 +22,7 @@ def render():
     c[0].metric('Tickets', f'{s["tickets"]:,}')
     c[1].metric('Mac', f'{s["mac_tickets"]:,}')
     c[2].metric('Mac assets', f'{s["unique_mac_assets"]:,}', help='Distinct asset IDs on Mac tickets.')
-    c[3].metric('Mobile', f'{s["mobile_tickets"]:,}',
-                help=', '.join(f'{k}: {v}' for k, v in sorted(dev.items())) or None)
+    c[3].metric('Mobile', f'{s["mobile_tickets"]:,}')
     c[4].metric('Escalated', f'{s["escalated_share"]:.1%}',
                 help='Tickets with a value in "Time to first escalation".')
     if dev:
@@ -44,16 +43,12 @@ def _mac_charts(mac):
         st.subheader('Mac themes')
         st.caption('Click a bar to open its tickets.')
         tt = M.theme_table(mac)
-        ev = st.plotly_chart(charts.hbar(tt, 'theme', 'tickets'),
-                             on_select='rerun', selection_mode='points', key='ov_theme', width='stretch')
-        pts = state.selected_points(ev)
-        if pts:
-            state.drill('explorer', theme=state.bar_label(pts[0]))
+        state.drill_bars(charts.hbar(tt, 'theme', 'tickets'), 'ov_theme', 'theme')
         with st.expander('Theme table'):
             state.drill_table(tt, 'ov_theme_tbl', 'theme')
     with right:
-        wk = M.trend(mac, 'week', start=st.session_state['window'][0], end=st.session_state['window'][1],
-                     ranges=state.coverage())
+        start, end = st.session_state['window']
+        wk = M.trend(mac, 'week', start=start, end=end, ranges=state.coverage())
         rel = state.current_rules().release_list
         markers = release_markers(rel)
         lo, hi = wk['week'].min(), wk['week'].max()
@@ -74,10 +69,6 @@ def _mac_charts(mac):
 def _platforms(df):
     st.subheader('Platforms')
     plat = df['platform'].value_counts().rename_axis('platform').rename('tickets').reset_index()
-    ev3 = st.plotly_chart(charts.hbar(plat, 'platform', 'tickets'), on_select='rerun', selection_mode='points',
-                          key='ov_plat', width='stretch')
-    pts = state.selected_points(ev3)
-    if pts:
-        state.drill('explorer', platform=state.bar_label(pts[0]))
+    state.drill_bars(charts.hbar(plat, 'platform', 'tickets'), 'ov_plat', 'platform')
     with st.expander('Platform table'):
         state.drill_table(plat, 'ov_plat_tbl', 'platform')

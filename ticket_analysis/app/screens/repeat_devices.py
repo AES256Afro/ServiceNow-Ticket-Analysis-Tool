@@ -17,7 +17,8 @@ def render():
     st.title('Repeat devices')
     st.caption('The asset ID stands in for the user, because exports have no caller column.')
     df = state.filtered()
-    # A copy outside the widget, so a drill to the explorer and back keeps the choice.
+    # Choices here are seeded from copies or refilled from them (see state.VIEW_KEYS), so a drill to the explorer
+    # and back keeps them.
     choices = ['macOS', 'All']
     platform = st.radio('Platform', choices, horizontal=True, key='rd_plat',
                         index=choices.index(st.session_state.get('rd_plat_value', 'macOS')))
@@ -55,7 +56,8 @@ def render():
     st.subheader('Top assets')
     top = M.top_assets(d, 50)
     ev = state.table(top, on_select='rerun', selection_mode='single-row', key='rd_top')
-    sel_rows = [i for i in (ev.selection.rows if ev and ev.selection else []) if i < len(top)]
+    rows = ev.selection.rows if ev and ev.selection else []
+    row_asset = top.iloc[rows[0]]['asset_id'] if rows and rows[0] < len(top) else None
 
     st.subheader('Which theme follows which within 30 days')
     fm = M.followup_matrix(d)
@@ -67,8 +69,12 @@ def render():
         # Plotly heatmaps send no click selection to Streamlit, so the pairs are picked from a list instead.
         pairs = M.followup_pairs(d)
         counts = pairs.groupby(['from', 'to']).size().sort_values(ascending=False)
-        pick = st.selectbox('Show the pairs for', [None] + list(counts.index), key='rd_pair',
+        options = [None] + list(counts.index)
+        saved = st.session_state.get('rd_pair_value')
+        pick = st.selectbox('Show the pairs for', options, key='rd_pair',
+                            index=options.index(saved) if saved in options else 0,
                             format_func=lambda k: 'Choose a pair…' if k is None else f'{k[0]} → {k[1]} ({counts[k]:,})')
+        st.session_state['rd_pair_value'] = pick
         if pick:
             state.table(pairs[(pairs['from'] == pick[0]) & (pairs['to'] == pick[1])])
         with st.expander('Matrix as a table'):
@@ -76,10 +82,7 @@ def render():
 
     st.subheader('Ticket timeline for one asset')
     assets = top['asset_id'].tolist()
-    # The box is keyed and refilled from rd_asset_value on every run (as theme_detail does), so a pick survives a
-    # drill to the explorer. A newly selected table row overrides it once; a row that stays selected does not
-    # undo later picks in the box.
-    row_asset = top.iloc[sel_rows[0]]['asset_id'] if sel_rows else None
+    # A newly selected table row moves the box once; a row that stays selected does not undo later picks in it.
     if row_asset is not None and row_asset != st.session_state.get('rd_row_asset'):
         st.session_state['rd_asset_value'] = row_asset
     st.session_state['rd_row_asset'] = row_asset

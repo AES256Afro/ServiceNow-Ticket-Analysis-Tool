@@ -20,8 +20,7 @@ def render():
     if not themes:
         state.no_match()
         st.stop()
-    # Options are ordered by count, so a filter change reorders them and Streamlit would rebuild the
-    # widget at the first theme. The choice is kept outside the widget and put back on every run.
+    # Keyed and refilled from td_theme_value (see state.VIEW_KEYS), so a drill here can move it.
     drilled = (st.session_state.get('drill') or {}).get('theme')
     seq = st.session_state.get('drill_seq', 0)
     if drilled and seq != st.session_state.get('td_drill_seen'):
@@ -47,11 +46,7 @@ def render():
         st.subheader('Sub-themes')
         st.caption('Click a bar to open its tickets.')
         sub = t['subtheme'].value_counts().rename_axis('subtheme').rename('tickets').reset_index()
-        ev = st.plotly_chart(charts.hbar(sub, 'subtheme', 'tickets'),
-                             on_select='rerun', selection_mode='points', key='td_sub', width='stretch')
-        pts = state.selected_points(ev)
-        if pts:
-            state.drill('explorer', theme=theme, subtheme=state.bar_label(pts[0]))
+        state.drill_bars(charts.hbar(sub, 'subtheme', 'tickets'), 'td_sub', 'subtheme', theme=theme)
         with st.expander('Sub-theme table'):
             state.drill_table(sub, 'td_sub_tbl', 'subtheme', theme=theme)
     with right:
@@ -61,22 +56,18 @@ def render():
         if tr.empty:
             st.info('No tags in this theme.')
         else:
-            ev2 = st.plotly_chart(charts.hbar(tr, 'tag', 'rate', '', '{:.0%}'), on_select='rerun',
-                                  selection_mode='points', key='td_tag', width='stretch')
-            pts = state.selected_points(ev2)
-            if pts:
-                state.drill('explorer', theme=theme, tag=state.bar_label(pts[0]))
+            state.drill_bars(charts.hbar(tr, 'tag', 'rate', '', '{:.0%}'), 'td_tag', 'tag', theme=theme)
             with st.expander('Tag table'):
                 state.drill_table(tr, 'td_tag_tbl', 'tag', theme=theme)
 
     st.subheader('Trend')
-    # A copy outside the widget, so a drill to the explorer and back keeps the interval.
+    # Seeded from a copy (see state.VIEW_KEYS), so a drill to the explorer and back keeps the interval.
     intervals = ['week', 'month']
     freq = st.radio('Interval', intervals, horizontal=True, key='td_freq',
                     index=intervals.index(st.session_state.get('td_freq_value', 'week')))
     st.session_state['td_freq_value'] = freq
-    tr2 = M.trend(t, freq, start=st.session_state['window'][0], end=st.session_state['window'][1],
-                  ranges=state.coverage())
+    start, end = st.session_state['window']
+    tr2 = M.trend(t, freq, start=start, end=end, ranges=state.coverage())
     st.plotly_chart(charts.trend(tr2, freq), width='stretch')
 
     k1, k2 = st.columns(2)

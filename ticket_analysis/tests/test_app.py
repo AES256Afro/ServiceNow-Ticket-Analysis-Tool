@@ -548,14 +548,16 @@ def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
     assert _window_box(at).value == 4
     visit('repeat_devices')
     at.radio(key='rd_plat').set_value('All').run()
-    asset_box = next(s for s in at.selectbox if s.label.startswith('Asset'))
-    second_asset = asset_box.options[1]
-    asset_box.select(second_asset).run()
+    second_asset = at.selectbox(key='rd_asset').options[1]
+    at.selectbox(key='rd_asset').select(second_asset).run()
+    at.selectbox(key='rd_pair').select_index(2).run()
+    pair = at.selectbox(key='rd_pair').value
     at.text_input(key='rd_typed').input('mac-00001').run()
     visit('explorer')
     visit('repeat_devices')
     assert at.radio(key='rd_plat').value == 'All'
-    assert next(s for s in at.selectbox if s.label.startswith('Asset')).value == second_asset
+    assert at.selectbox(key='rd_asset').value == second_asset
+    assert at.selectbox(key='rd_pair').value == pair
     assert at.text_input(key='rd_typed').value == 'mac-00001'
     visit('theme_detail')
     at.radio(key='td_freq').set_value('month').run()
@@ -580,11 +582,28 @@ def test_sidebar_describes_the_data_loaded_in_this_run():
 def test_each_asset_pick_sticks():
     at = AppTest.from_function(_screen, args=('repeat_devices',), default_timeout=60)
     at.run()
-    box = next(s for s in at.selectbox if s.label.startswith('Asset'))
-    opts = box.options
+    opts = at.selectbox(key='rd_asset').options
     for i in (5, 7, 2, 9):
-        next(s for s in at.selectbox if s.label.startswith('Asset')).select(opts[i]).run()
-        assert next(s for s in at.selectbox if s.label.startswith('Asset')).value == opts[i]
+        at.selectbox(key='rd_asset').select(opts[i]).run()
+        assert at.selectbox(key='rd_asset').value == opts[i]
+
+
+def _select_row(at, key, row):
+    # AppTest has no dataframe selection API; the widget state is what a click in the browser sends.
+    at.session_state[key] = {'selection': {'rows': [row], 'columns': [], 'cells': []}}
+    at.run()
+
+
+def test_a_newly_selected_row_moves_the_asset_box_once():
+    at = AppTest.from_function(_screen, args=('repeat_devices',), default_timeout=60)
+    at.run()
+    opts = at.selectbox(key='rd_asset').options
+    _select_row(at, 'rd_top', 3)
+    assert at.selectbox(key='rd_asset').value == opts[3]
+    at.selectbox(key='rd_asset').select(opts[7]).run()
+    assert at.selectbox(key='rd_asset').value == opts[7]  # the row still selected does not undo the pick
+    _select_row(at, 'rd_top', 1)
+    assert at.selectbox(key='rd_asset').value == opts[1]
 
 
 def test_rules_save_changes_the_release_window_shown():

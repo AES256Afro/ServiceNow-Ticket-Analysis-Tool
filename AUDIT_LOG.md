@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 86
+Current category / sweep: bugs 79
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -228,6 +228,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 77 | 3 | 3 | 0 | no |
 | 2 | code quality | 85 | 9 | 9 | 0 | no |
 | 2 | bugs | 78 | 3 | 3 | 0 | no |
+| 2 | code quality | 86 | 7 | 7 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1461,6 +1462,15 @@ Review of the bugs 61 narrowing for holes it opened.
 - Checked clean: load_data reruns (no loop, flash and failed report shown once, bad rules folder), DEFAULT_BASELINE_DAYS everywhere and CLI/export/screen agree, navigation (default page, require_data links, sidebar per page, drill and overview targets)
 - 886 tests pass; check PASS
 
+### S2 code quality #86
+- state.VIEW_KEYS: the comment now explains both ways a screen keeps a choice across a drill (seed index=/value= from a copy, or refill the widget's key and copy back in on_change) and when the second is needed: code must move the widget, or a filter can take the pick away and bring it back. It also says the safeguard against choices from other data is each screen's check against its current options. The list is every screen copy except the two the export reads: td_theme_value and rd_pair_value added, rd_row_asset (a marker that resets on the next run) removed. _filter_widget, theme_detail and repeat_devices comments point to it
+- Repeat devices: the follow-up pair picker was the one choice on the screen that reset after the timeline drill; it keeps a copy now (drill test extended, fails on the old code). The selected row's asset is worked out next to the table instead of 25 lines later. New test: a newly selected table row moves the asset box once and a row that stays selected does not undo a later pick
+- state.drill_bars(fig, key, field, **extra) next to drill_table replaces five copies of the chart-click drill (Overview themes and platforms, Theme detail sub-themes and tags, Release impact themes)
+- Overview: the mobile-by-device list was shown in the tile help and the caption under it; help dropped. Overview and Theme detail unpack the window once instead of two indexed reads
+- Release impact: int() on rollout_business_days dropped; rules validation already refuses anything but an int (bools included)
+- test_app.py: the asset box is found by key, as the other keyed widgets are
+- Focus merge (7ccb0ff) landed on main during this sweep; recorded under Held for approval. 920 tests pass on the merged tree; check PASS
+
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
 
@@ -1508,6 +1518,7 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
 - When Stage 2 is complete and committed, STOP before Stage 3 and tell the owner Stage 2 is done. The Ticket Analysis Tool session merges the branch into main, sets playbook.yaml to the current rules version, runs compileall, pytest and check, and reports the merge commit. Wait for that report before starting Stage 3.
 - After the merge, every rules version bump must include playbook.yaml (otherwise "rule files disagree on version"), and renaming a theme, sub-theme or tag means updating the plays that name it (validation refuses unknown names).
 - From Stage 3 on, sweeps include Focus and the playbook: score and reason wording, suggestion quality and accuracy, playbook validation, the Focus screen on narrow panes, and the Focus sections of the exports.
+- Merged: 7ccb0ff (2026-12-08 13:05, by the Ticket Analysis Tool session, "on the owner's instruction"), while Stage 2 was still rotating at code quality 86. It brings pipeline/focus.py, app/screens/focus.py, export/findings.py (Findings report, `findings` command), playbook.yaml with 44 plays at example-14, CLI --last-days/--focus-by/--top, and the rename to ServiceNow Ticket Analysis Tool; 919 tests passed on that tree. The wait for the merge is over, so Stage 3 starts as soon as Stage 2 converges. Because Focus is now part of main, Stage 2 sweeps from bugs 79 on cover it too.
 
 ## Blocked (with reason)
 - Linter: `uvx ruff` was denied by the auto-mode permission classifier. Lint stays at compileall plus tests.

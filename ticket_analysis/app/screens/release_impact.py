@@ -54,7 +54,7 @@ def render():
     st.session_state['ri_base_value'] = baseline_days
     # Keyed per release and its configured length: one shared key kept the previous release's length after
     # switching, and a length saved before a rules save would hide the new one from releases.yaml.
-    configured_days = int(rel['rollout_business_days'])
+    configured_days = rel['rollout_business_days']
     win_key = (pick, configured_days)
     win_values = st.session_state.setdefault('ri_win_values', {})
     window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS, win_values.get(win_key, configured_days),
@@ -110,14 +110,10 @@ def render():
 
     st.subheader('Change by theme')
     bt = breakdown(mac, rel, all_rel, 'theme', baseline_days, data_range=cov)
-    ev = st.plotly_chart(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
-                                     '{:+,.0f}', diverging=True), on_select='rerun', selection_mode='points', key='ri_theme',
-                         width='stretch')
-    pts = state.selected_points(ev)
-    if pts:
-        # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
-        state.drill('explorer', theme=state.bar_label(pts[0]), start=str(ph['window'][0]), end=str(ph['window'][-1]),
-                    platform='macOS', business_days=True)
+    # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
+    state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
+                                 '{:+,.0f}', diverging=True), 'ri_theme', 'theme', start=str(ph['window'][0]),
+                     end=str(ph['window'][-1]), platform='macOS', business_days=True)
     state.table(bt)
     with st.expander('Change by sub-theme'):
         state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], baseline_days,
