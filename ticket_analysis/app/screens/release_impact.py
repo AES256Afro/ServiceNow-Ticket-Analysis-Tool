@@ -47,7 +47,11 @@ def render():
 
     st.subheader('Phase comparison')
     wins = windows_for(all_rel)
-    ph = phase_days(rel, wins, int(baseline_days), int(after_days))
+    ph = phase_days(rel, wins, int(baseline_days), int(after_days), mac['Created'].min().date())
+    if len(ph['baseline']) < int(baseline_days):
+        st.warning(f'Only {len(ph["baseline"])} of {int(baseline_days)} baseline business days fall inside the '
+                   'loaded data, so the baseline is short' + (' and the comparison is not possible.'
+                                                               if not ph['baseline'] else '.'))
     daily = mac.groupby(mac['Created'].dt.date).size()
     phase_rows = []
     for name, days in (('Before (baseline)', ph['baseline']), ('During (window)', ph['window']), ('After', ph['after'])):

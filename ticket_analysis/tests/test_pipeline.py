@@ -124,3 +124,16 @@ def test_trend_fills_empty_weeks_and_flags_partial_edges():
     assert (wk.loc[wk['tickets'] == 0, 'partial'] == False).all()  # noqa: E712
     assert wk['partial'].tolist()[0] and wk['partial'].tolist()[-1]
     assert not wk['partial'].iloc[1:-1].any()
+
+
+def test_release_baseline_ignores_days_before_the_data(analyzed):
+    """A release a week into the data must not count the empty days before it as zero-ticket days."""
+    df = analyzed[0]
+    mac = df[df['platform'] == 'macOS']
+    first = mac['Created'].min().date()
+    early = release_impact(mac, [{'name': 'x', 'start': first + dt.timedelta(days=7), 'rollout_business_days': 5}])
+    r = early.iloc[0]
+    assert 0 < r['baseline_days'] < 20
+    assert abs(r['pct_change']) < 50
+    none = release_impact(mac, [{'name': 'y', 'start': first, 'rollout_business_days': 5}]).iloc[0]
+    assert none['baseline_days'] == 0 and none['pct_change'] is None and none['excess_tickets'] is None

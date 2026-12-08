@@ -37,12 +37,18 @@ def windows_for(releases: list[dict], window_days: int | None = None) -> dict[st
 
 
 def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = 20,
-               after_days: int | None = None) -> dict[str, list[dt.date]]:
-    """Baseline skips days inside any release window, so one rollout never inflates another's baseline."""
+               after_days: int | None = None, data_start: dt.date | None = None) -> dict[str, list[dt.date]]:
+    """Baseline skips days inside any release window, so one rollout never inflates another's baseline.
+
+    Days before data_start are dropped from the baseline: with no export behind them they would
+    count as zero-ticket days and inflate the change. The baseline is then shorter than asked.
+    """
     w = all_windows[release['name']]
     busy = {d for ws in all_windows.values() for d in ws}
     base = [d for d in business_days(w[0], baseline_days + BASELINE_SEARCH_SLACK, forward=False)
             if d not in busy][-baseline_days:]
+    if data_start:
+        base = [d for d in base if d >= data_start]
     after_n = baseline_days if after_days is None else after_days
     after = [d for d in business_days(w[-1] + dt.timedelta(days=1), after_n + BASELINE_SEARCH_SLACK)
              if d not in busy][:after_n]
@@ -64,10 +70,11 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
     daily = df.groupby(df['Created'].dt.date).size()
     if data_end is None and len(df):
         data_end = df['Created'].max().date()
+    data_start = df['Created'].min().date() if len(df) else None
     wins = windows_for(releases, window_days)
     rows = []
     for r in releases:
-        ph = phase_days(r, wins, baseline_days, after_days)
+        ph = phase_days(r, wins, baseline_days, after_days, data_start)
         if data_end:
             ph['after'] = [d for d in ph['after'] if d <= data_end]
         base, w = _rate(daily, ph['baseline']), ph['window']
@@ -78,7 +85,7 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
             'baseline_per_day': _r1(base),
             'window_per_day': _r1(actual / len(w)),
             'after_per_day': _r1(_rate(daily, ph['after'])) if ph['after'] else None,
-            'pct_change': _r1(100 * (actual / len(w) / base - 1)) if base else None,
+            'pct_change': _r1(100 * (actual / len(w) / base - 1)) if base and base == base else None,
             'excess_tickets': int(np.round(np.float64(actual - base * len(w)))) if base == base else None,
         })
     return pd.DataFrame(rows)
@@ -95,7 +102,7 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
     """Per-group baseline and window rates for one release, sorted by excess."""
     wins = windows_for(releases if any(r['name'] == release['name'] for r in releases) else releases + [release],
                        window_days)
-    ph = phase_days(release, wins, baseline_days)
+    ph = phase_days(release, wins, baseline_days, data_start=df['Created'].min().date() if len(df) else None)
     by = [by] if isinstance(by, str) else list(by)
     day = df['Created'].dt.date
     counts = {}

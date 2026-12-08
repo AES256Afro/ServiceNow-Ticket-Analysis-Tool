@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #8
+Current category / sweep: usability #8
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -48,6 +48,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 7 | 0 | 0 | 0 | yes |
 | 1 | design | 8 | 1 | 1 | 0 | no |
 | 1 | quality of life | 8 | 0 | 0 | 0 | yes |
+| 1 | function | 8 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -181,6 +182,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 quality of life #8
 - Clean. Walked Load (upload, sample, reopen), Overview, Explorer and Export again after the button row change; nothing new.
+
+### S1 function #8
+- Release impact counted baseline business days before the first loaded ticket as zero-ticket days. A custom date a week into the data (2031-01-13) reported +338.5% and 88 excess tickets from 5.2 tickets/day; the real figures are +9.6% and 10. `phase_days` now drops baseline days before the data start (`release_impact`, `breakdown` and the screen pass it); with no baseline left the change and excess are reported as n/a, and the screen warns when the baseline is shorter than asked. Configured releases and the reference table are unchanged (acceptance still exact). Test: `test_release_baseline_ignores_days_before_the_data`.
+- Probe of other interactive paths (custom dates, blank labels, regex characters in search, typed asset IDs, spot-check marks and seed change, monthly trend): no exceptions.
 
 ## Plan and milestones
 
