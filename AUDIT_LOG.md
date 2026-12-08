@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 73
+Current category / sweep: bugs 66
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -202,6 +202,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 64 | 5 | 5 | 0 | no |
 | 2 | code quality | 72 | 11 | 11 | 0 | no |
 | 2 | bugs | 65 | 6 | 6 | 0 | no |
+| 2 | code quality | 73 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1192,6 +1193,17 @@ Review of the bugs 61 narrowing for holes it opened.
 - LEAK: net user name pw, dscl -passwd old new, security -w pw. Added to cli_password with bounded gaps.
 - Over-redaction: "token expiry=3600" (next key=value taken as the token), "SessionId=3". Loose values may not be key=value; session ID values must look like a token.
 - Clean: pipeline, exports and app/state on single-row, one-day, offset, no-Mac and blank-column inputs; 30k fuzz with no replay or idempotence mismatch.
+
+### S2 code quality #73
+- KEEP_PREFIX order drifted from SCRUB_PATTERNS. Rebuilt in pattern order.
+- Session-id branch on one 190-character line. Wrapped; four lines over 120 fixed.
+- Session-id branch repeated _LOOSE's lookaheads. Applied only to the "=" and ":" separators.
+- "[ \t]+ quote credential long-value" written four times. Named _SPACED_VALUE.
+- Two verb lists differed without a reason. One _SET_VERBS.
+- Verb-branch comment covered only the first branch. Split per branch.
+- _LOOSE comment did not explain the "(" and key=value exclusions. Added.
+- unc_userinfo matches //user:pw@host mounts, not UNC paths. Renamed mount_userinfo.
+- Sweep 65 tests duplicated existing test bodies. Cases merged into _GLUED_AND_QUOTED and the keep list.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

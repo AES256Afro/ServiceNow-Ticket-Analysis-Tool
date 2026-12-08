@@ -60,14 +60,19 @@ _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:to
 # Between a label and its value: ":" or "=" and the code forms "=>", ":=", "::" (with the value allowed on one of
 # the next three lines, as mail lays it out, when it looks like a credential), or ">" (XML), "->", "is", a dash, a
 # table cell border or plain space, where the value must look like a credential and be _LONG_VALUE. A loose value
-# never starts with a separator character, so a second pass leaves the "=" of "password = [SECRET]" alone. An
-# opening quote belongs to the label, so the closing one stays balanced.
+# never starts with a separator character, so a second pass leaves the "=" of "password = [SECRET]" alone, nor
+# with "(", so "Password (temp):" goes to _QUALIFIER; and it is never a key=value pair, so "token expiry=3600"
+# keeps its setting. An opening quote belongs to the label, so the closing one stays balanced.
 _COLON = rf'[ \t]*(?:=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
 _LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b|-|–|—|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
           rf'(?=[^\s,;"\'<>=:|(-])(?![\w.-]+=[^\s=]){_CREDENTIAL}{_LONG_VALUE}')
 # Between a password label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest network". After
 # one only ":" or "is" separates, so "password for user jdoe123 locked" keeps the account name for its own pattern.
 _QUALIFIER = r'(?:[ \t]*\([^()\n]{1,30}\)|[ \t]+for[ \t]+[^:\n.]{1,40}?)'
+# A value after a space: it must look like a credential and be _LONG_VALUE.
+_SPACED_VALUE = rf'[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}'
+# Verbs that give a password a new value ("set to", "reset to", "changed to").
+_SET_VERBS = r'set|reset|change|changed|update|updated'
 # "=" takes any value: in key=value text the label is a setting name, not prose.
 _EQUALS = r'[ \t]*=[ \t]*+["\']?'
 SCRUB_PATTERNS = {
@@ -79,7 +84,7 @@ SCRUB_PATTERNS = {
                                r'(?:(?:[^\s/@<>"\'?#]|\'(?=\w))*+@)++',
                                re.IGNORECASE),
     # The same with no scheme, as mount_smbfs and mount -t smbfs take it (//jdoe:pw@fs01/share).
-    'unc_userinfo': re.compile(r'((?<![\w:/])//)(?!\[URL_USER\]@)(?:[^\s/@<>"\']|\'(?=\w))*+@'),
+    'mount_userinfo': re.compile(r'((?<![\w:/])//)(?!\[URL_USER\]@)(?:[^\s/@<>"\']|\'(?=\w))*+@'),
     # A query string or fragment can carry a reset or OAuth token (#access_token=); the host and path stay,
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
     # not once per URL. The delimiter is kept, so a fragment still reads as a fragment.
@@ -101,20 +106,23 @@ SCRUB_PATTERNS = {
     # Bare "pass" and "pw" are words too ("pass the ticket to L2"), so after ":" their value must look like a
     # credential, and they take no loose separator.
     'password': re.compile(rf'({_LABEL_START}(?:(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE})'
-                           rf'|(?:{_PASSWORD_NAMES}){_QUALIFIER}(?:{_COLON}|[ \t]+is[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE})'
+                           rf'|(?:{_PASSWORD_NAMES}){_QUALIFIER}(?:{_COLON}|[ \t]+is{_SPACED_VALUE})'
                            rf'|(?:pass|pw)["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}{_LONG_VALUE})'
-                           # "password was reset to X", "password was X", "set temp password to X": the gap
-                           # stops at a full stop, so it stays in one sentence
-                           rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:set|reset|changed|updated)[ \t]+to:?|was)'
-                           rf'[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}'
-                           rf'|\b(?:set|reset|change|changed|update|updated)[ \t]+(?:[\w-]+[ \t]+){{0,2}}?'
-                           rf'(?:{_PASSWORD_NAMES})[ \t]+to:?[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}))'
+                           # "password was reset to X", "password was X": the gap stops at a full stop, so it
+                           # stays in one sentence
+                           rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:{_SET_VERBS})[ \t]+to:?|was)'
+                           rf'{_SPACED_VALUE}'
+                           # "set temp password to X": up to two words between the verb and the label
+                           rf'|\b(?:{_SET_VERBS})[ \t]+(?:[\w-]+[ \t]+){{0,2}}?(?:{_PASSWORD_NAMES})[ \t]+to:?'
+                           rf'{_SPACED_VALUE}))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
     # separators only one that looks like a credential, so "token: expired" stays.
     # A session ID label is also a Windows session number (SessionId=3), so its value must look like a token.
-    'secret_label': re.compile(rf'({_LABEL_START}(?:(?:{_SECRET_NAMES})["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}'
-                               rf'|{_LOOSE})|session[_ -]?id["\']?(?:{_EQUALS}|{_COLON}|{_LOOSE}){_CREDENTIAL}{_LONG_VALUE}))(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
+    'secret_label': re.compile(rf'({_LABEL_START}(?:(?:{_SECRET_NAMES})["\']?'
+                               rf'(?:{_EQUALS}|{_COLON}{_CREDENTIAL}|{_LOOSE})'
+                               rf'|session[_ -]?id["\']?(?:(?:{_EQUALS}|{_COLON}){_CREDENTIAL}{_LONG_VALUE}|{_LOOSE})))'
+                               rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # An Authorization header's value under any scheme (Bearer, Basic, NTLM, Negotiate, Digest); elsewhere a
     # bearer value must look like a token, so "Bearer token expired" keeps its words.
     'bearer': re.compile(r'(\bAuthorization:[ \t]*+[A-Za-z][\w-]*[ \t]++'
@@ -138,7 +146,8 @@ SCRUB_PATTERNS = {
     # dscl . -passwd /Users/name [old] new, security add-generic-password ... -w x.
     'cli_password': re.compile(r'(\bConvertTo-SecureString[ \t]+(?:-String[ \t]+)?["\']'
                                r'|\bnet[ \t]+user[ \t]+[^\s/]+[ \t]+'
-                               r'|\bdscl\b[^\n]{0,80}?[ \t]-passwd[ \t]+\S+[ \t]+(?:(?!\[SECRET\])[^\s/*]\S*[ \t]+(?=[^\s/-]))?'
+                               r'|\bdscl\b[^\n]{0,80}?[ \t]-passwd[ \t]+\S+[ \t]+'
+                               r'(?:(?!\[SECRET\])[^\s/*]\S*[ \t]+(?=[^\s/-]))?'
                                r'|\bsecurity[ \t]+(?:add|set)-\w+-password\b[^\n]{0,200}?[ \t]-w[ \t]+)'
                                r'(?!\[SECRET\]|[/*-])[^\s"\'<>]+', re.IGNORECASE),
     # The folder after a home or profile root is the account name; the shared system folders are not.
@@ -256,19 +265,19 @@ def _user_path(m: re.Match) -> str:
 # Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
 KEEP_PREFIX = {
     'url_userinfo': r'\1[URL_USER]@',
+    'mount_userinfo': r'\1[URL_USER]@',
     'url_query': r'\1\2[URL_QUERY]',
     'secret_param': r'\1[SECRET]',
     'password': r'\1[SECRET]',
     'secret_label': r'\1[SECRET]',
     'bearer': r'\1[SECRET]',
     'cookie': r'\1[SECRET]',
+    'recovery_key': '[SECRET]',
     'user_switch': r'\1[ACCOUNT]',
     'jwt': '[SECRET]',
-    'recovery_key': '[SECRET]',
-    'cli_password': r'\1[SECRET]',
-    'unc_userinfo': r'\1[URL_USER]@',
     'aws_key': '[SECRET]',
     'cli_user': r'\1[SECRET]',
+    'cli_password': r'\1[SECRET]',
     'user_path': _user_path,
     'user_path_encoded': r'\1[USER_PATH]',
     'mac_labelled': r'\1[MAC_ADDRESS]',
