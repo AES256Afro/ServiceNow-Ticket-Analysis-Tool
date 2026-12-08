@@ -136,3 +136,11 @@ def test_rules_that_would_crash_analysis_are_refused(package_rules, name, old, n
     t[name] = t[name].replace(old, new, 1)
     with pytest.raises(RulesError):
         rules_from_texts(t)
+
+
+def test_null_optional_lists_are_accepted(package_rules):
+    t = dict(package_rules.texts)
+    assert 'always_drop_patterns:' in t['themes'] and 'keyword_rules:' in t['mobile']
+    t['themes'] = t['themes'].replace('always_drop_patterns:', 'always_drop_patterns:\n  old_drop:', 1)
+    t['mobile'] = t['mobile'].replace('keyword_rules:', 'keyword_rules:\nold_rules:', 1)
+    rules_from_texts(t)

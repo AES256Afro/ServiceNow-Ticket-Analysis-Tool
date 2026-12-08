@@ -117,16 +117,16 @@ def _structure_problems(r: Rules) -> list[str]:
 def _pattern_problems(r: Rules) -> list[str]:
     problems = []
     th = r.themes
-    for i, p in enumerate(th.get('platform', [])):
+    for i, p in enumerate(th.get('platform') or []):
         for k in ('model_pattern', 'description_pattern'):
             if p.get(k):
                 _check_regex(problems, f'themes.yaml platform[{i}].{k}', p[k])
-    for i, kr in enumerate(th.get('keyword_rules', [])):
+    for i, kr in enumerate(th.get('keyword_rules') or []):
         if 'theme' not in kr or 'pattern' not in kr:
             problems.append(f'themes.yaml keyword_rules[{i}]: needs theme and pattern')
         else:
             _check_regex(problems, f'themes.yaml keyword_rules[{i}]', kr['pattern'])
-    for pat in th.get('template_cleaning', {}).get('always_drop_patterns', []):
+    for pat in th.get('template_cleaning', {}).get('always_drop_patterns') or []:
         _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
     for name, pat in (r.tags.get('tags') or {}).items():
         _check_regex(problems, f'tags.yaml {name}', pat)
@@ -151,7 +151,7 @@ def _pattern_problems(r: Rules) -> list[str]:
         except (KeyError, ValueError, TypeError) as e:
             problems.append(f'releases.yaml releases[{i}]: {type(e).__name__} {e}')
     if r.mobile:
-        for i, kr in enumerate(r.mobile.get('keyword_rules', [])):
+        for i, kr in enumerate(r.mobile.get('keyword_rules') or []):
             _check_regex(problems, f'mobile.yaml keyword_rules[{i}]', kr.get('pattern', ''))
     return problems
 

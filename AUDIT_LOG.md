@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #5
+Current category / sweep: security #5
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -71,6 +71,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 4 | 2 | 2 | 0 | no |
 | 2 | security | 4 | 2 | 2 | 0 | no |
 | 2 | code quality | 7 | 2 | 2 | 0 | no |
+| 2 | bugs | 5 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -322,6 +323,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #7
 - load._one_timestamp checked t is not pd.NaT before .tzinfo; NaT.tzinfo is None, so the check was dead.
 - Four lines added in Stage 2 ran past the ~120 column width (explorer tag evidence, release headline, spot-check radio key, snapshot token map); wrapped.
+
+### S2 bugs #5
+- An empty always_drop_patterns or mobile keyword_rules (YAML null, a natural way to clear a list) was rejected as 'unexpected shape' although the classifiers accept it. Validation reads these with or [].
+- 1 test added (92 total).
 
 ## Plan and milestones
 
