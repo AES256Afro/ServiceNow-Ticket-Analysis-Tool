@@ -98,12 +98,17 @@ class ExportContext:
     data_range: list | None = None    # (first, last) day pairs the loaded exports cover, all platforms
     generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
     asset_ids: set[str] = field(default_factory=set)   # every loaded ID, for the snapshot's last check
+    focus_by: str = F.DEFAULT_LEVEL   # 'theme' or 'subtheme': what the Focus list ranks
+    focus_top: int = F.TOP
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
               baseline_days: int = 20, window_days: int | None = None, after_days: int | None = None,
               filters: list[str] | None = None, data_range: list | None = None,
-              asset_ids: set[str] | None = None) -> 'ExportContext':
+              asset_ids: set[str] | None = None, focus_by: str = F.DEFAULT_LEVEL,
+              focus_top: int = F.TOP) -> 'ExportContext':
+        if focus_by not in F.LEVELS:
+            raise ValueError(f'focus_by must be one of {F.LEVELS}, got {focus_by!r}')
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
         ids = asset_ids if asset_ids is not None else loaded_asset_ids(full)
         df = window(full, start, end)
@@ -115,7 +120,8 @@ class ExportContext:
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
                    baseline_days=baseline_days, window_days=window_days, after_days=after_days,
                    filters=safe_filters(list(filters or []), full, ids),
-                   data_range=as_ranges(data_range, full) or None, asset_ids=ids)
+                   data_range=as_ranges(data_range, full) or None, asset_ids=ids,
+                   focus_by=focus_by, focus_top=max(1, int(focus_top)))
 
     @property
     def mac(self) -> pd.DataFrame:
@@ -149,8 +155,9 @@ class ExportContext:
         return self._release_breakdown(['theme', 'subtheme'])
 
     def focus(self) -> pd.DataFrame:
-        """Top Mac problems with reasons and suggested actions (pipeline.focus)."""
+        """Top Mac problems with reasons, suggested actions and checks (pipeline.focus)."""
         return F.focus(self.df, self.full, self.rules, end=self.end, ranges=self.data_range,
+                       top=self.focus_top, by=self.focus_by,
                        baseline_days=self.baseline_days, window_days=self.window_days)
 
     def aggregate_tables(self) -> dict[str, pd.DataFrame]:
@@ -176,8 +183,16 @@ class ExportContext:
         kb = M.kb_table(mac)
         kb_counts = kb.groupby('article')['tickets'].sum().sort_values(ascending=False).reset_index() if len(kb) else kb
         focus = self.focus()
-        focus = focus[['rank', 'theme', 'subtheme', 'tickets', 'score', 'why', 'suggestions']].assign(
-            suggestions=focus['suggestions'].map(lambda s: '\n'.join(s)))
+
+        def lines(kind):
+            return focus['suggestions'].map(lambda ss: '\n'.join(F.as_text(s) for s in ss if s['kind'] == kind))
+        focus = focus[['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'why']].assign(
+            largest_subthemes=focus['drivers'].map(lambda ds: ', '.join(f'{d["subtheme"]} {d["tickets"]}' for d in ds)),
+            actions=lines('action'), checks=lines('check'))
+        if self.focus_by == 'theme':
+            focus = focus.drop(columns='subtheme')
+        else:
+            focus = focus.drop(columns='largest_subthemes')
         return {
             'Summary': summary,
             'Focus': focus,
@@ -214,7 +229,9 @@ class ExportContext:
             # all loaded data, so a gap before the window can still shorten a baseline.
             'data_gaps': [f'{a} to {b}' for a, b in gaps(self.data_range or [])] or ['none'],
             'repeat_30d': M.REPEAT_DEFINITION,
+            'focus_level': F.LEVEL_LABELS[self.focus_by].lower(),
             'focus_score': F.SCORE_NOTE,
+            'focus_plays': F.PLAYS_NOTE,
             'playbook_plays': len((self.rules.playbook or {}).get('plays') or []),
             'filters': self.filters or ['none'],
             'generated': self.generated,

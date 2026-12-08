@@ -11,11 +11,12 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st  # noqa: E402
 
+from ticket_analysis import APP_NAME, __version__  # noqa: E402
 from ticket_analysis.app import state  # noqa: E402
 from ticket_analysis.app.screens import (explorer, export, focus, load_data, overview,  # noqa: E402
                                        release_impact, repeat_devices, rule_tuning, theme_detail)
 
-st.set_page_config(page_title='Ticket analysis', layout='wide')
+st.set_page_config(page_title=APP_NAME, layout='wide')
 # Streamlit's default top padding pushes the first chart below the fold on a laptop screen.
 st.html('<style>.block-container{padding-top:2.5rem}</style>')
 
@@ -44,4 +45,5 @@ if df is not None and nav.title != 'Load data':
 info = st.session_state.get('info')
 if info:
     st.sidebar.caption(f'Rules {info.rules_version} · {info.rows:,} tickets loaded')
+st.sidebar.caption(f'{APP_NAME} {__version__}')
 nav.run()

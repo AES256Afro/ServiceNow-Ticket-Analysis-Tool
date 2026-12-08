@@ -189,7 +189,7 @@ def _structure_problems(r: Rules) -> list[str]:
 
 
 def _playbook_problems(r: Rules) -> list[str]:
-    from .focus import PLACEHOLDER_RE, PLACEHOLDERS, PLAY_KEYS, PLAY_MEASURES
+    from .focus import KINDS, PLACEHOLDER_RE, PLACEHOLDERS, PLAY_FIELDS, PLAY_KEYS, PLAY_MEASURES
     problems: list[str] = []
     plays = (r.playbook or {}).get('plays') or []
     if not _shape(problems, 'playbook.yaml plays', plays, list):
@@ -204,14 +204,26 @@ def _playbook_problems(r: Rules) -> list[str]:
             continue
         if not isinstance(play.get('name'), str) or not play['name'].strip():
             problems.append(f'{where}: name must be non-empty text')
+        for key in play:
+            if key not in PLAY_FIELDS:
+                # "keep:" for "keeps:" would otherwise drop the security requirement without a word.
+                problems.append(f'{where}: unknown field {key!r}; use {", ".join(sorted(PLAY_FIELDS))}')
+        if play.get('kind', 'action') not in KINDS:
+            problems.append(f'{where}: kind must be one of {", ".join(KINDS)}, got {play.get("kind")!r}')
         text = play.get('suggest')
         if not isinstance(text, str) or not text.strip():
             problems.append(f'{where}: suggest must be non-empty text')
-        else:
-            for ph in PLACEHOLDER_RE.findall(text):
+        if 'keeps' in play and (not isinstance(play['keeps'], str) or not play['keeps'].strip()):
+            problems.append(f'{where}: keeps must be non-empty text')
+        for field in ('suggest', 'keeps'):
+            for ph in PLACEHOLDER_RE.findall(play[field]) if isinstance(play.get(field), str) else []:
                 if ph not in PLACEHOLDERS:
-                    problems.append(f'{where}: unknown placeholder {{{ph}}} in suggest; use one of '
+                    problems.append(f'{where}: unknown placeholder {{{ph}}} in {field}; use one of '
                                     f'{", ".join(sorted(PLACEHOLDERS))}')
+        refs = play.get('guidance', [])
+        refs = refs if isinstance(refs, list) else [refs]
+        if any(not isinstance(g, str) or not g.strip() for g in refs):
+            problems.append(f'{where}: guidance must be text or a list of texts')
         when = play.get('when') or {}
         if not _shape(problems, f'{where} when', when, dict):
             continue

@@ -1,13 +1,16 @@
-"""Screen 8: workbook, aggregates-only snapshot and methodology note."""
+"""Screen 9: workbook, aggregates-only snapshot, findings report and methodology note."""
 from __future__ import annotations
 
 import streamlit as st
 
 from ...export.common import ExportContext, loaded_asset_ids
+from ...export.findings import findings_report
 from ...export.methodology import methodology_note
 from ...export.static_html import SnapshotPrivacyError, build_snapshot
 from ...export.workbook import build_workbook
+from ...pipeline import focus as F
 from .. import state
+from . import focus as focus_screen
 
 
 def render():
@@ -23,10 +26,12 @@ def render():
                               filters=state.active_filters(),
                               data_range=state.coverage(),
                               # From all loaded data: a model filter can name an asset the other filters dropped.
-                              asset_ids=loaded_asset_ids(full))
+                              asset_ids=loaded_asset_ids(full),
+                              focus_by=focus_screen.level(), focus_top=focus_screen.top_n())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
-             f'file: {state.md("; ".join(ctx.filters)) or "none"}.')
+             f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in each file is the top '
+             f'{ctx.focus_top} {F.LEVEL_LABELS[ctx.focus_by].lower()}, as set on the Focus screen.')
     if not len(ctx.df):
         # The CLI refuses the same case; a file of zeros would read as a quiet period, not an empty selection.
         st.info('No tickets in this window and these filters, so there is nothing to export. Widen the window or '
@@ -35,14 +40,31 @@ def render():
     stamp = f'{ctx.rules.version}_{s}_{e}'
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.
-    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df))
-    for k in ('xlsx', 'html'):
+    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df),
+           ctx.focus_by, ctx.focus_top)
+    for k in ('xlsx', 'html', 'findings'):
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)
 
     # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
-    c = [st.container(border=True) for _ in range(3)]
+    c = [st.container(border=True) for _ in range(4)]
     with c[0]:
+        st.markdown('#### Findings report')
+        st.caption('The Focus list as a document: evidence, proposed actions with the security requirement each '
+                   'must keep and its reference, and settings of our own to check. Markdown, aggregates only.')
+        if st.button('Build findings report'):
+            try:
+                st.session_state['findings'] = findings_report(ctx)
+                st.session_state['findings_sig'] = sig
+            except SnapshotPrivacyError as err:
+                st.session_state.pop('findings', None)
+                st.error(str(err))
+        if st.session_state.get('findings'):
+            st.download_button('Download findings report', st.session_state['findings'].encode(),
+                               f'ticket_findings_{stamp}.md', 'text/markdown')
+            with st.expander('Findings preview'):
+                st.markdown(st.session_state['findings'])
+    with c[1]:
         st.markdown('#### Workbook')
         st.caption('Every table as a sheet. Text cells scrubbed. Includes asset IDs; keep it internal.')
         if st.button('Build workbook'):
@@ -51,7 +73,7 @@ def render():
         if st.session_state.get('xlsx'):
             st.download_button('Download workbook', st.session_state['xlsx'], f'ticket_analysis_{stamp}.xlsx',
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    with c[1]:
+    with c[2]:
         st.markdown('#### Static snapshot')
         st.caption('Read-only HTML, aggregates only: no ticket text, incident numbers or asset IDs. Works offline.')
         if st.button('Build snapshot'):
@@ -64,7 +86,7 @@ def render():
         if st.session_state.get('html'):
             st.download_button('Download snapshot', st.session_state['html'].encode(), f'ticket_snapshot_{stamp}.html',
                                'text/html')
-    with c[2]:
+    with c[3]:
         st.markdown('#### Methodology note')
         st.caption('Rules version, data window and source files.')
         note = methodology_note(ctx)

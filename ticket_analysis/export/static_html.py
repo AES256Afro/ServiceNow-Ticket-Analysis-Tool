@@ -13,7 +13,9 @@ import re
 import numpy as np
 import pandas as pd
 
+from .. import APP_NAME
 from ..labels import PERCENT, label
+from ..pipeline import focus as F
 from ..pipeline.privacy import pii_in_text
 from ..pipeline.releases import markers as release_markers
 from .common import ExportContext, find_asset_ids
@@ -177,6 +179,26 @@ a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 """
 
 
+def _focus_item(r: dict) -> str:
+    def block(title: str, items: list[dict]) -> str:
+        if not items:
+            return ''
+        rows = []
+        for s in items:
+            extra = ''.join(f'<li><b>{label}:</b> {esc(text)}</li>' for label, text in
+                            (('Must keep', s['keeps']), ('Reference', '; '.join(s['guidance']))) if text)
+            src = f'<b>{esc(s["source"])}.</b> ' if s['source'] else ''
+            rows.append(f'<li>{src}{esc(s["text"])}{f"<ul>{extra}</ul>" if extra else ""}</li>')
+        return f'<p><b>{title}</b></p><ul>{"".join(rows)}</ul>'
+    actions, checks = F.split(r['suggestions'])
+    under = f'{esc(r["theme"])} · ' if r['subtheme'] else ''
+    drivers = ', '.join(f'{d["subtheme"]} {fmt(d["tickets"])}' for d in r['drivers'])
+    return (f'<li><b>{fmt(r["rank"])}. {esc(F.item(r))}</b> <span class="muted">{under}score {fmt(r["score"])}</span>'
+            f'<p>{esc(r["why"])}.</p>'
+            + (f'<p class="muted">Largest sub-themes: {esc(drivers)}</p>' if drivers else '')
+            + block('Suggested actions', actions) + block('Our own setup to check', checks) + '</li>')
+
+
 def build_snapshot(ctx: ExportContext) -> str:
     tables = ctx.aggregate_tables()
     meth = ctx.methodology()
@@ -219,13 +241,10 @@ def build_snapshot(ctx: ExportContext) -> str:
         sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
                             f'{table(subs, "Sub-themes")}{table(tg, "Tag rates")}</div></details>')
 
-    focus_items = ''.join(
-        f'<li><b>{fmt(r["rank"])}. {esc(r["subtheme"])}</b> <span class="muted">{esc(r["theme"])} · score '
-        f'{fmt(r["score"])}</span><p>{esc(r["why"])}.</p>'
-        + (f'<ul>{"".join(f"<li>{esc(s)}</li>" for s in r["suggestions"].split(chr(10)))}</ul>' if r['suggestions'] else '')
-        + '</li>' for r in t['Focus'].to_dict('records'))
-    focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])}</p>' if focus_items
-             else '<p class="muted">No Mac sub-theme has enough tickets in the window to rank.</p>')
+    focus_items = ''.join(_focus_item(r) for r in ctx.focus().to_dict('records'))
+    focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])} '
+             f'{esc(meth["focus_plays"])} {esc(F.REFERENCE_NOTE)}</p>' if focus_items
+             else f'<p class="muted">No Mac {esc(meth["focus_level"])[:-1]} has enough tickets in the window to rank.</p>')
 
     rel_detail = []
     bt = tables['Release by theme']
@@ -234,13 +253,13 @@ def build_snapshot(ctx: ExportContext) -> str:
                           f'{table(bt[bt["release"] == name].drop(columns="release"))}</details>')
 
     body = f"""<main>
-<h1>Helpdesk ticket analysis: snapshot</h1>
+<h1>{esc(APP_NAME)}: snapshot</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
 {fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {meth['generated']} · read-only, aggregates only</p>
 {gap_note}
 <section class="tiles" aria-label="Key figures">{tiles}</section>
 
-<h2 id="focus">Focus: what to work on first</h2>
+<h2 id="focus">Focus: what to work on first ({esc(meth['focus_level'])})</h2>
 {focus}
 
 <h2 id="themes">Mac themes</h2>
@@ -283,7 +302,7 @@ Repeat 30d: {esc(meth['repeat_30d'])}.</p>
 </main>"""
     doc = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           f'<title>Ticket analysis snapshot ({esc(meth["rules_version"])})</title><style>{CSS}</style></head>'
+           f'<title>{esc(APP_NAME)} snapshot ({esc(meth["rules_version"])})</title><style>{CSS}</style></head>'
            f'<body>{body}</body></html>')
     check_snapshot(doc, ctx.asset_ids)
     for token, value in real.items():
