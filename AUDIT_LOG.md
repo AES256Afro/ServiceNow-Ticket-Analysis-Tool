@@ -77,6 +77,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 6 | 3 | 3 | 0 | no |
 | 2 | security | 6 | 2 | 2 | 0 | no |
 | 2 | code quality | 9 | 1 | 1 | 0 | no |
+| 2 | code quality | 10 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -358,6 +359,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #9
 - Two Markdown escapers had appeared (state.md for the app, methodology._md for the note) with separate regexes. Both now call ticket_analysis/mdtext.escape, which documents the two character sets and why each exists; state.py no longer imports re.
+
+### S2 code quality #10
+- Trimming phases to the loaded data had spread over four places after bugs #1, #2 and #6 (phase_days for the baseline, release_impact for window and after, breakdown for the window, the release screen for its table and chart). phase_days now trims all three phases once; the others use its result. The release row's start column and the chart marker read the configured start (release_start) instead of the first in-data window day.
 
 ## Plan and milestones
 

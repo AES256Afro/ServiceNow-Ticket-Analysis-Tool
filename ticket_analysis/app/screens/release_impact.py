@@ -6,7 +6,8 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
-from ...pipeline.releases import breakdown, phase_days, rank_releases, release_impact, windows_for
+from ...pipeline.releases import (breakdown, phase_days, rank_releases, release_impact, release_start,
+                                  windows_for)
 from .. import charts, state
 
 
@@ -59,7 +60,6 @@ def render():
     daily = mac.groupby(mac['Created'].dt.date).size()
     phase_rows = []
     for name, days in (('Before (baseline)', ph['baseline']), ('During (window)', ph['window']), ('After', ph['after'])):
-        days = [d for d in days if mac['Created'].min().date() <= d <= mac['Created'].max().date()]
         n = sum(int(daily.get(d, 0)) for d in days)
         phase_rows.append({'phase': name, 'first day': days[0] if days else None, 'last day': days[-1] if days else None,
                            'business days': len(days), 'tickets': n,
@@ -73,12 +73,11 @@ def render():
     m[2].metric('After vs baseline per day', f'{me["after_per_day"] - me["baseline_per_day"]:+.1f}'
                 if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a')
 
-    lo_d, hi_d = mac['Created'].min().date(), mac['Created'].max().date()
-    span = [d for d in ph['baseline'] + ph['window'] + ph['after'] if lo_d <= d <= hi_d]
+    span = ph['baseline'] + ph['window'] + ph['after']
     if span and ph['window']:
         dd = pd.DataFrame({'day': pd.to_datetime(span)})
         dd['tickets'] = [int(daily.get(d, 0)) for d in span]
-        fig = charts.trend(dd, 'day', markers=[(ph['window'][0], rel['name'])], title='Mac tickets per business day')
+        fig = charts.trend(dd, 'day', markers=[(release_start(rel), rel['name'])], title='Mac tickets per business day')
         fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor=charts.MARK,
                       opacity=0.08, line_width=0, annotation_text='window', annotation_position='bottom left')
         st.plotly_chart(fig, width='stretch')
