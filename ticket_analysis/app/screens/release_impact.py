@@ -48,7 +48,7 @@ def render():
 
     rel = {**rel, 'rollout_business_days': int(window_days)}
     all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
-    imp = release_impact(mac, all_rel, int(baseline_days), None, int(after_days), data_end=hi_d, data_start=lo_d)
+    imp = release_impact(mac, all_rel, int(baseline_days), None, int(after_days), data_range=(lo_d, hi_d))
     me = imp[imp['name'] == rel['name']].iloc[0]
 
     st.subheader('Phase comparison')
@@ -101,6 +101,6 @@ def render():
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline length above and each release\'s own window, '
                'ranked by excess tickets.')
-    rank = (rank_releases(release_impact(mac, configured, int(baseline_days), data_end=hi_d, data_start=lo_d))
+    rank = (rank_releases(release_impact(mac, configured, int(baseline_days), data_range=(lo_d, hi_d)))
             if configured else pd.DataFrame())
     state.table(rank)

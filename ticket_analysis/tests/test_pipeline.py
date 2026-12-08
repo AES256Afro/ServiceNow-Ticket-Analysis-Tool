@@ -175,5 +175,5 @@ def test_baseline_days_after_the_data_end_are_dropped(analyzed):
 def test_release_uses_the_loaded_range_not_the_filtered_subset():
     sub = pd.DataFrame({'Created': pd.to_datetime(['2031-03-03 10:00', '2031-03-10 10:00', '2031-03-11 10:00'])})
     rel = [{'name': 'R', 'start': '2031-03-10', 'rollout_business_days': 5}]
-    row = release_impact(sub, rel, 20, data_start=dt.date(2031, 1, 1), data_end=dt.date(2031, 3, 31)).iloc[0]
+    row = release_impact(sub, rel, 20, data_range=(dt.date(2031, 1, 1), dt.date(2031, 3, 31))).iloc[0]
     assert row['business_days'] == 5 and row['baseline_days'] == 20

@@ -72,9 +72,8 @@ class ExportContext:
         if not rel:
             return pd.DataFrame()
         mac_all = self.full[self.full['platform'] == 'macOS']
-        lo, hi = self.data_range or (None, None)
-        return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days, data_end=hi,
-                                            data_start=lo))
+        return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days,
+                                            data_range=self.data_range))
 
     def _release_breakdown(self, by) -> pd.DataFrame:
         rel = self.rules.releases.get('releases') or []

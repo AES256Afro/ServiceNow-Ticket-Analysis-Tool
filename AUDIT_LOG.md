@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #11
+Current category / sweep: bugs #8
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -80,6 +80,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 10 | 1 | 1 | 0 | no |
 | 2 | bugs | 7 | 2 | 2 | 0 | no |
 | 2 | security | 7 | 0 | 0 | 0 | yes |
+| 2 | code quality | 11 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -372,6 +373,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 security #7
 - Round 7 reviewer re-ran all 30+ earlier scrub cases, the snapshot gate, workbook and CSV scrubbing and the Markdown paths: nothing new. Clean (1 of 3).
+
+### S2 code quality #11
+- After bugs #7, release_impact took data_end, data_start (in that order) while breakdown took a data_range tuple and phase_days data_start, data_end. release_impact now takes data_range like breakdown; ExportContext passes its own data_range straight through.
 
 ## Plan and milestones
 

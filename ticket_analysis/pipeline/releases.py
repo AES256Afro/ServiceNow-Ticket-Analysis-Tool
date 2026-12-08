@@ -68,19 +68,17 @@ def _rate(daily: pd.Series, days: list[dt.date]) -> float:
 
 def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 20,
                    window_days: int | None = None, after_days: int | None = None,
-                   data_end: dt.date | None = None, data_start: dt.date | None = None) -> pd.DataFrame:
+                   data_range: tuple[dt.date, dt.date] | None = None) -> pd.DataFrame:
     """One row per release: per-day rates per phase, percent change and excess tickets.
 
     df holds the tickets to count (normally macOS only), with a datetime 'Created' column.
-    Days outside data_start..data_end are dropped rather than counted as zero. Pass the loaded
-    export's range when df is a filtered subset: the subset's own first and last ticket would
+    Days outside data_range (first, last day) are dropped rather than counted as zero. Pass the
+    loaded export's range when df is a filtered subset: the subset's own first and last ticket would
     turn quiet days inside the export into "no data" and shrink the baseline.
     """
     daily = df.groupby(df['Created'].dt.date).size()
-    if data_end is None and len(df):
-        data_end = df['Created'].max().date()
-    if data_start is None and len(df):
-        data_start = df['Created'].min().date()
+    data_start, data_end = data_range or (
+        (df['Created'].min().date(), df['Created'].max().date()) if len(df) else (None, None))
     wins = windows_for(releases, window_days)
     rows = []
     for r in releases:
