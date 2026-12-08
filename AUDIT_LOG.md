@@ -64,6 +64,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 2 | 9 | 9 | 0 | no |
 | 2 | security | 2 | 3 | 3 | 0 | no |
 | 2 | code quality | 4 | 1 | 1 | 0 | no |
+| 2 | code quality | 5 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -280,6 +281,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #4
 - Two lines far past the project's ~120 column width (rule_tuning spot-check heading at 159, explorer meta caption); the explorer caption is now built from a list.
 - Rest of charts.py, export.py, load_data.py, acceptance.py and __main__.py read with nothing to change.
+
+### S2 code quality #5
+- Read pipeline/clean.py, classify.py, tags.py, subthemes.py and the lint pass (unused names, bare except, leftovers): nothing to change.
 
 ## Plan and milestones
 
