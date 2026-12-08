@@ -140,6 +140,28 @@ cells are scrubbed like its other sheets.
 Saving from the Rule tuning screen writes the new files in place, moves the previous version to
 `rules/history/<version>/`, and appends who, when and why to `rules/changelog.yaml`.
 
+## Example rules are not results
+
+The rules in this repository are examples, and their version starts with `example-`. Run on a real export they
+give the right ticket total and a plausible ranking with wrong theme counts. So when the active rules version
+starts with `example-` and any loaded file is not the bundled synthetic export (compared by file hash, so a
+renamed copy still counts as bundled):
+
+- every screen shows "Example rules are active. These results do not describe real data." until results come
+  from other rules;
+- every export is marked `EXAMPLE RULES: NOT REAL RESULTS`: the snapshot in its title, heading and a bar that
+  stays on screen and on every printed page; the workbook in its title and in row 1 of every sheet, with each
+  table's header moved to row 2; the methodology note and findings report in their titles and text; CSV
+  downloads in a first column on every row. Downloaded file names start with `EXAMPLE_RULES_`;
+- `findings`, `snapshot`, `workbook` and `methodology` exit with status 2 unless `--allow-example-rules` is
+  passed, and then write the marked file.
+
+To clear it, load your organization's rules saved under a version that does not start with `example-`.
+
+Overview and Focus also warn when the share of Mac tickets left unclassified is above
+`unclassified_warning_share`, an optional key in `themes.yaml` (default 0.03). Several times the usual share is
+what rules that do not fit the data look like.
+
 ## Privacy
 
 - The app binds to `127.0.0.1`, usage statistics are off (`.streamlit/config.toml`), and nothing loads from a CDN.
@@ -209,7 +231,8 @@ docs/screenshots/  README images (scripts/screenshots.py regenerates them)
 
 ## Onsite swap
 
-1. Replace `ticket_analysis/rules/*.yaml` with the organization's rules and give them a new version string.
+1. Replace `ticket_analysis/rules/*.yaml` with the organization's rules and give them a version string that does
+   not start with `example-` (see "Example rules are not results").
 2. Run the pipeline on the real export and compare counts with the internal reference analysis.
 3. Load real exports from their own location through the app. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
 4. Keep `synthetic_data/` and the tests as CI, so CI never needs real data.

@@ -72,6 +72,11 @@ class Rules:
     def release_list(self) -> list:
         return self.releases.get('releases') or []
 
+    @property
+    def unclassified_warning_share(self) -> float:
+        """Share of Mac tickets left unclassified above which the rules probably do not fit the data."""
+        return float(self.themes.get('unclassified_warning_share', DEFAULT_UNCLASSIFIED_WARNING_SHARE))
+
 
 def _check_regex(problems: list, where: str, pattern) -> re.Pattern | None:
     """The compiled pattern, or None after recording why it cannot be used."""
@@ -107,6 +112,9 @@ def _shape(problems: list, where: str, value, kind: type) -> bool:
     return True
 
 
+# Rules written for the data leave few Mac tickets without a theme; several times this share is what the wrong
+# rule set looks like (themes.yaml may set its own unclassified_warning_share).
+DEFAULT_UNCLASSIFIED_WARNING_SHARE = 0.03
 # A year of business days: longer is a typo, and the release screen and phase search are sized for it.
 MAX_ROLLOUT_DAYS = 260
 # The note fields the pipeline cleans; Close notes stay whole, as they decide the low-information flag.
@@ -136,6 +144,9 @@ def _structure_problems(r: Rules) -> list[str]:
     _theme_map_problems(problems, 'themes.yaml', th)
     if r.mobile:
         _theme_map_problems(problems, 'mobile.yaml', r.mobile)
+    share = th.get('unclassified_warning_share', DEFAULT_UNCLASSIFIED_WARNING_SHARE)
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 <= share <= 1:
+        problems.append(f'themes.yaml unclassified_warning_share: expected a share from 0 to 1, got {share!r}')
     tc = th['template_cleaning']
     if _shape(problems, 'themes.yaml template_cleaning', tc, dict):
         for k in ('applies_to', 'min_repeat_tickets', 'min_length'):

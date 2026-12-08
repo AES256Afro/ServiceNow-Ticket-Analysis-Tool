@@ -46,6 +46,13 @@ def overview_stats(df: pd.DataFrame) -> dict:
     }
 
 
+def unclassified(df: pd.DataFrame, theme: str) -> tuple[int, float]:
+    """(count, share) of Mac tickets that no rule gave a theme: they carry the rules' unclassified theme."""
+    mac = df[df['platform'] == 'macOS']
+    n = int((mac['theme'] == theme).sum())
+    return n, (n / len(mac) if len(mac) else 0.0)
+
+
 def theme_table(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     if 'repeat_30d' not in df:
         df = add_repeat_flags(df)

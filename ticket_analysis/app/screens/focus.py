@@ -51,6 +51,8 @@ def render():
         st.stop()
     shown = p.head(top_n())
     st.caption(f'The {len(shown)} shown hold {shown["share"].sum():.0%} of Mac tickets in the window.')
+    # Focus is the first screen after loading, so the warning Overview gives is repeated here.
+    state.unclassified_warning(df)
     if not rules.playbook:
         st.info('No playbook.yaml in the rules folder, so problems are ranked without suggestions. '
                 'Add one in Rule tuning (Raw YAML) or copy the shipped ticket_analysis/rules/playbook.yaml.')

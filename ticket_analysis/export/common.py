@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from .. import example_notice as EX
 from ..pipeline import focus as F
 from ..pipeline import metrics as M
 from ..pipeline.privacy import scrub
@@ -100,13 +101,16 @@ class ExportContext:
     asset_ids: set[str] = field(default_factory=set)   # every loaded ID, for the snapshot's last check
     focus_by: str = F.DEFAULT_LEVEL   # 'theme' or 'subtheme': what the Focus list ranks
     focus_top: int = F.TOP
+    # Example rules ran on files that are not the bundled synthetic export (example_notice.applies): every
+    # export is then stamped. The caller knows the files' hashes; this class only sees their rows.
+    example_rules: bool = False
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
               baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None, after_days: int | None = None,
               filters: list[str] | None = None, data_range: list | None = None,
               asset_ids: set[str] | None = None, focus_by: str = F.DEFAULT_LEVEL,
-              focus_top: int = F.TOP) -> 'ExportContext':
+              focus_top: int = F.TOP, example_rules: bool = False) -> 'ExportContext':
         if focus_by not in F.LEVELS:
             raise ValueError(f'focus_by must be one of {F.LEVELS}, got {focus_by!r}')
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
@@ -121,7 +125,7 @@ class ExportContext:
                    baseline_days=baseline_days, window_days=window_days, after_days=after_days,
                    filters=safe_filters(list(filters or []), full, ids),
                    data_range=as_ranges(data_range, full) or None, asset_ids=ids,
-                   focus_by=focus_by, focus_top=max(1, int(focus_top)))
+                   focus_by=focus_by, focus_top=max(1, int(focus_top)), example_rules=bool(example_rules))
 
     @property
     def mac(self) -> pd.DataFrame:
@@ -215,6 +219,7 @@ class ExportContext:
 
     def methodology(self) -> dict:
         return {
+            **({'notice': EX.NOTICE} if self.example_rules else {}),
             'rules_version': self.rules.version,
             'data_window': f'{self.start} to {self.end}',
             # File names are free text typed by whoever saved the export, and can carry an asset ID.
