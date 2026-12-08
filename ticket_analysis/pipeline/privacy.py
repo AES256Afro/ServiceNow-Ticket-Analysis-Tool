@@ -119,6 +119,7 @@ SCRUB_PATTERNS = {
         """, re.VERBOSE | re.IGNORECASE),
 }
 _URL_END = re.compile(r'[\s,;<>"\'()\[\]{}|`]')
+_URL_RUN = re.compile(r'https?://[^\s,;<>"\'()\[\]{}|`]*+', re.IGNORECASE)
 # Same class and flags as the serial pattern's codes, so every code it matched is replaced (IGNORECASE also
 # folds letters such as the long s and the Kelvin sign into A-Z).
 _SERIAL_CODE = re.compile(r'(?<![\w\[])(?=[A-Z]*\d)[A-Z0-9]{8,14}(?!\w)', re.IGNORECASE)
@@ -197,8 +198,11 @@ def pii_spans(text: str) -> list[tuple[int, int]]:
     only after an address between them became [EMAIL], and that serial is part of a range here too. Each
     character of the working text carries the raw range it stands for, so a later match maps back.
     """
+    # A URL is kept whole as well: _user_path leaves a page path (https://wiki/home/x) alone only when it can
+    # see the scheme, so a cut between them would turn the path into a home folder and swallow what follows.
+    found = _replay(text)[1] + [m.span() for m in _URL_RUN.finditer(text)]
     merged: list[tuple[int, int]] = []
-    for a, b in sorted(_replay(text)[1]):
+    for a, b in sorted(found):
         if merged and a < merged[-1][1]:
             merged[-1] = (merged[-1][0], max(merged[-1][1], b))
         else:

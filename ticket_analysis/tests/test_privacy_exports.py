@@ -574,3 +574,9 @@ def test_span_replay_gives_the_same_text_as_scrub():
     for _ in range(2000):
         text = rnd.choice([' ', '', ', ']).join(rnd.choice(pieces) for _ in range(rnd.randint(1, 14)))
         assert _replay(text)[0] == scrub(text), text
+
+
+def test_fmt_edge_values():
+    import pandas as pd
+    from ticket_analysis.export.static_html import fmt
+    assert [fmt(x) for x in (0.001, 1.5, 3.0, pd.NA, float('nan'))] == ['0', '1.5', '3', '', '']

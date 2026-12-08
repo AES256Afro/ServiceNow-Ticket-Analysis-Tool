@@ -434,3 +434,26 @@ def test_evidence_fuzz_shows_nothing_a_whole_cell_scrub_removes():
             shown = scrub(snip)
             assert scrub(shown) == shown
             assert not [g for g in gone if g in shown], (text, shown)
+
+
+def test_release_ranks_share_ties_and_skip_unmeasured():
+    import pandas as pd
+    from ticket_analysis.pipeline.releases import rank_releases
+    rows = [{'name': f'R{i:02d}', 'start': f'2031-01-{i + 1:02d}', 'excess_tickets': 5} for i in range(20)]
+    rows += [{'name': 'Big', 'start': '2031-02-01', 'excess_tickets': 9},
+             {'name': 'Later', 'start': '2032-01-01', 'excess_tickets': None}]
+    out = rank_releases(pd.DataFrame(rows))
+    assert out['name'].tolist() == ['Big'] + [f'R{i:02d}' for i in range(20)] + ['Later']
+    assert out['rank'].tolist()[:3] == [1, 2, 2] and out['rank'].isna().tolist()[-1]
+
+
+@pytest.mark.parametrize('text, tag', [
+    ('Steps at https://wiki.corp/home/Serial: C02QZXK1ABJG', 'wiki'),
+    ('Doc https://' + 'a' * 220 + '.corp/home/S/N: C02QZXK1ABJG unlocked', 'unlocked'),
+    ('x https://wiki/home/a,+44 7700 900123 wiki', 'wiki'),
+])
+def test_evidence_never_cuts_a_url_from_its_path(text, tag):
+    from ticket_analysis.pipeline.privacy import scrub
+    from ticket_analysis.pipeline.tags import Tagger
+    shown = scrub(Tagger({'tags': {'t': tag}})(text)[1]['t'])
+    assert 'C02QZXK1ABJG' not in shown and '900123' not in shown

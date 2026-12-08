@@ -149,9 +149,14 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
 
 
 def rank_releases(impact: pd.DataFrame) -> pd.DataFrame:
-    out = impact.sort_values('excess_tickets', ascending=False).reset_index(drop=True)
-    out.insert(0, 'rank', range(1, len(out) + 1))
-    return out
+    """Largest excess first. Equal excess shares a rank and keeps start order; a release with no window in the
+    data has no rank and goes last."""
+    excess = pd.to_numeric(impact['excess_tickets'], errors='coerce')
+    out = (impact.assign(_x=excess, _s=impact['start'].astype(str))
+           .sort_values(['_x', '_s'], ascending=[False, True], kind='stable', na_position='last')
+           .reset_index(drop=True))
+    out.insert(0, 'rank', out['_x'].rank(method='min', ascending=False).astype('Int64'))
+    return out.drop(columns=['_x', '_s'])
 
 
 def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | list[str] = 'theme',

@@ -34,6 +34,8 @@ def esc(v) -> str:
 
 
 def fmt(v) -> str:
+    if v is pd.NA:  # an unranked release (no window in the data)
+        return ''
     if isinstance(v, bool):
         return esc(v)
     if isinstance(v, numbers.Integral):
@@ -41,7 +43,7 @@ def fmt(v) -> str:
     if isinstance(v, numbers.Real):
         if v != v:
             return ''
-        return f'{int(v):,}' if float(v).is_integer() else f'{v:,.2f}'.rstrip('0')
+        return f'{int(v):,}' if float(v).is_integer() else f'{v:,.2f}'.rstrip('0').rstrip('.')
     return esc(v)
 
 

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 51
+Current category / sweep: code quality 58
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -172,6 +172,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 56 | 1 | 1 | 0 | no |
 | 2 | bugs | 50 | 1 | 1 | 0 | no |
 | 2 | code quality | 57 | 1 | 1 | 0 | no |
+| 2 | bugs | 51 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -970,6 +971,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #57
 - Reviewed 3860874. pii_spans held a second copy of scrub's pass loop with nothing keeping the two in step. The replay is now _replay(text) -> (text, raw ranges), and a 2000-text seeded test asserts its text equals scrub(text); pii_spans only merges its ranges. 414 tests, check pass.
+
+### S2 bugs #51
+- Review of 3860874/a1efa4a plus Overview KPIs, the snapshot gate, release ranking and number formatting. _replay matched scrub on 60k fuzz cases. Defects fixed:
+- A snippet cut between "https://" and "/home/..." made the piece after it a home folder: the folder run swallowed a glued serial label ("/home/Serial: C02...") or phone, which then showed raw. pii_spans adds every http(s) URL run as a keep-whole span, so no cut falls between a scheme and its path. A 70k-text evidence fuzz found only this class.
+- rank_releases used an unstable sort and gave tied and unmeasured releases distinct ranks (20 equal releases came out R00, R01, R18, R17...). It sorts stably by excess then start, ties share a rank (method min), and a release with no window in the data has no rank and goes last.
+- fmt(0.001) printed "0." and pd.NA printed "<NA>"; it strips the trailing dot and prints a missing value as blank (the unranked release).
+- 419 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
