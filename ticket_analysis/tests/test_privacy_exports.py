@@ -200,7 +200,8 @@ def test_dates_and_versions_not_scrubbed(text):
 @pytest.mark.parametrize('cell', ['http://' * 4600, 'http://x.com/a,' * 2200, 'serial ' * 4600, '::' * 16000,
                                   'serial. ' * 4000, 'http://x#' * 3500, "'a" * 16000, "a'" * 16000,
                                   'serial ' + 'C02XK1ABJG5H ' * 2400, "x''" * 16000, "'''x" * 8000,
-                                  'http://a/home/x ' * 2000, 'https://a' + '/home/x' * 4500])
+                                  'http://a/home/x ' * 2000, 'https://a' + '/home/x' * 4500,
+                                  'serial ' + ' ' * 32000, 'Serial\n' + ' ' * 32000, 'Serial:\n' + ' \t' * 16000])
 def test_new_scrub_patterns_stay_fast_on_long_cells(cell):
     t = time.perf_counter()
     scrub(cell)
@@ -469,7 +470,8 @@ def test_scrub_frame_handles_unhashable_cells_and_duplicate_names():
 @pytest.mark.parametrize('text', ['Serial number\nOffice365 reinstalled for user',
                                   'Check serial number\nWindows11 update pending',
                                   'Need serial number\n1. Office365 repair\n2. Reboot',
-                                  'Serial number\nWIN10UPGRADE then reboot', 'window 1800-2000 tonight', '0900-1730 Mon-Fri'])
+                                  'Serial number\nWIN10UPGRADE then reboot', 'window 1800-2000 tonight', '0900-1730 Mon-Fri',
+                                  'Serial number:\nOffice365 reinstalled', 'Serial:\nWindows10 upgrade done'])
 def test_next_line_words_and_clock_ranges_kept(text):
     assert scrub(text) == text
 
@@ -483,3 +485,12 @@ def test_scrub_frame_rebuilds_categories():
     df = pd.DataFrame({'c': pd.Categorical(['a@b.com', 'x'], categories=['a@b.com', 'x', 'secret@c.com'])})
     out = scrub_frame(df)['c']
     assert isinstance(out.dtype, pd.CategoricalDtype) and list(out.cat.categories) == ['[EMAIL]', 'x']
+
+
+@pytest.mark.parametrize('text,want', [
+    ('Serial number\nC02XK1ZZJGH5 (from box)', 'Serial number\n[SERIAL] (from box)'),
+    ('Serial number\nC02XK1ZZJGH5.', 'Serial number\n[SERIAL].'),
+    ('Serial number\nc02xk1zzjgh5', 'Serial number\n[SERIAL]'),
+])
+def test_serial_on_the_next_line_without_colon(text, want):
+    assert scrub(text) == want

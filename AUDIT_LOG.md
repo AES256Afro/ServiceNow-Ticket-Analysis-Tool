@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #40
+Current category / sweep: code quality #47
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -150,6 +150,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 45 | 1 | 1 | 0 | no |
 | 2 | bugs | 39 | 4 | 3 | 0 | no |
 | 2 | code quality | 46 | 0 | 0 | 0 | yes |
+| 2 | bugs | 40 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -812,6 +813,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #46
 - Reviewed df4b933: the next-line lookahead, clock-range exclusion, _SERIAL_CODE flags and categorical rebuild read clearly, each with a why-comment; tests cover each. No code findings.
 - Plan M5 widened to include a phone glued to a time, left open in bugs #39.
+
+### S2 bugs #40
+- df4b933 required an upper-case code that fills the next line, so "Serial number\nC02XK1ZZJGH5 (from box)", "...C02XK1ZZJGH5." and a lower-case serial leaked; with a colon the rule was skipped entirely because the same-line gap's "\s*" crossed the line break ("Serial number:\nOffice365 reinstalled" became [SERIAL]).
+- One rule now, colon or not: a value on the next line counts when it is an upper-case code with three or more digits, or a code of any case that fills its line or starts a list. The same-line gap no longer crosses a line break.
+- A label before a long whitespace run was quadratic (2.6-4.1 s per 32k cell): [ \t]*:?[ \t]* and the list mark's runs backtracked over each other. All are possessive (*+) now; 9 ms.
+- Accepted: "Serial:\nRMA12345678 opened with Apple" is scrubbed (an upper-case code with many digits right after a serial label reads as the value).
+- End-to-end by the reviewer: pytest, check, snapshot/workbook/methodology with and without a window, all 8 screens under AppTest, explorer CSV and every workbook cell through pii_in_text: no failures, no personal data.
+- Tests: 8 new incl. three 32k whitespace cells. 329 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -27,7 +27,7 @@ _IPV6 = (r'(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)'
          r'[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?<!:)(?![\w:])')
 # A serial listed after the first: upper-case letters and digits mixed, not an error code (0x...) or KB number.
 _LISTED_CODE = r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{{{},{}}})'
-_LIST_MARK = r'[ \t]*(?:[-*•]|\d{1,2}[.)])?[ \t]*'
+_LIST_MARK = r'[ \t]*+(?:[-*•]|\d{1,2}[.)])?[ \t]*+'
 SCRUB_PATTERNS = {
     # A query string or fragment can carry a reset or OAuth token (#access_token=); the host and path stay,
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
@@ -60,13 +60,17 @@ SCRUB_PATTERNS = {
     # Group 1 is the label and gap, group 2 the codes; _serial replaces each code and keeps the separators.
     'serial': re.compile(
         r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]))'
-        # the value on the next line, optionally as a list item ("Serial numbers:\n- C02...")
-        # Only an upper-case code that fills its line (or starts a list on it) counts there: "Serial number\n
-        # Office365 reinstalled" is a sentence, not a value.
-        rf'(?:[ \t]*:?[ \t]*\r?\n{_LIST_MARK}'
-        r'(?=(?-i:[A-Z0-9]{8,14})(?:[ \t]*(?:\r?\n|$)|\s*[,/]|\s+(?:and|&)\s))'
-        # or later on the same line; the gap never crosses a placeholder, so a second scrub finds nothing new
-        r'|(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?))'
+        # Whitespace runs are possessive (*+): a label before a long run of spaces would otherwise try every split
+        # of the run between them, quadratic in its length.
+        r'[ \t]*+(?:'
+        # The value on the next line, optionally as a list item ("Serial numbers:\n- C02..."). It counts when it
+        # is an upper-case code with three or more digits, or a code of any case that fills its line or starts a
+        # list there; "Serial number\nOffice365 reinstalled" and "Windows11 update pending" are sentences.
+        rf'(?::[ \t]*+)?\r?\n{_LIST_MARK}'
+        r'(?=(?-i:(?=(?:[A-Z]*\d){3})[A-Z0-9]{8,14})\b|[A-Z0-9]{8,14}(?:[ \t]*(?:\r?\n|$)|\s*[,/]|\s+(?:and|&)\s))'
+        # or later on the same line; the gap never crosses a line break or a placeholder, so a second scrub finds
+        # nothing new
+        r'|(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:][ \t]*+)?))'
         r'(\b(?!0x|KB\d)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
         # More serials listed after one label, separated by a comma, slash, "and" or "&". A bare space separates
         # only 10-12 character codes (Apple, HP), so a following model, image or error name stays. A following
