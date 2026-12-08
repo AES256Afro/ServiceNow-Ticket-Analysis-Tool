@@ -11,6 +11,16 @@ PII_PATTERNS = {
     'phone': re.compile(r'\(?\b\d{3}\)?[ .-]?\d{3}[ .-]\d{4}\b'),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG)\d{7,}\b'),
 }
+# PII_PATTERNS are the spec's three detectors; the acceptance report counts rows with them, so they
+# stay fixed. Scrubbing uses the wider set below, which also catches what real exports carry:
+# international and unseparated numbers, URL-encoded or apostrophe addresses, lower-case or
+# spaced ticket numbers and more record prefixes. It over-redacts some plain numbers on purpose.
+SCRUB_PATTERNS = {
+    'email': re.compile(r"(?:mailto:)?[\w.+'%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
+    'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
+    'phone': re.compile(r'(?<![\w.-])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}(?![\w-])'
+                        r'|(?<![\w.-])\+?\d{10,13}(?![\w-])'),
+}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 
@@ -18,7 +28,7 @@ def scrub(text):
     """Replace personal data and ticket numbers with placeholders. Non-strings pass through."""
     if not isinstance(text, str):
         return text
-    for name, pat in PII_PATTERNS.items():
+    for name, pat in SCRUB_PATTERNS.items():
         text = pat.sub(f'[{name.upper()}]', text)
     return text
 
@@ -42,5 +52,5 @@ def pii_hits(df: pd.DataFrame, cols=None) -> Counter:
     return c
 
 
-def pii_in_text(text: str) -> dict[str, list[str]]:
-    return {name: pat.findall(text)[:5] for name, pat in PII_PATTERNS.items() if pat.search(text)}
+def pii_in_text(text: str, patterns: dict = SCRUB_PATTERNS) -> dict[str, list[str]]:
+    return {name: pat.findall(text)[:5] for name, pat in patterns.items() if pat.search(text)}

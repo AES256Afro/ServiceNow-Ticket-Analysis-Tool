@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import pickle
+import re
 import shutil
 from pathlib import Path
 
@@ -57,9 +59,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
         return None, None, rep
     out, info = analyze(df, rules)
     out = M.add_repeat_flags(out)
-    CACHE_DIR.mkdir(exist_ok=True)
-    with open(path, 'wb') as fh:
-        pickle.dump((out, info, rep), fh)
+    _write_private(path, (out, info, rep))
     prune_cache()
     return out, info, rep
 
@@ -79,9 +79,16 @@ def default_window(df: pd.DataFrame) -> tuple:
 
 def remember_files(files: list[tuple[str, bytes]]) -> None:
     """Keep the last loaded files in the project cache, so a browser refresh does not mean re-uploading."""
-    CACHE_DIR.mkdir(exist_ok=True)
-    with open(CACHE_DIR / LAST, 'wb') as fh:
-        pickle.dump(files, fh)
+    _write_private(CACHE_DIR / LAST, files)
+
+
+def _write_private(path: Path, obj) -> None:
+    # The cache holds full ticket text; other accounts on the machine should not read it.
+    CACHE_DIR.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(CACHE_DIR, 0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'wb') as fh:
+        pickle.dump(obj, fh)
 
 
 def last_files() -> list[tuple[str, bytes]] | None:
@@ -229,6 +236,19 @@ def selected_points(event) -> list[dict]:
         return list(event.selection.points) if event and event.selection else []
     except AttributeError:
         return []
+
+
+_MD_SPECIAL = re.compile(r'([\\`*_{}\[\]()#+\-.!|<>~$:])')
+
+
+def md(text) -> str:
+    """Ticket text for st.markdown: escaped, so an image link in a description never makes the browser fetch it."""
+    return _MD_SPECIAL.sub(r'\\\1', str(text))
+
+
+def csv_safe(v):
+    """Cells a spreadsheet would run as a formula get a leading apostrophe."""
+    return "'" + v if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
 
 
 def column_config(df: pd.DataFrame) -> dict:

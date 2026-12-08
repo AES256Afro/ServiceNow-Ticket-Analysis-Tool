@@ -103,3 +103,34 @@ def test_exports_record_filters(analyzed, package_rules):
     assert f'filters: Site: {out["Location"].iloc[0]}' in build_snapshot(ctx)
     plain = ExportContext.build(out, info, package_rules)
     assert 'Filters applied: none' in methodology_note(plain)
+
+
+def test_wider_scrub_and_formula_cells(analyzed, package_rules):
+    import io
+    from openpyxl import load_workbook
+    from ticket_analysis.app.state import csv_safe, md
+    from ticket_analysis.export.common import safe_filters
+    for s in ('+44 20 7946 0958', '5550123456', 'mailto:user%40example.com', 'inc0012345', 'INC 0012345',
+              "john.o'neil@example.com", '+1-555-012-3456', 'SCTASK0012345'):
+        assert scrub(s).startswith('['), s
+    assert scrub('macOS 14.4.1 on 2031-12-31 at 10:45') == 'macOS 14.4.1 on 2031-12-31 at 10:45'
+    assert csv_safe('=HYPERLINK("x")') == '\'=HYPERLINK("x")' and csv_safe(3) == 3
+    assert '\\!\\[' in md('![](http://x/y.png)')
+    out, info = analyzed
+    out = out.copy()
+    out['kb_articles'] = [list(v) for v in out['kb_articles']]
+    first = out.index[out['platform'] == 'macOS'][0]
+    out.at[first, 'kb_articles'] = [('KB0099999', '=HYPERLINK("http://e.example","x")')]
+    ctx = ExportContext.build(out, info, package_rules)
+    aid = ctx.full['asset_id'].iloc[0]
+    assert safe_filters([f'Device model: {aid}, MacBook Pro'], ctx.full) == ['Device model: [ASSET], MacBook Pro']
+    wb = load_workbook(io.BytesIO(build_workbook(ctx)))
+    assert all(c.data_type != 'f' for ws in wb.worksheets for row in ws.iter_rows() for c in row)
+    assert any(c.value == '=HYPERLINK("http://e.example","x")' for row in wb['KB article titles'].iter_rows() for c in row)
+
+
+def test_mobile_device_subtheme_is_a_known_type(package_rules):
+    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
+    sc = SubthemeClassifier(package_rules.subthemes)
+    assert sc.device('Type of Device (iPad | iPhone | Android): JaneDoe iPhone', 'Phone') == 'Unknown'
+    assert sc.device('Type of Device (iPad | iPhone | Android): ipad', 'x') == 'iPad'

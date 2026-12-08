@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: security #1
+Current category / sweep: code quality #2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -58,6 +58,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 10 | 0 | 0 | 0 | yes |
 | 2 | code quality | 1 | 4 | 4 | 0 | no |
 | 2 | bugs | 1 | 7 | 7 | 0 | no |
+| 2 | security | 1 | 8 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -233,6 +234,16 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - rules: a draft without mobile.yaml saved fine but the next load failed on mismatched versions. Optional files missing from the draft are removed (they are archived first).
 - rules: rollout_business_days 0, empty release name and a device_pattern without a capture group passed validation and crashed later. Now rejected.
 - 4 regression tests added (69 total).
+
+### S2 security #1
+- st.dataframe toolbar CSV button let anyone save ticket rows (numbers, descriptions, asset IDs) unscrubbed. client.disableDataExport = true; verified in the app (toolbar shows columns, search, fullscreen only).
+- Workbook: KB titles from work notes starting with = were stored as live formulas (HYPERLINK exfiltration). Formula cells are forced to text. Explorer and spot-check CSVs prefix =,+,-,@ cells with an apostrophe.
+- Scrub gaps: international, unseparated and 7-digit phones; mailto with %40; apostrophes in addresses; lower-case, spaced and 6-digit ticket numbers; SCTASK/TASK prefixes. New SCRUB_PATTERNS used by scrub and the snapshot gate; the spec's PII_PATTERNS stay for the acceptance counts.
+- Snapshot could carry free text: the mobile device sub-theme was the raw captured word (JaneDoe), now limited to known device types; filter labels with an asset ID as model now read [ASSET] and are scrubbed.
+- Ticket text rendered as Markdown (image links would fetch from outside hosts): escaped via state.md in the explorer heading, tag evidence, spot-check and export summary.
+- .cache pickles were 0644: now 0600 in a 0700 folder.
+- Left for the plan: user regexes have no time limit (ReDoS in rule preview); person names are never scrubbed; pickle loads from .cache trust the folder.
+- 2 tests added (71 total).
 
 ## Plan and milestones
 

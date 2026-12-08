@@ -90,14 +90,14 @@ def render():
     if rows:
         r = df.loc[df.sort_values('Created', ascending=False).index[rows[0]]]
         st.divider()
-        st.subheader(f'{r["Number"]}: {r["Short description"]}')
+        st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
         st.caption(f'{r["Created"]} · {r["Location"]} · {r["Assignment Group"]} · {r["Asset"]} · '
                    f'{r["State"]}' + (f' ({r["State reason"]})' if r['State reason'] else '') + f' · source {r["source_file"]}')
         st.write(f'**Platform** {r["platform"]} · **Theme** {r["theme"]} ({r["theme_basis"]}) · '
                  f'**Sub-theme** {r["subtheme"]} · **Tags** {", ".join(r["tags"]) or "none"}'
                  + (' · **low-information**' if r['low_info'] else ''))
         if r['tag_evidence']:
-            st.markdown('**Tag evidence**\n' + '\n'.join(f'- `{k}`: {v}' for k, v in r['tag_evidence'].items()))
+            st.markdown('**Tag evidence**\n' + '\n'.join(f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()))
         for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
             with st.expander(col, expanded=col in ('Description', 'Close notes')):
                 st.text(r[col] or '(empty)')
@@ -116,6 +116,7 @@ def render():
         out = scrub_frame(out)
     else:
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
+    out = out.map(state.csv_safe)
     stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}'
     st.download_button('Download filtered rows as CSV', out.to_csv(index=False).encode(),
                        f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', 'text/csv')

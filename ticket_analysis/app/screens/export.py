@@ -21,8 +21,8 @@ def render():
                               baseline_days=int(st.session_state.get('ri_base', 20)),
                               filters=state.active_filters())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
-             f'source: {", ".join(ctx.info.source_files)}. Sidebar filters apply and are recorded in every file: '
-             f'{"; ".join(ctx.filters) or "none"}.')
+             f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
+             f'file: {state.md("; ".join(ctx.filters)) or "none"}.')
     stamp = f'{ctx.rules.version}_{s}_{e}'
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.

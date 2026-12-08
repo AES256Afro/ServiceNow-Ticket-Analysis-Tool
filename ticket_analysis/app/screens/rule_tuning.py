@@ -176,7 +176,7 @@ def render():
                 num = r['Number']
                 with st.container(border=True):
                     a, b = st.columns([3, 1])
-                    a.markdown(f'**{num}** · {r["Short description"]}  \n→ **{r["theme"]}** / {r["subtheme"]} '
+                    a.markdown(f'**{state.md(num)}** · {state.md(r["Short description"])}  \n→ **{r["theme"]}** / {r["subtheme"]} '
                                f'({r["theme_basis"]})')
                     with a.expander('Description and close notes'):
                         st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
@@ -191,7 +191,7 @@ def render():
                 if wrong_ids:
                     st.write('Marked wrong: ' + ', '.join(wrong_ids))
                 res = s[['Number', 'Short description', 'theme', 'subtheme', 'theme_basis']].assign(
-                    mark=s['Number'].map(marks))
+                    mark=s['Number'].map(marks)).map(state.csv_safe)
                 st.download_button('Download marks as CSV', res.to_csv(index=False).encode(),
                                    f'spot_check_{rules.version}_seed{int(seed)}.csv', 'text/csv',
                                    help='Ticket numbers are kept so the marks can be traced; keep the file '

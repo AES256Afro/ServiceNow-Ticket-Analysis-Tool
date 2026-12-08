@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from ..pipeline import metrics as M
+from ..pipeline.privacy import scrub
 from ..pipeline.releases import breakdown, rank_releases, release_impact
 from ..pipeline.rules import Rules
 from ..pipeline.run import RunInfo
@@ -18,6 +19,21 @@ def window(df: pd.DataFrame, start=None, end=None) -> pd.DataFrame:
         out = out[out['Created'] >= pd.Timestamp(start)]
     if end is not None and str(end):
         out = out[out['Created'] < pd.Timestamp(end) + pd.Timedelta(days=1)]
+    return out
+
+
+def safe_filters(filters: list[str], full: pd.DataFrame) -> list[str]:
+    """Filter labels as they may appear in an export: asset IDs and personal data replaced.
+
+    A model filter value is an asset ID when the asset field had no " - " model part.
+    """
+    ids = set(full['asset_id'].unique()) - {''} if 'asset_id' in full else set()
+    out = []
+    for f in filters:
+        label, sep, values = f.partition(': ')
+        if sep:
+            f = label + sep + ', '.join('[ASSET]' if v in ids else v for v in values.split(', '))
+        out.append(scrub(f))
     return out
 
 
@@ -43,7 +59,8 @@ class ExportContext:
         s = pd.Timestamp(start).date() if start else full['Created'].min().date()
         e = pd.Timestamp(end).date() if end else full['Created'].max().date()
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
-                   baseline_days=baseline_days, window_days=window_days, filters=list(filters or []))
+                   baseline_days=baseline_days, window_days=window_days,
+                   filters=safe_filters(list(filters or []), full))
 
     @property
     def mac(self) -> pd.DataFrame:

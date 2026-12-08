@@ -38,6 +38,11 @@ def _tidy(ws) -> None:
     ws.freeze_panes = 'A2'
     for cell in ws[1]:
         cell.font = Font(bold=True)
+    for row in ws.iter_rows():
+        for c in row:
+            # Ticket text that starts with "=" would otherwise be stored as a live formula.
+            if c.data_type == 'f':
+                c.data_type = 's'
     for col in ws.columns:
         longest = max((len(str(c.value)) for c in col if c.value is not None), default=8)
         ws.column_dimensions[get_column_letter(col[0].column)].width = min(max(10, longest + 2), 60)

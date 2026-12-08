@@ -13,6 +13,8 @@ serverAddress = "127.0.0.1"
 
 [client]
 toolbarMode = "minimal"
+# The table toolbar CSV button would save ticket rows unscrubbed; exports go through the Explorer and Export screens.
+disableDataExport = true
 showErrorDetails = true
 
 [theme]

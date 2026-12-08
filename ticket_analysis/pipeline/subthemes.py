@@ -7,6 +7,8 @@ DESCRIPTION_CHARS = 400
 MODEL_DEVICE_HINTS = [(re.compile(r'(?i)android'), 'Android'), (re.compile(r'(?i)iphone|\biOS\b'), 'iPhone'),
                       (re.compile(r'(?i)ipad|tablet'), 'iPad')]
 
+KNOWN_DEVICES = {n.lower(): n for _, n in MODEL_DEVICE_HINTS}
+
 
 class SubthemeClassifier:
     def __init__(self, st: dict):
@@ -23,8 +25,10 @@ class SubthemeClassifier:
 
     def device(self, description: str, model: str) -> str:
         m = self.device_re.search(description)
-        if m:
-            return m.group(1)
+        # The captured word is free text: only a known device type may become a sub-theme, or a
+        # name typed into the device line would reach the aggregates-only snapshot.
+        if m and m.group(1).lower() in KNOWN_DEVICES:
+            return KNOWN_DEVICES[m.group(1).lower()]
         # Tablet or phone assets sometimes lack the device line; the model still names the type.
         for pat, name in MODEL_DEVICE_HINTS:
             if pat.search(model):
