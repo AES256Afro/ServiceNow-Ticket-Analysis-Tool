@@ -251,6 +251,9 @@ def _playbook_problems(r: Rules) -> list[str]:
         where = f'playbook.yaml plays[{i}]'
         if not _shape(problems, where, play, dict):
             continue
+        if isinstance(play.get('name'), str) and play['name'].strip():
+            # Plays get reordered, so the name is what finds the one a message is about.
+            where += f' ({play["name"].strip()!r})'
         if not isinstance(play.get('name'), str) or not play['name'].strip():
             problems.append(f'{where}: name must be non-empty text')
         for key in play:

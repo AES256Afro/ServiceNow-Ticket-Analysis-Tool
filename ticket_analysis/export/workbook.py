@@ -43,12 +43,12 @@ def build_workbook(ctx: ExportContext) -> bytes:
             if ctx.example_rules:
                 _stamp(ws)
         if ctx.example_rules:
-            xw.book.properties.title = f'{EX.MARK}: ticket analysis tables'
+            xw.book.properties.title = EX.title('ticket analysis tables', True)
     return buf.getvalue()
 
 
 def _stamp(ws) -> None:
-    cell = ws.cell(row=1, column=1, value=f'{EX.MARK}. {EX.NOTICE}')
+    cell = ws.cell(row=1, column=1, value=EX.BANNER)
     cell.font = Font(bold=True, color='FFFFFF')
     cell.fill = PatternFill('solid', fgColor='B42318')
     ws.sheet_properties.tabColor = 'B42318'

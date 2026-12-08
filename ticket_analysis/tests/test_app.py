@@ -126,7 +126,7 @@ def test_drill_clears_explorer_filters():
     st.session_state['ex_theme'] = ['Backup']
     st.session_state['ex_q'] = 'old search'
     try:
-        state.drill('explorer', theme='Printing (Mac side)')
+        state.drill(theme='Printing (Mac side)')
     except Exception:  # switch_page needs a running app; only the state change matters here
         pass
     assert 'ex_theme' not in st.session_state and 'ex_q' not in st.session_state
@@ -386,25 +386,6 @@ def test_same_theme_drilled_twice_is_preselected_again():
     assert next(s for s in at.selectbox if s.label == 'Theme').value == first
 
 
-def test_save_note_starts_empty_after_a_save(tmp_path):
-    import shutil
-
-    from ticket_analysis import DEFAULT_RULES_DIR
-    rules = tmp_path / 'rules'
-    shutil.copytree(DEFAULT_RULES_DIR, rules)
-    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
-    at.session_state['rules_dir'] = str(rules)
-    at.run()
-    at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
-    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
-    at.run()
-    next(t for t in at.text_input if t.label == 'What changed and why').input('first change')
-    next(b for b in at.button if b.label == 'Save rules').click()
-    at.run()
-    assert not at.exception, [e.value for e in at.exception]
-    assert next(t for t in at.text_input if t.label == 'What changed and why').value == ''
-
-
 def _rules_copy(tmp_path, drop=()):
     import shutil
 
@@ -423,14 +404,26 @@ def _save(at, note):
     assert not at.exception, [e.value for e in at.exception]
 
 
+def test_save_note_starts_empty_after_a_save(tmp_path):
+    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at.session_state['rules_dir'] = str(_rules_copy(tmp_path))
+    at.run()
+    at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    _save(at, 'first change')
+    assert next(t for t in at.text_input if t.label == 'What changed and why').value == ''
+
+
 def test_a_missing_playbook_can_be_added_in_raw_yaml(tmp_path):
     rules = _rules_copy(tmp_path, drop=('playbook',))
     at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
     at.session_state['rules_dir'] = str(rules)
     at.run()
     next(s for s in at.selectbox if s.label == 'File').select('playbook').run()
+    from ticket_analysis.pipeline.rules import load_rules
     text = at.text_area[0].value
-    assert text.startswith("version: 'example-14'\n") and 'plays: []' in text
+    assert text.startswith(f"version: '{load_rules(rules).version}'\n") and 'plays: []' in text
     next(b for b in at.button if b.label == 'Apply YAML to draft').click()
     at.run()
     _save(at, 'add a playbook')

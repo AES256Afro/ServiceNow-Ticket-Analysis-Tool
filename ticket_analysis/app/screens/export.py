@@ -10,9 +10,9 @@ from ...export.methodology import methodology_note
 from ...export.static_html import SnapshotPrivacyError, build_snapshot
 from ...export.workbook import build_workbook
 from ...pipeline import focus as F
-from ...pipeline.releases import DEFAULT_BASELINE_DAYS
 from .. import state
 from . import focus as focus_screen
+from . import release_impact
 
 
 def render():
@@ -23,7 +23,7 @@ def render():
     # release baselines can still reach before it.
     base = state.filtered(full, use_window=False)
     ctx = ExportContext.build(base, st.session_state['info'], state.current_rules(), s, e,
-                              baseline_days=st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS),
+                              baseline_days=release_impact.baseline_days(),
                               after_days=st.session_state.get('ri_after_value'),
                               filters=state.active_filters(),
                               data_range=state.coverage(),

@@ -118,13 +118,19 @@ def _overwrites_input(a) -> str | None:
     return None
 
 
+# --top for a file; the Focus screen offers 3 to 30.
+TOP_RANGE = (1, 50)
+
+
 def _main(argv=None):
+    # Only the Focus constants; every export command loads pandas anyway.
+    from .pipeline import focus as F
     ap = argparse.ArgumentParser(prog='python -m ticket_analysis')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     c = sub.add_parser('check', help='score the pipeline against synthetic ground truth, or compare its counts '
                                      'with pinned reference counts')
-    c.add_argument('--export', nargs='+', default=[str(SYN / 'synthetic_export.xlsx')],
+    c.add_argument('--export', nargs='+', default=[str(EX.BUNDLED_EXPORT)],
                    help='export(s) to score (default: the bundled synthetic export)')
     c.add_argument('--truth', default=str(SYN / 'ground_truth.csv'), help='ground-truth CSV')
     c.add_argument('--expected', default=str(SYN / 'expected_results.json'),
@@ -156,10 +162,10 @@ def _main(argv=None):
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
         p.add_argument('--last-days', type=_count(1, 3660), metavar='N',
                        help='analysis window: the N days up to --end, or up to the last ticket (the app uses 180)')
-        p.add_argument('--focus-by', choices=('theme', 'subtheme'), default='theme',
-                       help='what the Focus list ranks (default: theme)')
-        p.add_argument('--top', type=_count(1, 50), default=10, metavar='N',
-                       help='how many problems the Focus list holds (default: 10)')
+        p.add_argument('--focus-by', choices=F.LEVELS, default=F.DEFAULT_LEVEL,
+                       help='what the Focus list ranks (default: %(default)s)')
+        p.add_argument('--top', type=_count(*TOP_RANGE), default=F.TOP, metavar='N',
+                       help='how many problems the Focus list holds (default: %(default)s)')
         p.add_argument('--allow-example-rules', action='store_true',
                        help='write the file, marked as not a real result, when the rules version starts with '
                             '"example-" and the export is not the bundled synthetic one')

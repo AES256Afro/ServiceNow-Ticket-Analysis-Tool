@@ -109,4 +109,4 @@ def render():
             state.table(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']])
             if st.button('Open these tickets in the explorer'):
                 # Same tickets as the timeline: the window and the platform choice carry over.
-                state.drill('explorer', asset=asset, platform=None if platform == 'All' else 'macOS')
+                state.drill(asset=asset, platform=None if platform == 'All' else 'macOS')

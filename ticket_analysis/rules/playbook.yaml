@@ -3,6 +3,7 @@
 # sub-themes. A problem shows the first three actions and the first two checks that match, in the order written
 # here, so put the most specific plays first.
 #
+# name: a short label for the play; validation messages use it to say which play is wrong.
 # kind: action (default) is a fix. check names a setting or process of our own that may be producing the tickets:
 #   it is a question to answer, not a finding.
 # when: every condition must hold. Leave it out for a play that fits any problem.

@@ -1,4 +1,4 @@
-"""Tables shared by the workbook, the static snapshot and the methodology note."""
+"""Tables shared by the workbook, the static snapshot, the findings report and the methodology note."""
 from __future__ import annotations
 
 import datetime as dt
@@ -191,7 +191,7 @@ class ExportContext:
         def lines(kind):
             return focus['suggestions'].map(lambda ss: '\n'.join(F.as_text(s) for s in ss if s['kind'] == kind))
         focus = focus[['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'why']].assign(
-            largest_subthemes=focus['drivers'].map(lambda ds: ', '.join(f'{d["subtheme"]} {d["tickets"]}' for d in ds)),
+            largest_subthemes=focus['drivers'].map(F.drivers_text),
             actions=lines('action'), checks=lines('check'))
         if self.focus_by == 'theme':
             focus = focus.drop(columns='subtheme')

@@ -188,29 +188,24 @@ def _focus_item(r: dict) -> str:
             return ''
         rows = []
         for s in items:
-            extra = ''.join(f'<li><b>{label}:</b> {esc(text)}</li>' for label, text in
+            extra = ''.join(f'<li><b>{name}:</b> {esc(text)}</li>' for name, text in
                             (('Must keep', s['keeps']), ('Reference', '; '.join(s['guidance']))) if text)
             src = f'<b>{esc(s["source"])}.</b> ' if s['source'] else ''
             rows.append(f'<li>{src}{esc(s["text"])}{f"<ul>{extra}</ul>" if extra else ""}</li>')
         return f'<p><b>{title}</b></p><ul>{"".join(rows)}</ul>'
     actions, checks = F.split(r['suggestions'])
     under = f'{esc(r["theme"])} · ' if r['subtheme'] else ''
-    drivers = ', '.join(f'{d["subtheme"]} {fmt(d["tickets"])}' for d in r['drivers'])
+    drivers = F.drivers_text(r['drivers'])
     return (f'<li><b>{fmt(r["rank"])}. {esc(F.item(r))}</b> <span class="muted">{under}score {fmt(r["score"])}</span>'
             f'<p>{esc(r["why"])}.</p>'
             + (f'<p class="muted">Largest sub-themes: {esc(drivers)}</p>' if drivers else '')
-            + block('Suggested actions', actions) + block('Our own setup to check', checks) + '</li>')
+            + block('Suggested actions', actions) + block('Our own setup to check', checks)
+            + ('' if r['suggestions'] else f'<p class="muted">{esc(F.NO_PLAY)}</p>') + '</li>')
 
 
 def build_snapshot(ctx: ExportContext) -> str:
     tables = ctx.aggregate_tables()
-    meth = ctx.methodology()
-    # Version and timestamp are identifiers that can look like phone numbers. The page is checked
-    # with placeholders in their place and they go in afterwards, so the check never has to skip
-    # matching text elsewhere in the page.
-    real = {VERSION_TOKEN: esc(meth['rules_version']),
-            GENERATED_TOKEN: esc(str(meth['generated']).replace('T', ' ')[:16])}
-    meth = {**meth, 'rules_version': VERSION_TOKEN, 'generated': GENERATED_TOKEN}
+    meth, real = with_placeholders(ctx.methodology(), esc)
     gap_note = ('' if meth['data_gaps'] == ['none'] else
                 f'<p class="meta">No loaded file covers {esc("; ".join(meth["data_gaps"]))}: those days are left '
                 'out of trends and release phases.</p>')
@@ -247,7 +242,8 @@ def build_snapshot(ctx: ExportContext) -> str:
     focus_items = ''.join(_focus_item(r) for r in ctx.focus().to_dict('records'))
     focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])} '
              f'{esc(meth["focus_plays"])} {esc(F.REFERENCE_NOTE)}</p>' if focus_items
-             else f'<p class="muted">No Mac {esc(meth["focus_level"])[:-1]} has enough tickets in the window to rank.</p>')
+             else f'<p class="muted">No Mac {esc(meth["focus_level"])} have at least {F.MIN_TICKETS} tickets in the '
+                  'window, so nothing is ranked.</p>')
 
     rel_detail = []
     bt = tables['Release by theme']
@@ -256,10 +252,9 @@ def build_snapshot(ctx: ExportContext) -> str:
                           f'{table(bt[bt["release"] == name].drop(columns="release"))}</details>')
 
     # Sticky on screen and fixed in print, so it is on every page however the snapshot is read.
-    mark = f'<div class="watermark" role="alert">{esc(EX.MARK)}. {esc(EX.NOTICE)}</div>' if ctx.example_rules else ''
-    stamp = f'{EX.MARK}: ' if ctx.example_rules else ''
+    mark = f'<div class="watermark" role="alert">{esc(EX.BANNER)}</div>' if ctx.example_rules else ''
     body = f"""{mark}<main>
-<h1>{esc(stamp)}{esc(APP_NAME)}: snapshot</h1>
+<h1>{esc(EX.title(f'{APP_NAME}: snapshot', ctx.example_rules))}</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
 {fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {meth['generated']} · read-only, aggregates only</p>
 {gap_note}
@@ -308,9 +303,25 @@ Repeat 30d: {esc(meth['repeat_30d'])}.</p>
 </main>"""
     doc = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           f'<title>{esc(stamp)}{esc(APP_NAME)} snapshot ({esc(meth["rules_version"])})</title><style>{CSS}</style></head>'
-           f'<body>{body}</body></html>')
-    check_snapshot(doc, ctx.asset_ids)
+           f'<title>{esc(EX.title(f"{APP_NAME} snapshot", ctx.example_rules))} ({esc(meth["rules_version"])})</title>'
+           f'<style>{CSS}</style></head><body>{body}</body></html>')
+    return checked(doc, ctx.asset_ids, real)
+
+
+def with_placeholders(meth: dict, quote) -> tuple[dict, dict]:
+    """meth with placeholders for the rules version and timestamp, and their real values passed through quote.
+
+    Both are identifiers that can look like phone numbers. A document is checked with the placeholders in their
+    place and the values go in afterwards (checked), so the check never has to skip matching text elsewhere.
+    """
+    real = {VERSION_TOKEN: quote(meth['rules_version']),
+            GENERATED_TOKEN: quote(str(meth['generated']).replace('T', ' ')[:16])}
+    return {**meth, 'rules_version': VERSION_TOKEN, 'generated': GENERATED_TOKEN}, real
+
+
+def checked(doc: str, asset_ids, real: dict) -> str:
+    """doc after check_snapshot, with the real values from with_placeholders put back."""
+    check_snapshot(doc, asset_ids)
     for token, value in real.items():
         doc = doc.replace(token, value)
     return doc
