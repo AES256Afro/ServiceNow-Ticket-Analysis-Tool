@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 62
+Current category / sweep: code quality 70
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -195,6 +195,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 68 | 3 | 3 | 0 | no |
 | 2 | bugs | 61 | 5 | 5 | 0 | no |
 | 2 | code quality | 69 | 2 | 2 | 0 | no |
+| 2 | bugs | 62 | 5 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1119,6 +1120,16 @@ Review of the bugs 60 patterns for over-redaction and gaps.
 ### S2 code quality #69
 - The shared-folder names (Shared, Public, Default, All Users, Guest) were written out twice, in user_path and user_path_encoded, and the encoded copy lacked "All Users". Both now use _SHARED_FOLDERS.
 - The password status words, domain suffixes and secret parameter names sat inline in their patterns, pushing five lines past 120 characters. They are now _PASSWORD_STATUS, _DOMAIN_SUFFIX and _SECRET_NAMES. Every other compiled pattern is byte-for-byte the same as before (checked against a copy of the old module).
+
+### S2 bugs #62
+Review of the bugs 61 narrowing for holes it opened.
+- A status word only needed a word boundary after it, so "password: Reset!2026", "none#1" and "Locked$99" leaked whole. A status word now counts only when a space or the end follows (one closing punctuation mark allowed).
+- "pwd: Summer2026" and a password on the line after "Password:" (mail layout) leaked. pwd counts again unless a path follows. The value may sit on the next line when it looks like a credential (a digit, a symbol, or 16+ characters), so "Password:\nThe user called" stays.
+- An OAuth "#code=" in a scheme-less address and ";jsessionid=" in any URL leaked. Generic parameter names now count after ? & # or ;, jsessionid is one of them, and values stop at ";".
+- "Authorization: Basic <base64>", client_secret=, x-api-key= and colon forms ("secret: hunter2", "api-key: ...", "token: ghp_...") leaked. Basic counts after Authorization:, client_ and the api-key spellings joined the parameter names, and the new secret_label pattern handles colon forms when the value looks like a credential ("token: expired" stays).
+- "runas /user:jsmith" and "net use ... /user:Corp\jsmith" leaked the user name. The new user_switch pattern covers any /user: value.
+- Not fixed, low risk: deny-listed words used as a real domain (SAM\jsmith, WORKGROUP\jsmith) and dotted internal domains without a public suffix (corp.contoso\jsmith). Lower- and mixed-case NetBIOS domains (contoso\jsmith) were never caught; covering them would bring back path false positives. These stay with plan M2 (names).
+- All new patterns are linear on 32k-character cells (under 0.02 s). Every over-redaction case fixed in bugs 61 still passes.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

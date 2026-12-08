@@ -35,7 +35,9 @@ _PASSWORD_STATUS = (r'reset|expired|changed|mismatch|incorrect|wrong|updated|rot
                     r'unknown|none|done|n/?a|not|locked|synced|accepted|rejected')
 # Endings that make a dotted name a domain (corp.example.com\user), not a package or provider name.
 _DOMAIN_SUFFIX = r'com|net|org|local|lan|corp|internal|intra|ad|edu|gov|mil|int|io|[a-z]{2}'
-_SECRET_NAMES = r'token|apikey|api_key|password|passwd|pwd|secret'
+_SECRET_NAMES = r'token|apikey|api_key|api-key|x-api-key|password|passwd|pwd|secret'
+# A value that looks like a credential: it holds a digit or a symbol, or is long. "token: expired" does not.
+_CREDENTIAL = r'(?=[^\s,;"\'<>]*[\d!@#$%^&*?_+=~]|[^\s,;"\'<>]{16})'
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
     # a dotless host is never an email, and the email pattern would keep the user name. As in a browser, the
@@ -61,16 +63,27 @@ SCRUB_PATTERNS = {
     # (www.example.com/reset?token=...), a "password:" line, a bearer token and a bare JWT. The label stays.
     # Names that only ever hold a secret count anywhere; generic ones (code, key, session) only as a URL
     # parameter, since "exited with code=127" or "plist key=CFBundleVersion" is the ticket's diagnostic content.
-    'secret_param': re.compile(rf'((?<![\w-])(?:access_|refresh_|id_)?(?:{_SECRET_NAMES})='
-                               r'|(?<=[?&])(?:code|key|sig|signature|sas|session|sid)=)(?!\[SECRET\])[^&\s#"\'<>]+',
-                               re.IGNORECASE),
-    # The word after "password:" is often the ticket's status, not the password ("Password: reset via portal").
-    'password': re.compile(r'(\b(?:password|passwd|passcode)[ \t]*[:=][ \t]*+)(?!\[SECRET\])'
-                           rf'(?!(?:{_PASSWORD_STATUS})\b)[^\s,;"\'<>]+', re.IGNORECASE),
-    # After "Authorization:" the value is always the token; elsewhere it must look like one (long, or with a
-    # digit), so "Bearer token expired" keeps its words.
-    'bearer': re.compile(r'(\bAuthorization:[ \t]*+Bearer[ \t]++|\bBearer[ \t]++(?=[\w.~+/-]{16}|[\w.~+/-]*\d))'
+    # ";" separates a path parameter (;jsessionid=...) and "#" an OAuth fragment (#code=...).
+    'secret_param': re.compile(rf'((?<![\w-])(?:access_|refresh_|id_|client_)?(?:{_SECRET_NAMES})='
+                               r'|(?<=[?&#;])(?:code|key|sig|signature|sas|session|sid|jsessionid)=)'
+                               r'(?!\[SECRET\])[^&;\s#"\'<>]+', re.IGNORECASE),
+    # "secret: hunter2", "api-key: ...", "refresh_token: ...": the colon form counts when the value looks like a
+    # credential, so "token: expired" stays.
+    'secret_label': re.compile(r'(\b(?:client_secret|secret|api[-_]?key|x-api-key|(?:access_|refresh_)?token)'
+                               rf'[ \t]*:[ \t]*+)(?!\[SECRET\]){_CREDENTIAL}[^\s,;"\'<>]+', re.IGNORECASE),
+    # The word after "password:" is often the ticket's status, not the password ("Password: reset via portal"). A
+    # status word counts only as a whole word before a space or the end: "Reset!2026" is a password. The value
+    # may sit on the next line (mail layout) when it looks like a credential. "pwd: /var/log" is the shell.
+    'password': re.compile(r'(\b(?:password|passwd|passcode|pwd(?=[ \t]*[:=][ \t]*+(?![/~]|[A-Z]:\\)))[ \t]*[:=]'
+                           rf'(?:[ \t]*\r?\n(?=[ \t]*+{_CREDENTIAL}))?[ \t]*+)(?!\[SECRET\])'
+                           rf'(?!(?:{_PASSWORD_STATUS})(?=[.,;:!)]?(?:\s|$)))[^\s,;"\'<>]+', re.IGNORECASE),
+    # After "Authorization:" the value is always the credential (Bearer or Basic); elsewhere a bearer value must
+    # look like a token (long, or with a digit), so "Bearer token expired" keeps its words.
+    'bearer': re.compile(r'(\bAuthorization:[ \t]*+(?:Bearer|Basic)[ \t]++'
+                         r'|\bBearer[ \t]++(?=[\w.~+/-]{16}|[\w.~+/-]*\d))'
                          r'(?!\[SECRET\])[\w.~+/-]+=*', re.IGNORECASE),
+    # runas /user:jsmith, net use ... /user:CORP\jsmith: whatever the case of the domain.
+    'user_switch': re.compile(r'((?<![\w/])/user:)(?!\[ACCOUNT\])[^\s"\'<>]+', re.IGNORECASE),
     'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
@@ -189,7 +202,9 @@ KEEP_PREFIX = {
     'url_query': r'\1\2[URL_QUERY]',
     'secret_param': r'\1[SECRET]',
     'password': r'\1[SECRET]',
+    'secret_label': r'\1[SECRET]',
     'bearer': r'\1[SECRET]',
+    'user_switch': r'\1[ACCOUNT]',
     'jwt': '[SECRET]',
     'user_path': _user_path,
     'user_path_encoded': r'\1[USER_PATH]',

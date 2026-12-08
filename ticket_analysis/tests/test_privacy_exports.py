@@ -706,3 +706,27 @@ def test_asset_ids_joined_by_dashes_are_found(name):
     assert '[ASSET]' in redact_asset_ids(name, ids)
     with pytest.raises(SnapshotPrivacyError):
         check_snapshot(f'<p>{name}</p>', ids)
+
+
+@pytest.mark.parametrize('raw, gone', [
+    ('password: Reset!2026', 'Reset!2026'), ('password: none#1', 'none#1'), ('Password: Same-as-before1', 'Same-as'),
+    ('pwd: Summer2026', 'Summer2026'), ('Temporary password:\nWelcome2026!', 'Welcome2026'),
+    ('Password:\n  Summer2026', 'Summer2026'), ('x.example.com/cb#code=abc123def', 'abc123def'),
+    ('https://app.example.com/login;jsessionid=ABC123', 'ABC123'),
+    ('Authorization: Basic dXNlcjpwYXNzd29yZA==', 'dXNlcjpw'), ('client_secret=abcXYZ123', 'abcXYZ123'),
+    ('x-api-key=abc123', 'abc123'), ('api-key: abc123def', 'abc123def'), ('secret: hunter2', 'hunter2'),
+    ('token: ghp_abcdef123', 'ghp_'), ('runas /user:jsmith cmd', 'jsmith'),
+    (r'net use Z: \\fs\s /user:Corp\jsmith', 'jsmith'),
+])
+def test_narrowed_patterns_still_catch_credentials(raw, gone):
+    from ticket_analysis.pipeline.privacy import scrub
+    out = scrub(raw)
+    assert gone not in out
+    assert scrub(out) == out
+
+
+@pytest.mark.parametrize('text', ['password: expired.', 'Password: reset. New one sent', 'token: expired',
+                                  'Password:\nThe user called', 'secret: none', 'api key: pending'])
+def test_credential_labels_keep_status_words(text):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(text) == text
