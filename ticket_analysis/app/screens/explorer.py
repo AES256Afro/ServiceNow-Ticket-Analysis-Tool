@@ -105,7 +105,9 @@ def render():
         for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
             with st.expander(col, expanded=col in ('Description', 'Close notes')):
                 st.text(r[col] or '(empty)')
-        with st.expander('Notes after template cleaning (what the tag rules read)'):
+        with st.expander('Notes after template cleaning'):
+            st.caption('The tag rules read: ' + ', '.join(state.current_rules().tag_fields)
+                       + '. Template lines are removed first from the fields the rules list for cleaning.')
             st.text(f"Work notes:\n{r['clean_work_notes'] or '(empty)'}\n\n"
                     f"Additional comments:\n{r['clean_comments'] or '(empty)'}")
 

@@ -573,8 +573,8 @@ def test_preview_shows_a_tag_that_moves_with_the_same_count(analyzed, package_ru
     assert row['tickets gaining'] == 1 and row['tickets losing'] == 1
 
 
-@pytest.mark.parametrize('value', ["Work notes", "[Work Notes, Additional Comments]", "[Close notes]"])
-def test_template_applies_to_must_name_note_fields(example_rules, value):
+@pytest.mark.parametrize('value', ["Work notes", "[Work Notes, Additional Comments]", "[Resolution]"])
+def test_template_applies_to_must_name_text_fields(example_rules, value):
     texts = dict(example_rules.texts)
     texts['themes'] = re.sub(r'applies_to: \[[^\]]*\]', f'applies_to: {value}', texts['themes'], count=1)
     assert texts['themes'] != example_rules.texts['themes']

@@ -1,0 +1,463 @@
+"""Rules from the onsite tool: conversion, the parity settings it needs, and the check against pinned counts.
+
+fixtures/source_kit holds the Ticket Tool Source kit's example rules in the onsite schema and the counts the
+kit's own pipeline produces from them on the seed-7 synthetic export, which has the same rows as the bundled one.
+"""
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+
+from ticket_analysis.__main__ import main
+from ticket_analysis.acceptance import CheckInputError, compare_counts, pinned_counts, run_count_check
+from ticket_analysis.convert_rules import NOTES_FILE, ConversionError, convert_folder
+from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, normalize
+from ticket_analysis.pipeline.rules import TEXT_FIELDS, RulesError, load_rules, rules_from_texts
+from ticket_analysis.pipeline.run import analyze
+
+from .conftest import EXPECTED, EXPORT, RULES_EXAMPLE, classify_one
+
+KIT = Path(__file__).parent / 'fixtures' / 'source_kit'
+KIT_RULES = KIT / 'rules'
+KIT_EXPECTED = KIT / 'synthetic_expected.json'
+MOBILE = 'iOS / iPadOS / Android mobile (out of scope)'
+WINDOWS = 'Windows / PC (out of scope)'
+
+
+@pytest.fixture(scope='module')
+def converted(tmp_path_factory):
+    out = tmp_path_factory.mktemp('converted') / 'rules'
+    notes, version = convert_folder(KIT_RULES, out)
+    return out, notes, version
+
+
+@pytest.fixture(scope='module')
+def kit_run(converted, raw):
+    return analyze(raw, load_rules(converted[0]))[0]
+
+
+def source_copy(tmp_path, edit) -> Path:
+    """The kit's source rules with one file's parsed content changed by edit(docs)."""
+    src = tmp_path / 'source'
+    shutil.copytree(KIT_RULES, src)
+    docs = {p.stem: yaml.safe_load(p.read_text()) for p in src.glob('*.yaml')}
+    edit(docs)
+    for name, doc in docs.items():
+        (src / f'{name}.yaml').write_text(yaml.safe_dump(doc, sort_keys=False))
+    return src
+
+
+def tickets(rows: list[dict]) -> pd.DataFrame:
+    base = {c: '' for c in REQUIRED_COLUMNS}
+    base.update({'Created': '2031-03-03 09:00', 'Asset': 'X1 - MacBook Pro', 'Category 3': 'Other'})
+    return normalize(pd.DataFrame([{**base, 'Number': f'INC{i:07d}', **r} for i, r in enumerate(rows)]))
+
+
+def with_texts(rules, **changes):
+    texts = dict(rules.texts)
+    for name, fn in changes.items():
+        texts[name] = fn(texts[name])
+        assert texts[name] != rules.texts[name]
+    return rules_from_texts(texts)
+
+
+# ---------- conversion ----------
+
+def test_converted_kit_rules_reproduce_every_kit_count(converted):
+    out, _, version = converted
+    assert version == 'example-1-repo'
+    res = run_count_check([EXPORT], pinned_counts(KIT_EXPECTED), out, KIT_EXPECTED)
+    assert res['differences'] == [] and res['passed']
+    assert res['compared'] == {'rows': 1, 'mac_tickets': 1, 'theme_counts': 13, 'tag_counts': 19}
+    assert (res['rows'], res['mac_tickets']) == (6000, 5771)
+
+
+def test_converted_kit_rules_match_the_kit_platform_totals(kit_run):
+    kit = json.loads(KIT_EXPECTED.read_text())['platforms']
+    got = kit_run['platform'].value_counts().to_dict()
+    android = int(((kit_run['platform'] == 'mobile') & (kit_run['subtheme'] == 'Android')).sum())
+    assert got == {'macOS': kit['macOS'], 'mobile': kit['iOS / iPadOS mobile'] + kit['Android'],
+                   'windows': kit['Windows / PC']}
+    assert android == kit['Android']
+
+
+def test_tags_differ_from_the_kit_without_the_two_parity_settings(converted, raw):
+    """What tag_fields and the wider applies_to are for: on the defaults, four tags come out lower."""
+    rules = load_rules(converted[0])
+    plain = with_texts(
+        rules,
+        tags=lambda t: re.sub(r'(?m)^tag_fields:\n(?:- .*\n)+', '', t),
+        themes=lambda t: t.replace('  - Short description\n  - Description\n', ''))
+    assert plain.tag_fields == ('Close notes', 'Work notes', 'Additional comments')
+    assert plain.themes['template_cleaning']['applies_to'] == ['Work notes', 'Additional comments']
+    res = compare_counts(analyze(raw, plain)[0], pinned_counts(KIT_EXPECTED))
+    assert {(d['kind'], d['name']) for d in res['differences']} == {
+        ('tag_counts', n) for n in ('badge_update', 'self_service_fix', 'compliance_scan_wait', 'filevault_recovery')}
+    assert all(d['got'] < d['expected'] for d in res['differences'])
+
+
+def test_conversion_sets_the_onsite_tag_and_cleaning_fields(converted):
+    rules = load_rules(converted[0])
+    # keep_close_notes: true in the kit's tags.yaml leaves close notes whole.
+    assert rules.themes['template_cleaning']['applies_to'] == [f for f in TEXT_FIELDS if f != 'Close notes']
+    assert set(rules.tag_fields) == set(TEXT_FIELDS) and rules.tag_fields[0] == 'Close notes'
+    assert rules.themes['template_cleaning']['min_length'] == 41
+    assert rules.themes['theme_groups'] == {'Identity cluster': [
+        'Smart card login & exemptions', 'FileVault recovery & password sync', 'Account lockout & password reset',
+        'Keychain, SSO & certificates']}
+
+
+def test_conversion_notes_list_what_was_lost_and_what_differs(converted):
+    out, notes, _ = converted
+    text = (out / NOTES_FILE).read_text()
+    assert 'version `example-1`' in text and 'version `example-1-repo`' in text
+    for lost in ('escalation', 'kb_title_pattern', 'releases.yaml defaults', 'short_name', 'android_model_pattern'):
+        assert lost in text
+    assert 'Low-information close notes' in text
+    assert notes.warnings == [] and '## Warnings about these rules\n\nNone.' in text
+    # The notes sit in the rules folder and the loader must not trip over them.
+    assert load_rules(out).version == 'example-1-repo'
+
+
+def test_source_without_keep_close_notes_cleans_close_notes_too(tmp_path):
+    src = source_copy(tmp_path, lambda d: d['tags']['template_removal'].pop('keep_close_notes'))
+    out = tmp_path / 'out'
+    convert_folder(src, out)
+    assert load_rules(out).themes['template_cleaning']['applies_to'] == list(TEXT_FIELDS)
+    assert 'close notes included' in (out / NOTES_FILE).read_text()
+
+
+def test_older_source_form_with_model_prefixes_only(tmp_path):
+    def edit(d):
+        plat = d['themes']['platform']
+        for k in [k for k in plat if k.endswith(('_pattern', '_categories'))]:
+            del plat[k]
+        plat['mobile_model_prefixes'] = ['iPad', 'iPhone']
+    out = tmp_path / 'out'
+    convert_folder(source_copy(tmp_path, edit), out)
+    rules = load_rules(out)
+    assert [p.get('model_pattern') for p in rules.themes['platform']] == ['^(?:iPad|iPhone)', r'^(?:PC\ )']
+    assert classify_one(rules, 'cannot sync', '', model='iPad Air')['platform'] == 'mobile'
+    assert classify_one(rules, 'cannot sync', '', model='PC Tower')['platform'] == 'windows'
+    assert classify_one(rules, 'cannot sync', '', model='MacBook iPad dock')['platform'] == 'macOS'
+
+
+def test_conversion_warns_about_patterns_and_categories_that_change_meaning(tmp_path):
+    def edit(d):
+        d['themes']['keyword_rules'][0]['pattern'] = r'Status (of|update)'
+        d['themes']['themes'][1]['categories'].append('Smart Card Reader')
+        d['subthemes']['themes'][0]['rules'][0]['pattern'] = 'Exemption'
+    out = tmp_path / 'out'
+    notes, _ = convert_folder(source_copy(tmp_path, edit), out)
+    joined = '\n'.join(notes.warnings)
+    assert "Keyword pattern for 'Ticket follow-up & admin' has an upper-case letter" in joined
+    assert "Sub-theme pattern 'Temporary exemption request' has an upper-case letter" in joined
+    assert "Category 'Smart Card Reader' is listed under both" in joined
+    assert joined.count('\n') == 2
+
+
+def test_theme_without_a_catch_all_gets_the_default_subtheme(tmp_path):
+    def edit(d):
+        d['subthemes']['themes'][0]['rules'].pop()
+    out = tmp_path / 'out'
+    convert_folder(source_copy(tmp_path, edit), out)
+    last = load_rules(out).subthemes['subthemes']['Smart card login & exemptions'][-1]
+    assert last == {'name': 'Other', 'pattern': '.*'}
+
+
+@pytest.mark.parametrize('edit, message', [
+    (lambda d: d['themes']['keyword_rules'].append({'theme': 'NOPE', 'pattern': 'x'}), "theme key 'NOPE'"),
+    (lambda d: d['themes'].pop('fallback_theme'), 'do not have the onsite shape'),
+    (lambda d: d['themes'].update(themes='SC'), 'no `themes` list'),
+    (lambda d: d['tags'].update(tags=[{'name': 'broken', 'pattern': '('}]), 'do not pass the rule check'),
+    (lambda d: d['themes'].update(version='not a version!'), None),
+])
+def test_conversion_refuses_source_rules_it_cannot_use(tmp_path, edit, message):
+    src = source_copy(tmp_path, edit)
+    if message is None:
+        # Characters a version cannot hold are replaced, so the output still loads.
+        _, version = convert_folder(src, tmp_path / 'out')
+        assert version == 'not-a-version--repo' and load_rules(tmp_path / 'out').version == version
+        return
+    with pytest.raises(ConversionError, match=re.escape(message)):
+        convert_folder(src, tmp_path / 'out')
+
+
+def test_conversion_refuses_rules_already_in_this_schema_and_missing_files(tmp_path):
+    with pytest.raises(ConversionError, match='does not look like the onsite schema'):
+        convert_folder(RULES_EXAMPLE, tmp_path / 'out')
+    assert not (tmp_path / 'out').exists()
+    src = source_copy(tmp_path, lambda d: None)
+    (src / 'tags.yaml').unlink()
+    with pytest.raises(ConversionError, match='missing .*tags.yaml'):
+        convert_folder(src, tmp_path / 'out')
+    with pytest.raises(ConversionError, match='rules folder not found'):
+        convert_folder(tmp_path / 'nowhere', tmp_path / 'out')
+
+
+def test_conversion_never_overwrites_without_being_told(tmp_path):
+    out = tmp_path / 'out'
+    convert_folder(KIT_RULES, out)
+    with pytest.raises(ConversionError, match='already holds themes.yaml'):
+        convert_folder(KIT_RULES, out)
+    _, version = convert_folder(KIT_RULES, out, version='org-2', overwrite=True)
+    assert load_rules(out).version == version == 'org-2'
+    with pytest.raises(ConversionError, match='different folder'):
+        convert_folder(KIT_RULES, KIT_RULES, overwrite=True)
+    assert yaml.safe_load((KIT_RULES / 'themes.yaml').read_text())['version'] == 'example-1'
+
+
+def test_convert_rules_command(tmp_path, capsys):
+    out = tmp_path / 'out'
+    assert main(['convert-rules', '--from', str(KIT_RULES), '--to', str(out), '--version', 'org-1']) == 0
+    printed = capsys.readouterr().out
+    assert 'version org-1' in printed and '4 behavior differences, 0 warnings' in printed
+    assert load_rules(out).version == 'org-1'
+    assert main(['convert-rules', '--from', str(KIT_RULES), '--to', str(out)]) == 2
+    assert 'error: ' in capsys.readouterr().err and 'pass --overwrite' not in printed
+    assert main(['convert-rules', '--from', str(RULES_EXAMPLE), '--to', str(tmp_path / 'other')]) == 2
+
+
+# ---------- a rule that names a platform theme moves the ticket ----------
+
+def platform_rules(example_rules, theme: str, where: str):
+    if where == 'keyword':
+        return with_texts(example_rules, themes=lambda t: t.replace(
+            'keyword_rules:\n', f"keyword_rules:\n  - {{theme: '{theme}', pattern: '(?i)kiosk tablet|thin client'}}\n", 1))
+    return with_texts(example_rules, themes=lambda t: t.replace(
+        'category_map:\n', f"category_map:\n  '{theme}': [Kiosk Devices]\n", 1))
+
+
+@pytest.mark.parametrize('theme, platform, subtheme', [(MOBILE, 'mobile', 'Unknown'), (WINDOWS, 'windows', 'Windows')])
+def test_keyword_rule_for_a_platform_theme_moves_the_ticket(example_rules, theme, platform, subtheme):
+    rules = platform_rules(example_rules, theme, 'keyword')
+    r = classify_one(rules, 'Kiosk tablet frozen, thin client too', 'Screen does not respond.')
+    assert (r['platform'], r['theme'], r['theme_basis'], r['subtheme']) == (platform, theme, 'keyword-short', subtheme)
+    late = classify_one(rules, 'Frozen', 'The thin client does not respond.')
+    assert (late['platform'], late['theme_basis']) == (platform, 'keyword-long')
+    # Before, the ticket kept the macOS platform and counted as a Mac ticket under an out-of-scope theme.
+    assert classify_one(example_rules, 'Kiosk tablet frozen, thin client too', '')['platform'] == 'macOS'
+
+
+def test_category_for_a_platform_theme_moves_the_ticket(example_rules):
+    rules = platform_rules(example_rules, MOBILE, 'category')
+    r = classify_one(rules, 'Frozen', 'Screen does not respond.', category='Kiosk Devices')
+    assert (r['platform'], r['theme'], r['theme_basis'], r['subtheme']) == ('mobile', MOBILE, 'category', 'Unknown')
+
+
+def test_moved_tickets_leave_the_mac_counts(example_rules):
+    rules = platform_rules(example_rules, MOBILE, 'keyword')
+    df = tickets([{'Short description': 'Kiosk tablet frozen'}, {'Short description': 'FileVault recovery key'}])
+    out, _ = analyze(df, rules)
+    assert list(out['platform']) == ['mobile', 'macOS']
+    assert MOBILE not in set(out.loc[out['platform'] == 'macOS', 'theme'])
+
+
+def test_platform_theme_rules_must_say_which_platform(example_rules):
+    shared = lambda t: t.replace(f"windows: '{WINDOWS}'", f"windows: '{MOBILE}'") if f"windows: '{WINDOWS}'" in t \
+        else re.sub(r'(?m)^(\s*windows:\s*).*$', lambda m: m.group(1) + repr(MOBILE), t, count=1)
+    one_theme = with_texts(example_rules, themes=shared)
+    assert one_theme.themes['platform_theme'] == {'mobile': MOBILE, 'windows': MOBILE}
+    with pytest.raises(RulesError, match='theme of both mobile and windows'):
+        platform_rules(one_theme, MOBILE, 'keyword')
+    with pytest.raises(RulesError, match='is a platform theme'):
+        with_texts(example_rules, themes=lambda t: re.sub(r'(?m)^unclassified_theme:.*$',
+                                                           f"unclassified_theme: '{WINDOWS}'", t))
+
+
+# ---------- tag_fields and template cleaning of every text field ----------
+
+@pytest.mark.parametrize('value', ['Description', '[]', '[Resolution]', '[Description, Description]', '{a: 1}'])
+def test_tag_fields_must_name_text_fields(example_rules, value):
+    with pytest.raises(RulesError, match='tag_fields'):
+        with_texts(example_rules, tags=lambda t: t.replace('tags:\n', f'tag_fields: {value}\ntags:\n', 1))
+
+
+def test_tag_fields_decide_what_the_tag_rules_read(example_rules):
+    df = tickets([{'Short description': 'Reader', 'Description': 'Desk replaced the card reader last week.',
+                   'Close notes': 'Granted exemption until the new badge arrives.'}])
+    default, _ = analyze(df, example_rules)
+    assert default.loc[0, 'tags'] == ('badge_update', 'exemption_granted')
+    fields = lambda value: with_texts(example_rules, tags=lambda t: t.replace(
+        'tags:\n', f'tag_fields: {value}\ntags:\n', 1))
+    both, _ = analyze(df, fields('[Close notes, Description]'))
+    assert both.loc[0, 'tags'] == ('badge_update', 'exemption_granted', 'reader_replaced')
+    assert 'Desk replaced the card reader' in both.loc[0, 'tag_evidence']['reader_replaced']
+    only_desc, _ = analyze(df, fields('[Description]'))
+    assert only_desc.loc[0, 'tags'] == ('reader_replaced',)
+
+
+def test_template_cleaning_accepts_every_text_field(example_rules):
+    """A description repeated on many tickets is template text once applies_to names the field."""
+    form = 'Requesting a replacement: the desk replaced the card reader before and it failed again.'
+    rows = [{'Short description': f'Reader {i}', 'Description': form, 'Close notes': 'Resolved.'} for i in range(30)]
+    rows.append({'Short description': 'Reader', 'Description': 'Technician replaced the card reader today.',
+                 'Close notes': 'Resolved.'})
+    df = tickets(rows)
+    tagged = lambda t: t.replace('tags:\n', 'tag_fields: [Close notes, Description]\ntags:\n', 1)
+    kept, info = analyze(df, with_texts(example_rules, tags=tagged))
+    assert (kept['tags'] == ('reader_replaced',)).sum() == 31 and info.template_lines == 0
+    wide = lambda t: re.sub(r'applies_to: \[[^\]]*\]', 'applies_to: [Description, Work notes]', t, count=1)
+    cleaned, info = analyze(df, with_texts(example_rules, tags=tagged, themes=wide))
+    assert (cleaned['tags'] == ('reader_replaced',)).sum() == 1 and info.template_lines == 1
+    assert cleaned.loc[30, 'tags'] == ('reader_replaced',)
+    # The cleaned copy is for tagging only: the ticket keeps its description.
+    assert list(cleaned['Description']) == list(df['Description'])
+
+
+def test_cleaned_close_notes_still_decide_the_low_information_flag(example_rules):
+    note = 'Closing this request because the user did not answer three contact attempts in a row.'
+    df = tickets([{'Short description': f'Request {i}', 'Close notes': note} for i in range(30)]
+                 + [{'Short description': 'Other', 'Close notes': 'Resolved.'}])
+    wide = lambda t: re.sub(r'applies_to: \[[^\]]*\]', 'applies_to: [Close notes]', t, count=1)
+    out, info = analyze(df, with_texts(example_rules, themes=wide))
+    assert info.template_lines == 1
+    assert list(out['low_info']) == [False] * 30 + [True]
+
+
+def test_methodology_names_the_cleaned_and_tagged_fields(converted, raw):
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.methodology import methodology_note
+    rules = load_rules(converted[0])
+    out, info = analyze(raw, rules)
+    note = methodology_note(ExportContext.build(out, info, rules))
+    assert 'in short description, description, work notes and additional comments, lines seen' in note
+    assert 'Close notes are never cleaned.' in note
+    assert ('regex rules over close notes, work notes, additional comments, short description and description'
+            in note)
+
+
+# ---------- check --expected with pinned counts ----------
+
+def pinned_file(tmp_path, kit_run, **changes) -> Path:
+    mac = kit_run[kit_run['platform'] == 'macOS']
+    doc = {'window': ['2031-01-01', '2031-12-31'], 'rows': len(kit_run), 'mac_tickets': len(mac),
+           'theme_counts': mac['theme'].value_counts().to_dict(),
+           'subtheme_counts': {t: g['subtheme'].value_counts().to_dict() for t, g in mac.groupby('theme')}}
+    doc.update(changes)
+    path = tmp_path / 'local' / 'expected.yaml'
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    return path
+
+
+def test_check_with_pinned_counts_passes_when_every_count_matches(converted, kit_run, tmp_path, capsys):
+    path = pinned_file(tmp_path, kit_run)
+    assert main(['check', '--rules', str(converted[0]), '--expected', str(path)]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res['passed'] and res['differences'] == [] and res['rules_version'] == 'example-1-repo'
+    mac = kit_run[kit_run['platform'] == 'macOS']
+    assert res['compared']['theme_counts'] == 13
+    assert res['compared']['subtheme_counts'] == mac.groupby(['theme', 'subtheme']).ngroups > 13
+
+
+def test_check_with_pinned_counts_lists_each_difference(converted, kit_run, tmp_path, capsys):
+    mac = kit_run[kit_run['platform'] == 'macOS']
+    themes = mac['theme'].value_counts().to_dict()
+    themes['Backup'] += 2
+    themes['Retired theme'] = 4
+    path = pinned_file(tmp_path, kit_run, theme_counts=themes, rows=len(kit_run) + 1)
+    out_json = tmp_path / 'result.json'
+    assert main(['check', '--rules', str(converted[0]), '--expected', str(path), '--json', str(out_json)]) == 1
+    res = json.loads(capsys.readouterr().out)
+    assert res == json.loads(out_json.read_text())
+    assert not res['passed']
+    assert {(d['kind'], d['name'], d['got'], d['expected']) for d in res['differences']} == {
+        ('rows', 'rows', 6000, 6001), ('theme_counts', 'Backup', 153, 155),
+        ('theme_counts', 'Retired theme', 0, 4)}
+
+
+def test_pinned_window_limits_the_tickets_counted(kit_run):
+    march = kit_run[kit_run['Created'].dt.month == 3]
+    res = compare_counts(kit_run, {'window': ['2031-03-01', '2031-03-31'], 'rows': len(march),
+                                   'theme_counts': march[march['platform'] == 'macOS']['theme'].value_counts().to_dict()})
+    assert res['passed'] and res['rows'] == len(march) < len(kit_run) and res['window'] == ['2031-03-01', '2031-03-31']
+
+
+def test_blank_pinned_subtheme_stands_for_unspecified(example_rules):
+    """The onsite tool leaves the sub-theme blank for a theme with no sub-theme rules."""
+    rules = with_texts(example_rules, subthemes=lambda t: re.sub(r'(?m)^  Backup:.*\n', '', t))
+    assert 'Backup' not in rules.subthemes['subthemes']
+    out, _ = analyze(tickets([{'Short description': 'Backup agent stopped'}] * 3), rules)
+    assert list(out['subtheme']) == ['Unspecified'] * 3
+    res = compare_counts(out, {'subtheme_counts': {'Backup': {'': 3}}})
+    assert res['passed'] and res['compared'] == {'subtheme_counts': 1}
+    res = compare_counts(out, {'subtheme_counts': {'Backup': {'': 2}}})
+    assert res['differences'] == [{'kind': 'subtheme_counts', 'name': 'Backup / Unspecified', 'got': 3, 'expected': 2}]
+
+
+def test_pinned_counts_file_is_told_from_planted_values(tmp_path):
+    assert pinned_counts(EXPECTED) is None
+    assert set(pinned_counts(KIT_EXPECTED)) >= {'theme_counts', 'tag_counts', 'window'}
+    empty = tmp_path / 'expected.yaml'
+    empty.write_text('rows: 10\n')
+    with pytest.raises(CheckInputError, match='needs theme_counts or subtheme_counts'):
+        pinned_counts(empty)
+    empty.write_text('theme_counts: [unclosed\n')
+    with pytest.raises(CheckInputError, match='cannot be read as YAML'):
+        pinned_counts(empty)
+
+
+@pytest.mark.parametrize('doc, message', [
+    ({'theme_counts': {'Backup': 'many'}}, 'expected a whole number'),
+    ({'theme_counts': {'Backup': True}}, 'expected a whole number'),
+    ({'theme_counts': {'Backup': -1}}, 'expected a whole number'),
+    ({'theme_counts': ['Backup']}, 'expected a mapping of name to count'),
+    ({'subtheme_counts': {'Backup': 3}}, 'expected a mapping of name to count'),
+    ({'subtheme_counts': ['Backup']}, 'expected a mapping of theme'),
+    ({'theme_counts': {}, 'window': ['2031-13-01', '2031-12-31']}, 'window'),
+    ({'theme_counts': {}, 'window': ['2031-12-31', '2031-01-01']}, 'is after'),
+    ({'theme_counts': {}, 'window': '2031'}, 'window'),
+    ({'theme_counts': {}, 'rows': 1.5}, 'expected a whole number'),
+])
+def test_pinned_counts_with_unusable_values_are_refused(kit_run, doc, message):
+    with pytest.raises(CheckInputError, match=message):
+        compare_counts(kit_run, doc, 'expected.yaml')
+
+
+def test_check_reports_unusable_pinned_counts_in_one_line(converted, tmp_path, capsys):
+    path = tmp_path / 'expected.yaml'
+    path.write_text('theme_counts: {Backup: many}\n')
+    assert main(['check', '--rules', str(converted[0]), '--expected', str(path)]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith('error: ') and 'Backup' in err and 'Traceback' not in err
+
+
+def test_check_without_pinned_counts_is_still_the_synthetic_check(capsys):
+    assert main(['check']) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res['rules_version'] == 'example-1' and res['checks']['theme_accuracy']
+
+
+# ---------- the explorer says what the tag rules read ----------
+
+def _explorer():
+    import streamlit as st
+
+    from ticket_analysis import PROJECT_DIR
+    from ticket_analysis.app import state
+    from ticket_analysis.app.screens import explorer
+    if 'data' not in st.session_state:
+        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+        files = [(p.name, p.read_bytes())]
+        df, info, rep = state.load_and_analyze(files, state.current_rules())
+        state.set_data(df, info, rep, files)
+    st.session_state['pages'] = {}
+    state.sidebar_filters(st.session_state['data'])
+    explorer.render()
+
+
+def test_explorer_names_the_fields_the_tag_rules_read(converted):
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_function(_explorer, default_timeout=60)
+    at.session_state['rules'] = load_rules(converted[0])
+    # AppTest has no dataframe selection API; the widget state is what a click in the browser sends.
+    at.session_state['ex_table'] = {'selection': {'rows': [0], 'columns': [], 'cells': []}}
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    line = next(c.value for c in at.caption if c.value.startswith('The tag rules read'))
+    assert 'Close notes, Work notes, Additional comments, Short description, Description' in line

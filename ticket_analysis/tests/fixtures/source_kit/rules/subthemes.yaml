@@ -1,0 +1,72 @@
+version: example-1
+description: Example sub-theme rules for the SYNTHETIC export. Matched on lower-cased short description + first 400 characters of description; first match wins.
+description_chars: 400
+default_subtheme: Other
+thin_close:
+  max_length: 40
+  prefix_pattern: (?i)^(resolv|resolved|closing|closed|ticket resolved|nan|survey)
+  prefix_max_length: 80
+kb_title_pattern: 'KB\d{7}[: -]+\s*([^\n]{5,90})'
+themes:
+- theme: SC
+  rules:
+  - {name: Temporary exemption request, pattern: 'exemption'}
+  - {name: Card reader failure, pattern: 'card reader'}
+  - {name: Login fails after badge update, pattern: 'badge update|new badge'}
+  - {name: PIN or card not recognized, pattern: '.*'}
+- theme: M365
+  rules:
+  - {name: Compliance bot message, pattern: 'chat message|\bbot\b'}
+  - {name: Outlook, pattern: 'outlook|e-?mail'}
+  - {name: Teams, pattern: 'teams'}
+  - {name: OneDrive / SharePoint, pattern: 'onedrive|sharepoint'}
+  - {name: Office apps, pattern: '.*'}
+- theme: FV
+  rules:
+  - {name: Linked to macOS update, pattern: '\bupdate'}
+  - {name: Linked to badge / smart card, pattern: 'badge'}
+  - {name: Password out of sync, pattern: 'differ|no longer match'}
+  - {name: Forgot password, pattern: 'forgot'}
+  - {name: New device / refresh, pattern: 'new laptop'}
+  - {name: Generic FileVault recovery, pattern: '.*'}
+- theme: UPD
+  rules:
+  - {name: Password prompt blocks update, pattern: 'password'}
+  - {name: Travel compliance check, pattern: 'travel'}
+  - {name: Compliance notice, pattern: 'compliance agent|non-compliance'}
+  - {name: Version question, pattern: 'version|approved'}
+  - {name: Update stalled or failed, pattern: '.*'}
+- theme: EP
+  rules:
+  - {name: Elevation not working, pattern: 'missing|not working'}
+  - {name: Request process help, pattern: 'request'}
+  - {name: Software install help, pattern: '.*'}
+- theme: NET
+  rules:
+  - {name: VPN client, pattern: '\bvpn\b'}
+  - {name: NAC / wired, pattern: 'wired'}
+  - {name: Wi-Fi, pattern: '.*'}
+- theme: HW
+  rules:
+  - {name: Damage / failure, pattern: 'crack|battery'}
+  - {name: Refresh / migration, pattern: 'refresh'}
+  - {name: Docks / monitors / peripherals, pattern: '.*'}
+- theme: ACC
+  rules:
+  - {name: Suspended account, pattern: 'suspend'}
+  - {name: Directory account unlock, pattern: 'unlock|locked out'}
+  - {name: Password reset, pattern: 'password reset'}
+  - {name: 'Cannot log in, unspecified', pattern: '.*'}
+- theme: KC
+  rules:
+  - {name: Kerberos / SSO, pattern: 'kerberos|\bsso\b'}
+  - {name: Certificate errors, pattern: 'certificate'}
+  - {name: Keychain password prompts, pattern: '.*'}
+- theme: ADM
+  rules: [{name: Status inquiry, pattern: '.*'}]
+- theme: APP
+  rules: [{name: Apps, pattern: '.*'}]
+- theme: PRN
+  rules: [{name: Printing, pattern: '.*'}]
+- theme: BAK
+  rules: [{name: Backup, pattern: '.*'}]

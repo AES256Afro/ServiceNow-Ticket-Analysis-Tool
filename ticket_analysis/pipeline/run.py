@@ -34,6 +34,9 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     # Contact details (an "Email:" line, an address) say nothing about the subject but match subject
     # keywords; the rules may name text to remove from all three text fields before any rule reads them.
     ignore = [re.compile(p) for p in th.get('ignore_patterns') or []]
+    # A category or keyword rule may name a platform's theme. The ticket then belongs to that platform: left on
+    # macOS it would count as a Mac ticket and put an out-of-scope theme in the Mac ranking.
+    theme_platform = {th['platform_theme'][p]: p for p in ('windows', 'mobile') if p in th['platform_theme']}
 
     def strip(text: str) -> str:
         # Empty matches (x*, a lookahead) are left alone: a space at each would split every word
@@ -46,7 +49,6 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     for model, cat, short, desc, close in zip(df['model'], df['Category 3'], df['Short description'],
                                               df['Description'], df['Close notes']):
         p = plat(model, cat, desc)
-        platforms.append(p)
         # Device detection reads the description before ignore_patterns run: the "Type of Device (iPad | iPhone)"
         # line it needs can sit next to contact details that a pattern removes.
         raw_desc = desc
@@ -54,12 +56,17 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
             short, desc, close = strip(short), strip(desc), strip(close)
         if p == 'macOS':
             t, b = theme_of(cat, short, f'{desc} {close}')
+            # The basis stays the rule's (category or keyword), which says what moved the ticket.
+            p = theme_platform.get(t, p)
+        else:
+            t, b = th['platform_theme'][p], BASIS_PLATFORM
+        if p == 'macOS':
             s = sub.subtheme(t, short, desc)
             m = ''
         else:
-            t, b = th['platform_theme'][p], BASIS_PLATFORM
             s = sub.device(raw_desc, model) if p == 'mobile' else 'Windows'
             m = mob(cat, short, f'{desc} {close}')[0] if (mob and p == 'mobile') else ''
+        platforms.append(p)
         themes.append(t)
         bases.append(b)
         subs.append(s)
@@ -83,11 +90,14 @@ def analyze(df: pd.DataFrame, rules: Rules,
     tmpl = find_template_lines(out, tc)
     cleaner = Cleaner(tmpl, tc)
     tagger = Tagger(rules.tags)
-    def notes(col: str) -> list[str]:
+    def text(col: str) -> list[str]:
         clean = cleaner if col in tc['applies_to'] else (lambda v: str(v or ''))
         return [clean(v) for v in out[col]]
-    wn, ac = notes('Work notes'), notes('Additional comments')
-    tag_text = [f'{c}\n{w}\n{a}' for c, w, a in zip(out['Close notes'], wn, ac)]
+    wn, ac = text('Work notes'), text('Additional comments')
+    done = {'Work notes': wn, 'Additional comments': ac}
+    # In the order tags.yaml lists the fields: a tag's evidence is its first match, and the default order
+    # puts the close note first.
+    tag_text = ['\n'.join(parts) for parts in zip(*(done[c] if c in done else text(c) for c in rules.tag_fields))]
     tagged = [tagger(t) for t in tag_text]
     out['clean_work_notes'] = wn
     out['clean_comments'] = ac

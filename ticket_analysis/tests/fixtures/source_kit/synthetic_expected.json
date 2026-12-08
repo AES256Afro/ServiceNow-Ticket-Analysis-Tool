@@ -1,0 +1,125 @@
+{
+  "rules_version": "example-1",
+  "window": [
+    "2031-01-01",
+    "2031-12-31"
+  ],
+  "rows_loaded": 6000,
+  "rows_in_window": 6000,
+  "mac_in_scope": 5771,
+  "mac_assets": 2087,
+  "platforms": {
+    "macOS": 5771,
+    "iOS / iPadOS mobile": 160,
+    "Windows / PC": 54,
+    "Android": 15
+  },
+  "theme_counts": {
+    "Microsoft 365 apps on Mac": 679,
+    "macOS updates & compliance": 672,
+    "FileVault recovery & password sync": 614,
+    "Hardware, peripherals & refresh": 548,
+    "Elevated privileges & software installs": 544,
+    "Network access: Wi-Fi, NAC & VPN": 504,
+    "Other applications": 432,
+    "Smart card login & exemptions": 429,
+    "Account lockout & password reset": 387,
+    "Keychain, SSO & certificates": 364,
+    "Ticket follow-up & admin": 226,
+    "Printing (Mac side)": 219,
+    "Backup": 153
+  },
+  "tag_counts": {
+    "exemption_granted": 90,
+    "mdm_policy_wait": 49,
+    "reader_replaced": 87,
+    "smartcard_pairing": 234,
+    "local_admin_reset": 97,
+    "keychain_reset": 462,
+    "badge_update": 167,
+    "known_problem": 38,
+    "self_service_fix": 1070,
+    "compliance_scan_wait": 289,
+    "filevault_recovery": 558,
+    "password_out_of_sync": 333,
+    "account_unlock": 221,
+    "network_profile_reset": 270,
+    "vpn_reinstall": 176,
+    "privilege_group_fix": 152,
+    "reimage": 61,
+    "device_replaced": 161,
+    "no_response": 139
+  },
+  "release": {
+    "name": "Release Bravo",
+    "business_days": [
+      42,
+      9,
+      116,
+      7,
+      35
+    ],
+    "per_business_day": {
+      "TOTAL": [
+        21.4,
+        37.0,
+        21.1,
+        27.9,
+        21.3
+      ],
+      "FileVault recovery & password sync": [
+        1.8,
+        9.3,
+        2.0,
+        5.6,
+        1.9
+      ],
+      "macOS updates & compliance": [
+        2.3,
+        9.0,
+        2.1,
+        2.6,
+        2.2
+      ],
+      "Keychain, SSO & certificates": [
+        1.3,
+        3.9,
+        1.3,
+        1.7,
+        1.1
+      ]
+    },
+    "total_change_pct": 73
+  },
+  "comparison_order": [
+    "Release Bravo",
+    "Release Alpha",
+    "Configuration Change Charlie"
+  ],
+  "repeats": {
+    "assets": 2087,
+    "assets_1": 747,
+    "assets_2plus": 1340,
+    "tickets_2plus": 5024,
+    "assets_3plus": 754,
+    "tickets_3plus": 3852,
+    "assets_5plus": 260,
+    "tickets_5plus": 2187,
+    "within_14_days": 962,
+    "tickets": 5771
+  },
+  "monthly_mac": [
+    450,
+    509,
+    478,
+    459,
+    592,
+    433,
+    492,
+    432,
+    468,
+    496,
+    475,
+    487
+  ]
+}
