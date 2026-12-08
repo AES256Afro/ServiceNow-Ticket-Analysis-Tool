@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #28
+Current category / sweep: bugs #22
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -113,6 +113,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 20 | 3 | 3 | 0 | no |
 | 2 | code quality | 27 | 2 | 2 | 0 | no |
 | 2 | bugs | 21 | 2 | 2 | 0 | no |
+| 2 | code quality | 28 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -555,6 +556,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 bugs #21
 - The empty-match check ran the pattern on '' only, so zero-width patterns that need a neighbouring character ((?=\w), (?<=\w), \B) passed and split every word with spaces. Validation now runs each ignore pattern over a probe string with words, digits, punctuation and line breaks and rejects any empty match. Test parametrised over 7 patterns.
 - Repeat devices "Tickets that repeat within 30 days" (and Theme detail "Repeat 30d") count an earlier ticket from before the window, other platforms or outside the filters, so a one-day window showed 47.1% next to "0 assets with more than one ticket". The lookback over all loaded tickets is intended (a repeat is about the device's history); both metrics now carry help text that says so (state.REPEAT_HELP).
+
+### S2 code quality #28
+- The workbook and snapshot report repeat_share per theme, and bugs #21 documented its all-data lookback on screen, but the methodology note never defined it. Added step 7 with the definition. Test test_methodology_defines_repeat_share.
+- Rest of f1688e2 reviewed (probe string, REPEAT_HELP shared by both screens); lint clean.
 
 ## Plan and milestones
 

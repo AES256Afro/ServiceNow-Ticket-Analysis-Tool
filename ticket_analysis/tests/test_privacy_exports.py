@@ -266,3 +266,7 @@ def test_methodology_mentions_ignore_patterns(ctx, example_rules):
     from dataclasses import replace
     assert '2 ignore pattern(s)' in methodology_note(ctx)
     assert 'ignore pattern' not in methodology_note(replace(ctx, rules=example_rules))
+
+
+def test_methodology_defines_repeat_share(ctx):
+    assert 'Repeat share' in methodology_note(ctx)
