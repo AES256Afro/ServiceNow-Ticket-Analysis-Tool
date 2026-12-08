@@ -112,7 +112,8 @@ def render():
     st.divider()
     st.subheader('Export these tickets')
     scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
-                           help='Replaces emails, phone numbers, ticket numbers, IP and MAC addresses, URL queries, fragments and log-ins, '
+                           help='Replaces emails, accounts (CORP\\user), phone numbers, ticket numbers, IP and MAC addresses, URL queries, '
+                                'fragments, log-ins and tokens, passwords, '
                                 'serial numbers and user names in file paths with placeholders. Asset IDs are '
                                 'kept. Names in free text are not caught.')
     full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']

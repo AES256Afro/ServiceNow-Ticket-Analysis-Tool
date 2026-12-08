@@ -16,7 +16,7 @@ import pandas as pd
 from ..labels import PERCENT, label
 from ..pipeline.privacy import pii_in_text
 from ..pipeline.releases import markers as release_markers
-from .common import ExportContext
+from .common import ExportContext, find_asset_ids
 
 VERSION_TOKEN, GENERATED_TOKEN = 'RULESVERSIONTOKEN', 'GENERATEDTOKEN'
 # Upper case only: split_asset upper-cases every ID, and a lower-case export file name such as
@@ -273,12 +273,6 @@ def check_snapshot(doc: str, asset_ids=()) -> None:
     IDs without both a letter and a digit are left to the pattern, as they could equal an ordinary word or year.
     """
     found = pii_in_text(doc)
-    assets = ASSET_ID.findall(doc)
-    known = {a.casefold() for a in asset_ids if re.search(r'[A-Za-z]', a) and re.search(r'\d', a)}
-    if known:
-        assets += sorted({w for w in re.findall(r'[\w.\-]+', doc) if w.strip('.-').casefold() in known})
-        # IDs with a space, comma or slash are never one word; those few are searched for whole.
-        folded = doc.casefold()
-        assets += sorted(a for a in known if not re.fullmatch(r'[\w.\-]+', a) and a in folded)
+    assets = ASSET_ID.findall(doc) + find_asset_ids(doc, asset_ids)
     if found or assets:
         raise SnapshotPrivacyError(f'snapshot blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())

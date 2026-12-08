@@ -47,7 +47,8 @@ def methodology_note(ctx: ExportContext) -> str:
    a repeat describes the device's history.
 
 ## Privacy
-All exports pass through a scrub of email addresses, phone numbers and ticket numbers. The HTML
+All exports pass through a scrub of email addresses, accounts, phone numbers, ticket numbers, IP and MAC
+addresses, URL log-ins, queries and tokens, passwords, serial numbers and home-folder user names. The HTML
 snapshot holds aggregates only: no ticket text, incident numbers or asset IDs. Classification is
 rules-based and runs locally; no ticket data is sent to any service.
 """

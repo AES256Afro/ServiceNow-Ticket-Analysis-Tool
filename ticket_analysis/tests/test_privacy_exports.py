@@ -642,3 +642,44 @@ def test_snapshot_tables_are_not_cut():
     from ticket_analysis.export.static_html import table
     html = table(pd.DataFrame({'week': range(300), 'tickets': range(300)}))
     assert '>299<' in html
+
+
+@pytest.mark.parametrize('raw, gone', [
+    (r'contact CORP\zqacct06 please', 'zqacct06'),
+    (r'signed in as corp.example.com\jsmith', 'jsmith'),
+    ('www.example.com/reset?token=zqtoken7abc', 'zqtoken7abc'),
+    ('portal.example.com/sso?code=abc123xyz', 'abc123xyz'),
+    ('password: Hunter2!', 'Hunter2'),
+    ('Authorization: Bearer abc.def-ghi', 'abc.def'),
+    ('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl', 'eyJhbGci'),
+    ('switch port shows a483.e79a.bc03', 'a483'),
+    ('MAC address: A483E79ABC04', 'A483E79ABC04'),
+    ('see INC#900099994, INC_900099995 and INC:900099996', '90009999'),
+    ('SN C02ZQ5SER5 on the case', 'C02ZQ5SER5'),
+    (r'"path": "C:\\Users\\zqhome5\\AppData"', 'zqhome5'),
+    ('url=%2FUsers%2Fjsmith%2FDesktop', 'jsmith'),
+])
+def test_red_team_canaries_are_scrubbed(raw, gone):
+    from ticket_analysis.pipeline.privacy import scrub
+    out = scrub(raw)
+    assert gone not in out
+    assert scrub(out) == out
+
+
+@pytest.mark.parametrize('text', [r'C:\Program Files\Microsoft Office', r'HKLM\SOFTWARE\Apple', r'NT AUTHORITY\SYSTEM',
+                                  r'\\fs01\share\dept', 'macOS 14.2.1 update', 'error code 0x80070005',
+                                  'User forgot password and reset it'])
+def test_ordinary_paths_and_words_are_kept(text):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(text) == text
+
+
+def test_asset_id_in_a_file_name_is_redacted_in_the_methodology(analyzed, package_rules):
+    from ticket_analysis.export.methodology import methodology_note
+    out, info = analyzed
+    aid = out.loc[out['asset_id'] != '', 'asset_id'].iloc[0]
+    info = type(info)(**{**info.__dict__, 'source_files': [f'export_{aid.lower()}.xlsx', f'{aid} history.xlsx']})
+    ctx = ExportContext.build(out, info, package_rules)
+    note = methodology_note(ctx)
+    assert aid.casefold() not in note.casefold()
+    assert aid.casefold() not in build_snapshot(ctx).casefold()

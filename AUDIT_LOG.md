@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 60
+Current category / sweep: code quality 68
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -191,6 +191,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 66 | 2 | 2 | 0 | no |
 | 2 | bugs | 59 | 3 | 3 | 0 | no |
 | 2 | code quality | 67 | 2 | 2 | 0 | no |
+| 2 | bugs | 60 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1085,6 +1086,17 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #67
 - When the 200-row cut was removed, static_html.table was left with `d = df`, an alias that no longer did anything. The helper now uses df throughout.
 - The workbook and the explorer CSV each wrote the `keep=('asset_id',)` tuple out separately. It is now privacy.IDENTIFIER_COLUMNS, with a note that the snapshot never shows these columns.
+
+### S2 bugs #60
+Privacy red-team: 59 canaries planted in every column and in the file names, then every output searched.
+- An asset ID in a source file name reached the methodology note: only scrub() ran on file names, and the note has no gate. ExportContext.methodology now runs file names through redact_asset_ids. That shares find_asset_ids with safe_filters and check_snapshot, which match IDs as letter-digit-dash runs, so an ID glued into a name (export_MAC-000101.xlsx) is found in any case.
+- `DOMAIN\user` and `corp.example.com\user` were never scrubbed: they appeared in evidence snippets and both CSVs, and through a filter value in the snapshot. The account pattern now covers them. The domain must be upper case or dotted, so "Program Files\Microsoft", C:\Users\, UNC shares, registry hives and NT AUTHORITY stay.
+- A token in a URL typed without its scheme (www.example.com/reset?token=...) survived. New secret patterns scrub token, code, key and password parameters anywhere, "password:" values, bearer tokens and JWTs. The label stays and the value becomes [SECRET].
+- Cisco dotted MACs (a483.e79a.bc03) and 12 hex digits after a MAC label survived. The mac_address pattern now takes the dotted form, and mac_labelled keeps the label.
+- Ticket numbers written INC#..., INC_... or INC:... survived. The separator class is now [ #:_-].
+- Lower priority, also fixed: SN followed by a code with no colon, JSON-escaped C:\\Users\\name paths, and URL-encoded %2FUsers%2Fname.
+- Every new pattern stays linear on 32k-character adversarial cells (under 0.02 s each). _replay still equals scrub. README, the methodology note and the explorer help now list what is scrubbed.
+- Clean per the reviewer: every other email, phone, IP, URL, path and ticket form in the canary list; the snapshot's aggregate tables; the workbook's text sheets.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

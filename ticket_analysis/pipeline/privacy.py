@@ -49,16 +49,35 @@ SCRUB_PATTERNS = {
         # a plain page anchor or app route (#Troubleshooting, #/route/view): no "=" or "&", so no token
         r'|(?<=#)[^\s<>"\'=&?]{0,64}(?=[\s<>"\']|$))'
         r'(?:[^\s<>"\']|\'(?=\w))+', re.IGNORECASE),
+    # Credentials outside a full URL: a token parameter in an address typed without its scheme
+    # (www.example.com/reset?token=...), a "password:" line, a bearer token and a bare JWT. The label stays.
+    'secret_param': re.compile(r'((?<![\w-])(?:access_|refresh_|id_)?(?:token|code|key|apikey|api_key|sig|signature|'
+                               r'password|passwd|pwd|secret|sas|session|sid)=)(?!\[SECRET\])[^&\s#"\'<>]+',
+                               re.IGNORECASE),
+    'password': re.compile(r'(\b(?:password|passwd|pwd|passcode)\s*[:=]\s*+)(?!\[SECRET\])[^\s,;"\'<>]+',
+                           re.IGNORECASE),
+    'bearer': re.compile(r'(\bBearer\s++)(?!\[SECRET\])[\w.~+/-]+=*', re.IGNORECASE),
+    'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
-    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\(?:Users|Documents and Settings)\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
+    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\\\?(?:Users|Documents and Settings)\\\\?|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
                            r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"\'<>]|$))'
                            r'(?:[^\s/\\<>"\']|\'(?=\w))+', re.IGNORECASE),
-    # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it.
-    'account': re.compile(r'(?<![\w.+-])[\w.+-]+@[A-Z][A-Z0-9-]{1,14}\b(?!\.\w)'),
+    # The same in a URL-encoded path (%2FUsers%2Fjsmith).
+    'user_path_encoded': re.compile(r'(%2F(?:Users|home)%2F)(?!\[USER_PATH\])[\w.$-]+', re.IGNORECASE),
+    # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it. And the
+    # Windows sign-in form, DOMAIN\user or corp.example.com\user. The domain is upper case or dotted, so a path
+    # ("Program Files\Microsoft", C:\Users\) stays; registry hives and built-in principals are not accounts.
+    'account': re.compile(
+        r'(?<![\w.+-])[\w.+-]+@[A-Z][A-Z0-9-]{1,14}\b(?!\.\w)'
+        r'|(?<![\w\\.$-])(?!(?:HKLM|HKCU|HKCR|HKU|HKCC|AUTHORITY|BUILTIN|NT)\\)'
+        r'(?:[A-Z][A-Z0-9-]{1,14}|(?i:[a-z][\w-]*(?:\.[\w-]+)+))\\(?!\[)[\w.$-]*[A-Za-z][\w.$-]*'),
     # Colon form also without leading zeros, as macOS arp prints it (a4:83:e7:1:2:3).
-    'mac_address': re.compile(r'(?<![\w:-])(?:[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5})'
-                              r'(?![\w:-])', re.IGNORECASE),
+    # Cisco writes it dotted (a483.e79a.bc03).
+    'mac_address': re.compile(r'(?<![\w:.-])(?:[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}'
+                              r'|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})(?![\w:-]|\.\w)', re.IGNORECASE),
+    # Twelve hex digits with no separators count only after a MAC label, which stays.
+    'mac_labelled': re.compile(r'(\bMAC(?:[ \t]+address)?[ \t]*+[:#]?[ \t]*+)[0-9A-F]{12}\b', re.IGNORECASE),
     'ip': re.compile('|'.join((_IPV4_MAPPED, _IPV4, _IPV6)), re.IGNORECASE),
     # Only a labelled serial: a bare 12-character code is as likely a model or error code. Up to 40 characters
     # may sit between label and value ("Serial Number (system): ", "serial number of the device is "). The gap
@@ -66,7 +85,7 @@ SCRUB_PATTERNS = {
     # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
     # Group 1 is the label and gap, group 2 the codes; _serial replaces each code and keeps the separators.
     'serial': re.compile(
-        r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]))'
+        r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]|[ \t]+(?=[A-Z]*\d)[A-Z0-9]{8,14}\b))'
         # Whitespace runs are possessive (*+): a label before a long run of spaces would otherwise try every split
         # of the run between them, quadratic in its length.
         r'[ \t]*+(?:'
@@ -101,7 +120,7 @@ SCRUB_PATTERNS = {
     'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])"
                         r"(?:(?<![\w.+%'-])|(?<=(?<![\w.+%'-])')|(?<=(?<![\w.+%'-])'')|(?<=(?<![\w.+%'-])'''))"
                         r"[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
-    'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
+    'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ #:_-]?\d{6,}\b', re.IGNORECASE),
     'phone': re.compile(r"""
         (?<![\w.-])
         (?!0{6})                                         # a run of zeros is a placeholder id, not a number
@@ -143,7 +162,9 @@ def _user_path(m: re.Match) -> str:
 
 
 # Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
-KEEP_PREFIX = {'url_userinfo': r'\1[URL_USER]@', 'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': _serial}
+KEEP_PREFIX = {'url_userinfo': r'\1[URL_USER]@', 'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': _serial,
+               'secret_param': r'\1[SECRET]', 'password': r'\1[SECRET]', 'bearer': r'\1[SECRET]', 'jwt': '[SECRET]',
+               'user_path_encoded': r'\1[USER_PATH]', 'mac_labelled': r'\1[MAC_ADDRESS]'}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 

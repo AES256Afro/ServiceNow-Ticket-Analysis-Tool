@@ -30,17 +30,42 @@ def safe_filters(filters: list[str], full: pd.DataFrame, asset_ids: set[str] | N
     loaded: a picked model can be an asset that the other filters have removed from `full`.
     """
     ids = asset_ids if asset_ids is not None else loaded_asset_ids(full)
-    # An ID holding the ", " the label joins values with would be split into pieces that match nothing.
-    joined = sorted((a for a in ids if ', ' in a), key=len, reverse=True)
     out = []
     for f in filters:
         label, sep, values = f.partition(': ')
         if sep:
-            for a in joined:
-                values = re.sub(re.escape(a), '[ASSET]', values, flags=re.IGNORECASE)
+            values = redact_asset_ids(values, ids)
             f = label + sep + ', '.join('[ASSET]' if v.upper() in ids else v for v in values.split(', '))
         out.append(scrub(f))
     return out
+
+
+# An ID is matched as a run of letters, digits and dashes, so one glued to a file name (export_MAC-000101.xlsx)
+# is found; an ID holding any other character (a space, the ", " filter labels join on) is searched for whole.
+_ID_RUN = re.compile(r'[A-Za-z0-9-]+')
+
+
+def _distinctive(a: str) -> bool:
+    # Without both a letter and a digit an ID could equal an ordinary word or a year.
+    return bool(re.search(r'[A-Za-z]', a) and re.search(r'\d', a))
+
+
+def find_asset_ids(text: str, ids) -> list[str]:
+    """Loaded asset IDs that occur in text, in any case."""
+    known = {a.casefold() for a in ids if _distinctive(a)}
+    if not known:
+        return []
+    found = {w for w in _ID_RUN.findall(text) if w.strip('-').casefold() in known}
+    folded = text.casefold()
+    found |= {a for a in known if not _ID_RUN.fullmatch(a) and a in folded}
+    return sorted(found)
+
+
+def redact_asset_ids(text: str, ids) -> str:
+    """text with every loaded asset ID (letters and digits, any case) replaced by [ASSET]."""
+    for a in sorted(find_asset_ids(text, ids), key=len, reverse=True):
+        text = re.sub(rf'(?<![A-Za-z0-9]){re.escape(a)}(?![A-Za-z0-9])', '[ASSET]', text, flags=re.IGNORECASE)
+    return text
 
 
 def loaded_asset_ids(df: pd.DataFrame) -> set[str]:
@@ -157,8 +182,8 @@ class ExportContext:
         return {
             'rules_version': self.rules.version,
             'data_window': f'{self.start} to {self.end}',
-            # File names are free text typed by whoever saved the export.
-            'source_files': [scrub(f) for f in self.info.source_files],
+            # File names are free text typed by whoever saved the export, and can carry an asset ID.
+            'source_files': [redact_asset_ids(scrub(f), self.asset_ids) for f in self.info.source_files],
             'rows_loaded': self.info.rows,
             'rows_in_window': len(self.df),
             'template_lines': self.info.template_lines,
