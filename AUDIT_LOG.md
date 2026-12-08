@@ -1,5 +1,5 @@
 # Audit Log
-Current stage: 1
+Current stage: 2
 Current category / sweep: stage 2: code quality #1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
@@ -7,7 +7,7 @@ Verification for every batch: `python -m compileall -q ticket_analysis scripts`,
 the session's permission classifier, so lint is limited to compileall plus the tests (see Blocked).
 
 ## Stage checklist
-- [ ] Stage 1 Design and usability
+- [x] Stage 1 Design and usability: 36 sweeps. Design and function ran 10 each; quality of life retired at #9, usability at #9 (3 clean in a row).
 - [ ] Stage 2 Code, bug and security audit
 - [ ] Stage 3 Polish sweeps
 - [ ] Stage 4 Midpoint review
