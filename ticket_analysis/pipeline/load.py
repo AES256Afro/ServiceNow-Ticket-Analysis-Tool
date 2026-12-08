@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,6 +20,7 @@ class LoadReport:
     files: list[str] = field(default_factory=list)
     rows_per_file: dict[str, int] = field(default_factory=dict)
     missing_columns: dict[str, list[str]] = field(default_factory=dict)
+    unreadable: dict[str, str] = field(default_factory=dict)
     rows: int = 0
     date_min: pd.Timestamp | None = None
     date_max: pd.Timestamp | None = None
@@ -28,11 +30,12 @@ class LoadReport:
 
     @property
     def ok(self) -> bool:
-        return not self.missing_columns and self.rows > 0
+        return not self.missing_columns and not self.unreadable and self.rows > 0
 
     def problems(self) -> list[str]:
-        out = [f'{f}: missing required column(s): {", ".join(cols)}' for f, cols in self.missing_columns.items()]
-        if self.rows == 0 and not self.missing_columns:
+        out = [f'{f}: cannot be read as an .xlsx workbook ({why})' for f, why in self.unreadable.items()]
+        out += [f'{f}: missing required column(s): {", ".join(cols)}' for f, cols in self.missing_columns.items()]
+        if self.rows == 0 and not self.missing_columns and not self.unreadable:
             out.append('no rows loaded')
         return out
 
@@ -93,7 +96,14 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     frames = []
     for s in sources:
         name, src = (s if isinstance(s, tuple) else (None, s))
-        raw, name = read_export(src, name)
+        shown = name or (Path(src).name if isinstance(src, (str, Path)) else 'upload.xlsx')
+        try:
+            raw, name = read_export(src, name)
+        except (ValueError, OSError, KeyError, zipfile.BadZipFile) as e:
+            # A renamed CSV or a damaged file should be named in the report, not crash the screen.
+            rep.files.append(shown)
+            rep.unreadable[shown] = str(e).splitlines()[0][:200]
+            continue
         rep.files.append(name)
         rep.rows_per_file[name] = len(raw)
         missing = [c for c in REQUIRED_COLUMNS if c not in raw.columns]
@@ -102,7 +112,7 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
             continue
         raw['source_file'] = name
         frames.append(raw)
-    if rep.missing_columns or not frames:
+    if rep.missing_columns or rep.unreadable or not frames:
         return None, rep
     df = normalize(pd.concat(frames, ignore_index=True))
     rep.unparsed_dates = int(df['Created'].isna().sum())

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: usability #4
+Current category / sweep: design #5
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -33,6 +33,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | design | 4 | 3 | 3 | 0 | no |
 | 1 | quality of life | 4 | 3 | 3 | 0 | no |
 | 1 | function | 4 | 1 | 1 | 0 | no |
+| 1 | usability | 4 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -113,6 +114,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 function #4
 - Release impact: the "Window business days" input used one widget key for every release, so after switching from Alpha (8 days) to Bravo (9) or Charlie (7) the screen kept 8 days and showed wrong rates and excess. The input is now keyed per release. Test `test_release_switch_uses_each_release_window` walks Bravo, Charlie, Alpha and matches each to `reference_results.json` (+145, +45, +47).
+
+### S1 usability #4
+- A file that is not a real workbook (a CSV renamed to .xlsx, a damaged download) raised "Excel file format cannot be determined" as a traceback on the Load screen and in the CLI. `load_exports` now records it in the report ("notes.xlsx: cannot be read as an .xlsx workbook (...)") and blocks analysis like a missing column. Test: `test_unreadable_file_is_reported_not_raised`.
 
 ## Plan and milestones
 

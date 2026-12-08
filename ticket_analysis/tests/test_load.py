@@ -59,3 +59,11 @@ def test_duplicates_and_missing_assets_reported():
 def test_asset_split(raw):
     r = raw.iloc[0]
     assert r['Asset'] == f"{r['asset_id']} - {r['model']}"
+
+
+def test_unreadable_file_is_reported_not_raised():
+    from ticket_analysis.pipeline.load import load_exports
+    df, rep = load_exports([('notes.xlsx', b'this is a text file renamed to xlsx')])
+    assert df is None
+    assert not rep.ok
+    assert rep.problems() and rep.problems()[0].startswith('notes.xlsx: cannot be read')
