@@ -117,7 +117,7 @@ Measured on the synthetic data: 6,000 rows classify in 0.3 s; 12,000 rows load a
 ```
 ticket_analysis/
   pipeline/   load, clean, classify, subthemes, tags, metrics, releases, privacy, rules, run
-  rules/      active YAML rule set (+ history/, changelog.yaml after the first save)
+  rules/      active YAML rule set, history/ of earlier versions, changelog.yaml
   app/        streamlit_app.py, state.py, charts.py, screens/ (one module per screen)
   export/     workbook.py, static_html.py, methodology.py, common.py
   tests/

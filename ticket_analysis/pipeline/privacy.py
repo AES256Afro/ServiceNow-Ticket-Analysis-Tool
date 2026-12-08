@@ -28,9 +28,15 @@ _IPV6 = (r'(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)'
 SCRUB_PATTERNS = {
     # A query string or fragment can carry a reset or OAuth token (#access_token=); the host and path stay,
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
-    # not once per URL. A ServiceNow KB link keeps its article number when nothing else follows it.
-    'url_query': re.compile(r'(\bhttps?://(?:[^\s?#<>":]|:(?!//))++)[?#]'
-                           r'(?!\[URL_QUERY\]|sysparm_article=KB\d+(?=[\s"<>]|[.,;)](?:\s|$)|$))[^\s<>"]+', re.IGNORECASE),
+    # not once per URL. The delimiter is kept, so a fragment still reads as a fragment.
+    'url_query': re.compile(
+        r'(\bhttps?://(?:[^\s?#<>"\':]|:(?!//))++)([?#])'
+        r'(?!\[URL_QUERY\]'
+        # a KB article number followed only by closing punctuation or the end of the URL
+        r'|(?<=\?)sysparm_article=KB\d+(?=[\s"\'<>]|[).,;:!?]+(?:[\s"\'<>]|$)|$)'
+        # a plain page anchor or app route (#Troubleshooting, #/route/view): no "=" or "&", so no token
+        r'|(?<=#)[^\s<>"\'=&?]{0,64}(?=[\s<>"\']|$))'
+        r'[^\s<>"\']+', re.IGNORECASE),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
                            r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"<>]|$))'
@@ -42,9 +48,11 @@ SCRUB_PATTERNS = {
                               r'(?![\w:-])', re.IGNORECASE),
     'ip': re.compile('|'.join((_IPV4_MAPPED, _IPV4, _IPV6)), re.IGNORECASE),
     # Only a labelled serial: a bare 12-character code is as likely a model or error code. Up to 40 characters
-    # may sit between label and value ("Serial Number (system): ", "serial number of the device is "), within
-    # one sentence, so the error code or build in the next sentence is kept.
-    'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))(?:(?![.;,]\s)[^\n]){0,40}?)'
+    # may sit between label and value ("Serial Number (system): ", "serial number of the device is "). The gap
+    # may not cross a clause or a new sentence ("; ", ", ", ". Error"), so a code there is kept; punctuation
+    # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
+    'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))'
+                         r'(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]))[^\n]){0,40}?(?:[.;,:]\s*)?)'
                          r'\b(?=[A-Z]*\d)[A-Z0-9]{8,14}\b', re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
@@ -65,7 +73,7 @@ SCRUB_PATTERNS = {
         """, re.VERBOSE | re.IGNORECASE),
 }
 # Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
-KEEP_PREFIX = {'url_query': r'\1?[URL_QUERY]', 'user_path': r'\1[USER_PATH]', 'serial': r'\1[SERIAL]'}
+KEEP_PREFIX = {'url_query': r'\1\2[URL_QUERY]', 'user_path': r'\1[USER_PATH]', 'serial': r'\1[SERIAL]'}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 

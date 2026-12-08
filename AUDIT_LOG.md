@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #34
+Current category / sweep: code quality #41
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -138,6 +138,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 39 | 2 | 2 | 0 | no |
 | 2 | bugs | 33 | 5 | 5 | 0 | no |
 | 2 | code quality | 40 | 1 | 1 | 0 | no |
+| 2 | bugs | 34 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -721,6 +722,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed 98cb772: the rules save went through save_rules (history/example-6 and changelog written, every file's version line bumped), patterns and comments match behaviour.
 - The explorer's scrub checkbox help still said "URL query strings" while README says queries and fragments; aligned.
 - 248 pass, check PASS.
+
+### S2 bugs #34
+- Serial: 98cb772's sentence stop also applied right after the label, so "Serial number, C02...", "S/N. C02...", "Serial number: approx. C02..." and "(i.e. on the box): C02..." leaked. The gap now stops only at "; ", ", " or a period followed by a capitalised word, and punctuation right before the value counts as part of the label.
+- KB exception kept the article only before whitespace or one punctuation mark; ")." "!" ":" now keep it too, while ";jsessionid", ",token=" and "#" still scrub.
+- Fragments were rewritten with "?"; the delimiter is kept now, and a plain anchor or app route with no "=" or "&" (#Troubleshooting, #/route/view) is left alone.
+- The query match ate a closing single quote in HTML (href='...'); quotes now end the URL.
+- README Layout: rules/ ships with history/ and changelog.yaml.
+- Fresh-clone walkthrough by the reviewer: check, snapshot, workbook, methodology and pytest all pass from a clone; setup.sh needs PyPI (sandbox has no network) and falls back as documented.
+- Tests: 13 new cases. 261 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

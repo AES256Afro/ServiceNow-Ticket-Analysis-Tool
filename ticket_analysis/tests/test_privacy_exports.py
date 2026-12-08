@@ -183,12 +183,18 @@ def test_more_phone_forms_scrubbed(text):
                                   'https://x.service-now.com/kb_view.do?sysparm_article=KB0012345',
                                   'see https://x/kb_view.do?sysparm_article=KB0012345.',
                                   'Serial number confirmed with user. Error 0x8007000E',
-                                  'Serial number matched asset; build 22G9013X'])
+                                  'Serial number matched asset; build 22G9013X',
+                                  'Serial check passed, error code ABC12345X',
+                                  '(see https://x.service-now.com/kb_view.do?sysparm_article=KB0012345).',
+                                  'https://x/kb_view.do?sysparm_article=KB0012345!',
+                                  'https://wiki.example.com/display/MAC/Jamf+Enrollment#Troubleshooting',
+                                  'https://x/page#/route/view', "<a href='https://x/a#top'>"])
 def test_dates_and_versions_not_scrubbed(text):
     assert scrub(text) == text
 
 
-@pytest.mark.parametrize('cell', ['http://' * 4600, 'http://x.com/a,' * 2200, 'serial ' * 4600, '::' * 16000])
+@pytest.mark.parametrize('cell', ['http://' * 4600, 'http://x.com/a,' * 2200, 'serial ' * 4600, '::' * 16000,
+                                  'serial. ' * 4000, 'http://x#' * 3500])
 def test_new_scrub_patterns_stay_fast_on_long_cells(cell):
     t = time.perf_counter()
     scrub(cell)
@@ -352,6 +358,9 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     ('https://x/kb_view.do?sysparm_article=KB0012345&token=abc', 'token=abc'),
     ('https://app.example.com/cb#access_token=ya29.a0AfH6&token_type=Bearer', 'ya29'),
     ('https://x/kb_view.do?sysparm_article=KB1#tok', '#tok'),
+    ('Serial number, C02XL0GHJGH5', 'C02XL0GHJGH5'), ('S/N. C02XL0GHJGH5', 'C02XL0GHJGH5'),
+    ('Serial number: approx. C02XL0GHJGH5', 'C02XL0GHJGH5'),
+    ('Serial number (i.e. on the box): C02XL0GHJGH5', 'C02XL0GHJGH5'),
     ('https://x/kb_view.do?sysparm_article=KB1;jsessionid=ABCDEF123', 'ABCDEF123'),
     ('https://x/kb_view.do?sysparm_article=KB12,token=abcdef', 'abcdef'),
     (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
@@ -366,3 +375,8 @@ def test_lower_case_export_file_name_does_not_block_the_snapshot(analyzed, packa
     out, info = analyzed
     info = dataclasses.replace(info, source_files=['snow-20261201.xlsx'])
     assert 'snow-20261201' in build_snapshot(ExportContext.build(out, info, package_rules))
+
+
+def test_scrubbed_url_keeps_its_delimiter_and_quote():
+    assert scrub("<a href='https://x/a?t=1'>") == "<a href='https://x/a?[URL_QUERY]'>"
+    assert scrub('https://x/cb#access_token=abc&t=1') == 'https://x/cb#[URL_QUERY]'
