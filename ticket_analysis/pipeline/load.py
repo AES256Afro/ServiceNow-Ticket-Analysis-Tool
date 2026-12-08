@@ -46,8 +46,8 @@ class LoadReport:
         out += [f'{f}: missing required column(s): {", ".join(cols)} (the header must be row 1 of the first sheet)'
                 for f, cols in self.missing_columns.items()]
         if self.rows == 0 and not self.missing_columns and not self.unreadable:
-            out.append(f'no rows loaded: all {self.unparsed_dates} row(s) have an unreadable Created date'
-                       f'{self._short_year_hint()}' if self.unparsed_dates else 'no rows loaded')
+            out.append((f'no rows loaded: all {self.unparsed_dates} row(s) have an unreadable Created date'
+                        f'{self._short_year_hint()}') if self.unparsed_dates else 'no rows loaded')
         return out
 
     def warnings(self) -> list[str]:
@@ -166,7 +166,9 @@ FULL_DATE = re.compile(
 # before whitespace, T or a comma so the time stays. A leading weekday (Mon 05/01/2031) is dropped with the rewrite.
 _NUMERIC_DATE = re.compile(r'^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?'
                            r'(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?=$|[\sT,])', re.IGNORECASE)
-_SHORT_YEAR_DATE = re.compile(r'^\s*(?:[a-z]+\.?,?\s+)?\d{1,2}[-/.]\d{1,2}[-/.]\d{2}(?!\d)', re.IGNORECASE)
+# What _NUMERIC_DATE would take with a two-digit year, so the dropped-date warning can name the cause.
+_SHORT_YEAR_DATE = re.compile(r'^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?'
+                              r'\d{1,2}([-/.])\d{1,2}\1\d{2}(?=$|[\sT,])', re.IGNORECASE)
 EARLIEST, LATEST = pd.Timestamp('1990-01-01'), pd.Timestamp('2100-12-31 23:59:59')
 
 
@@ -332,7 +334,7 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     short_year = combined['Created'].astype(str).str.match(_SHORT_YEAR_DATE)
     df = normalize(combined)
     rep.unparsed_dates = int(df['Created'].isna().sum())
-    rep.short_year_dates = int((df['Created'].isna() & short_year.reindex(df.index, fill_value=False)).sum())
+    rep.short_year_dates = int((df['Created'].isna() & short_year).sum())
     df = df[df['Created'].notna()]
     rep.coverage = coverage(df)
     rep.gaps = gaps(rep.coverage)

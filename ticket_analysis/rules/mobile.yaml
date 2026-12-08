@@ -7,7 +7,7 @@ category_map:
   Enrollment: [Mobile Enrollment]
   Compliance: [Mobile Compliance]
 generic_categories: [Mobile MDM, '']
-# Chatting with support or the help desk is how the ticket arrived, not a chat app problem.
+# Chatting with support, IT or the help desk is how the ticket arrived, not a chat app problem.
 keyword_rules:
   - {theme: Sign-in & MFA,         pattern: '(?i)\bsign(?:ed|ing)? ?in(?:to|s)?\b|\blog(?:ged|ging)? ?in(?:to|s)?\b|\bmfa\b|authenticator|passcode|one-time code|2fa'}
   - {theme: Mail & chat apps,      pattern: '(?i)\be-?mail|outlook|mail app|teams|\bchat(?:s|ting)?\b(?! with (?:support|it\b|the help ?desk))'}

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 79
+Current category / sweep: bugs 72
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -214,6 +214,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 70 | 17 | 17 | 0 | no |
 | 2 | code quality | 78 | 9 | 9 | 0 | no |
 | 2 | bugs | 71 | 9 | 9 | 0 | no |
+| 2 | code quality | 79 | 8 | 8 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1337,6 +1338,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - 30 corpus cases and one load test added
 - Reviewer wrote three synthetic analysis pickles into the gitignored .cache (wrong env var name); removed; prune_cache may have dropped earlier cached runs, which recompute on next load
 - No crashes found on one-ticket, one-day, one-theme, mobile-only or blank-column exports
+- 0 synthetic ticket changes; 858 tests pass; check PASS
+
+### S2 code quality #79
+- themes.yaml exclusions comment lists what the patterns hold (status menu/indicator, SD and CF readers go to Hardware, patch cords, every office-the-place form)
+- Account pattern: lock screen, lockout and locked out joined as one alternative
+- mobile.yaml comment names chat with IT
+- changelog example-13 note no longer claims the status-of exclusion fired after 'status of'; example-14 note adds indicator and SD readers and states which status forms the exclusion covers
+- load.py _SHORT_YEAR_DATE matches _NUMERIC_DATE (weekday prefix only, same separator twice) with a why comment; needless reindex dropped; problem line parenthesised
 - 0 synthetic ticket changes; 858 tests pass; check PASS
 
 ## Plan and milestones

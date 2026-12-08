@@ -50,9 +50,10 @@ ignore_patterns:
 # \blog(?:ged|ging)? ?in(?:to|s)?\b, \b(?:hard)?wired\b, \bloginwindow\b).
 # Phrases that hold a keyword but mean something else are excluded next to it: SD card reader, notification badge,
 # pin to the dock or taskbar, update display or user name, accounts payable, screen sharing or recording,
-# refresh token, Activity Monitor, wired headphones or earbuds, status of the battery, FileVault or disk,
-# a status bar, light or icon, memory or camera card readers, patch cables and panels, office the place
-# (in the office, home office, office printer), login and lock screens, an updated password or phone number.
+# refresh token, Activity Monitor, wired headphones or earbuds, status of the (or my) battery, FileVault or disk,
+# a status bar, light, icon, menu or indicator, SD, memory, camera and CF card readers (Hardware takes them),
+# patch cables, panels and cords (Network takes them), office the place (in, at the or home office; office
+# printer, desk, network, Wi-Fi, monitor, dock or move), login and lock screens, an updated password or phone number.
 # Order matters: Printing stays above Network so a network printer is a printing ticket.
 # A text that starts with "Status" asks for one ("Status?", "Status of INC..."); "Status: ..." is a form field.
 # The Rule tuning keyword table rewrites this file without comments; the Raw YAML tab keeps them.
@@ -69,7 +70,7 @@ keyword_rules:
   - {theme: Backup,                              pattern: '(?i)backup'}
   - {theme: 'Hardware, peripherals & refresh',     pattern: '(?i)\b(?:un|re)?dock(?:s|ed|ing)?\b|(?:sd|memory|camera|cf) card ?reader|keyboard|(?<!login )(?<!lock )\bscreens?\b(?![ -](?:shar|record))|battery|\brefresh(?:e[ds])?\b(?![ -]token)|(?<!activity )\bmonitors?\b'}
   - {theme: Other applications,                  pattern: '(?i)pdf|browser|software'}
-  - {theme: Account lockout & password reset,    pattern: '(?i)\baccounts?\b(?! payable)|password reset|\bloginwindow\b|\block ?screen|\blocked out\b|\blockout\b|\blog(?:ged|ging)? ?(?:in|on)(?:to|s)?\b|\bsign(?:ed|ing)? ?in(?:to|s)?\b'}
+  - {theme: Account lockout & password reset,    pattern: '(?i)\baccounts?\b(?! payable)|password reset|\bloginwindow\b|\block(?: ?screen|out\b|ed out\b)|\blog(?:ged|ging)? ?(?:in|on)(?:to|s)?\b|\bsign(?:ed|ing)? ?in(?:to|s)?\b'}
 
 unclassified_theme: Other / unclassified
 
