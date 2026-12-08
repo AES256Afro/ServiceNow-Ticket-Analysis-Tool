@@ -145,3 +145,18 @@ def test_release_drill_matches_window_count(analyzed, package_rules):
     got = apply_drill(mac, {'theme': theme, 'start': str(ph['window'][0]), 'end': str(ph['window'][-1]),
                             'business_days': True})
     assert len(got) == bt.loc[theme, 'window_tickets']
+
+
+def test_release_switch_uses_each_release_window(reference):
+    """Switching release must load that release's own rollout length, not keep the previous one."""
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at.run()
+    want = {r['name']: r for r in reference['releases']}
+    for name in ('Release Bravo', 'Configuration Change Charlie', 'Release Alpha'):
+        at.selectbox[0].select(name)
+        at.run()
+        assert not at.exception, [e.value for e in at.exception]
+        win = next(n for n in at.number_input if n.label == 'Window business days')
+        assert win.value == want[name]['business_days']
+        vals = {m.label: m.value for m in at.metric}
+        assert vals['Excess tickets in window'] == f"{want[name]['excess_tickets']:+,}"

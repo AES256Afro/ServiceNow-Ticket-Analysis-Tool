@@ -35,7 +35,9 @@ def render():
     else:
         rel = next(r for r in configured if r['name'] == pick)
     baseline_days = c2.number_input('Baseline business days', 5, 60, 20, key='ri_base')
-    window_days = c3.number_input('Window business days', 1, 40, int(rel['rollout_business_days']), key='ri_win')
+    # Keyed per release: one shared key kept the previous release's length after switching.
+    window_days = c3.number_input('Window business days', 1, 40, int(rel['rollout_business_days']),
+                                  key=f'ri_win_{pick}')
     after_days = c4.number_input('After business days', 0, 60, int(baseline_days), key='ri_after')
 
     rel = {**rel, 'rollout_business_days': int(window_days)}

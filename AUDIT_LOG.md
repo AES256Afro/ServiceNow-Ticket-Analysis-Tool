@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #4
+Current category / sweep: usability #4
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -32,6 +32,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 3 | 2 | 2 | 0 | no |
 | 1 | design | 4 | 3 | 3 | 0 | no |
 | 1 | quality of life | 4 | 3 | 3 | 0 | no |
+| 1 | function | 4 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -109,6 +110,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Explorer: the selected ticket's full text appeared below the CSV controls, so reading a ticket meant scrolling past the export block. Order is now table, ticket detail, then "Export these tickets".
 - Explorer had no one-step way to clear its own search and filters; added "Clear explorer filters".
 - Explorer showed cleaned work notes but not cleaned additional comments, though tags read both. One expander now shows both, labelled as what the tag rules read.
+
+### S1 function #4
+- Release impact: the "Window business days" input used one widget key for every release, so after switching from Alpha (8 days) to Bravo (9) or Charlie (7) the screen kept 8 days and showed wrong rates and excess. The input is now keyed per release. Test `test_release_switch_uses_each_release_window` walks Bravo, Charlie, Alpha and matches each to `reference_results.json` (+145, +45, +47).
 
 ## Plan and milestones
 
