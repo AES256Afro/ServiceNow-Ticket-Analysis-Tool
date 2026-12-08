@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 52
+Current category / sweep: bugs 46
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -161,6 +161,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 44 | 7 | 7 | 0 | no |
 | 2 | code quality | 51 | 4 | 4 | 0 | no |
 | 2 | bugs | 45 | 10 | 10 | 0 | no |
+| 2 | code quality | 52 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -892,6 +893,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Bit-flipped cache pickles raised KeyError, AssertionError, NotImplementedError; any exception from unpickling now counts as a damaged entry.
 - Lesser notes done: Export screen with no tickets in the window says so instead of building files of zeros (the CLI already refused); a repeated optional column keeps its first copy, only a repeated required column refuses the file; platform names other than mobile and windows are refused, as the pipeline counts those two by name.
 - 374 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #52
+- Reviewed 351d181. _UNREADABLE had become a one-item tuple (Exception,) named as if it listed specific errors; the two cache reads now say except Exception with the reason beside each. save_rules, _restore, NULL_WORDS, the keyword editor and the CLI _same helper read cleanly. 374 tests, check pass.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

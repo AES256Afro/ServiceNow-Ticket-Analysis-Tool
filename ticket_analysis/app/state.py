@@ -24,10 +24,6 @@ from ..pipeline.run import analyze
 DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
 LAST = 'last_files.pkl'
-# A cut-off, foreign, outdated or bit-flipped pickle can fail inside pandas' own unpickling with almost any
-# exception (KeyError, AssertionError, NotImplementedError among them); the entry is a cache, so any failure
-# means "compute again".
-_UNREADABLE = (Exception,)
 
 
 def rules_dir() -> Path:
@@ -68,7 +64,9 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
         try:
             with open(path, 'rb') as fh:
                 return pickle.load(fh)
-        except _UNREADABLE:
+        # A cut-off, foreign, outdated or bit-flipped pickle can fail inside pandas' own unpickling with almost
+        # any exception (KeyError, AssertionError, NotImplementedError among them); it is a cache, so recompute.
+        except Exception:
             path.unlink(missing_ok=True)  # damaged entry: compute again rather than fail on every load
     df, rep = load_exports(files)
     if df is None:
@@ -141,7 +139,7 @@ def last_files() -> list[tuple[str, bytes]] | None:
     try:
         with open(path, 'rb') as fh:
             return pickle.load(fh)
-    except _UNREADABLE:
+    except Exception:  # damaged like a cache entry above; the user just picks the files again
         return None
 
 
