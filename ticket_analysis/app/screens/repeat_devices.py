@@ -57,7 +57,7 @@ def render():
         pairs = M.followup_pairs(d)
         counts = pairs.groupby(['from', 'to']).size().sort_values(ascending=False)
         pick = st.selectbox('Show the pairs for', [None] + list(counts.index), key='rd_pair',
-                            format_func=lambda k: 'Choose a cell…' if k is None else f'{k[0]} → {k[1]} ({counts[k]:,})')
+                            format_func=lambda k: 'Choose a pair…' if k is None else f'{k[0]} → {k[1]} ({counts[k]:,})')
         if pick:
             state.table(pairs[(pairs['from'] == pick[0]) & (pairs['to'] == pick[1])])
         with st.expander('Matrix as a table'):

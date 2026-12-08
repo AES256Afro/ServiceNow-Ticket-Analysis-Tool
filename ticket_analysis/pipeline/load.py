@@ -135,11 +135,11 @@ ASSET_PLACEHOLDERS = {'', '-', '--', '?', 'unknown', 'tbd', 'tba', 'none', 'null
 def split_asset(asset: str) -> tuple[str, str]:
     """(asset ID, model). The ID is upper-cased: exports mix 'mac-000001' and 'MAC-000001' for one device."""
     asset = asset or ''
-    a, m = (asset.split(' - ', 1) if ' - ' in asset else (asset, asset))
+    a, m = asset.split(' - ', 1) if ' - ' in asset else (asset, asset)
     a, m = a.strip(), m.strip()
-    if a.lower() in ASSET_PLACEHOLDERS:
-        return '', '' if m.lower() in ASSET_PLACEHOLDERS else m
-    return a.upper(), m
+    if m.lower() in ASSET_PLACEHOLDERS:
+        m = ''
+    return ('' if a.lower() in ASSET_PLACEHOLDERS else a.upper()), m
 
 
 def normalize(df: pd.DataFrame) -> pd.DataFrame:

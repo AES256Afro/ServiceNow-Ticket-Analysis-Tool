@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #36
+Current category / sweep: bugs #30
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -129,6 +129,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 28 | 3 | 3 | 0 | no |
 | 2 | code quality | 35 | 1 | 1 | 0 | no |
 | 2 | bugs | 29 | 4 | 4 | 0 | no |
+| 2 | code quality | 36 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -656,6 +657,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - split_asset: filler IDs (Unknown, TBD, -, ?, null and similar) became one shared "device" with a long repeat chain (80% flagged repeat in the reviewer's test). They now count as no asset, which never repeats.
 - Asset IDs are upper-cased, so mac-000001 and MAC-000001 are one device; the typed lookup no longer needs its own case match. Acceptance numbers unchanged.
 - README Repeat devices row updated. Tests: 8 new (7 fail on the old code). 199 pass, check PASS, lint clean.
+
+### S2 code quality #36
+- Reviewed 27b7b6c. split_asset returned `'', '' if ... else m`, which reads as a three-way ambiguity; rewritten as two plain steps (model then ID).
+- The pair picker's placeholder said "Choose a cell…" though cells are no longer clicked; now "Choose a pair…".
+- 199 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
