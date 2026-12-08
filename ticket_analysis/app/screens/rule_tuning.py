@@ -143,7 +143,7 @@ def render():
         b1, b2 = st.columns([1, 1])
         if b1.button('Save rules', type='primary', disabled=not changed):
             try:
-                new = save_rules(draft, state.rules_dir(), ver, note)
+                new = save_rules(draft, state.rules_dir(), ver, note, base_version=rules.version)
                 st.session_state['rules'] = new
                 st.session_state.pop('draft_texts', None)
                 _reset_editors()

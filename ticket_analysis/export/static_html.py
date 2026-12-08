@@ -19,7 +19,7 @@ from ..pipeline.releases import markers as release_markers
 from .common import ExportContext
 
 VERSION_TOKEN, GENERATED_TOKEN = 'RULESVERSIONTOKEN', 'GENERATEDTOKEN'
-ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
+ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b', re.IGNORECASE)
 INK, MUTED, BAR, GRID, MARK = '#1f2933', '#52606d', '#2f6f9f', '#d9e2ec', '#b44d12'
 
 

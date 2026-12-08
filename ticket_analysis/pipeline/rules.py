@@ -13,7 +13,8 @@ import yaml
 REQUIRED_FILES = ('themes', 'tags', 'subthemes', 'releases')
 OPTIONAL_FILES = ('mobile',)
 VERSION_LINE = re.compile(r'^version:.*$', re.MULTILINE)
-VERSION_RE = re.compile(r'[\w.\-]+')
+# Starts with a letter or digit: '.' or '..' would name history/ itself or its parent.
+VERSION_RE = re.compile(r'\w[\w.\-]*')
 
 
 class RulesError(ValueError):
@@ -223,11 +224,13 @@ def set_version(text: str, version: str) -> str:
 
 
 def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: str = '',
-               author: str | None = None) -> Rules:
+               author: str | None = None, base_version: str | None = None) -> Rules:
     """Write a new rule version into dest.
 
     The previous files move to dest/history/<old version>/ and an entry goes into
     dest/changelog.yaml, so every saved version can be restored and attributed.
+    base_version is the version the draft was edited from; a save refuses when the folder has moved on since,
+    so one session cannot silently undo another's save.
     """
     dest = Path(dest)
     new_version = new_version.strip()
@@ -240,6 +243,9 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
         old_version = str(yaml.safe_load((dest / 'themes.yaml').read_text()).get('version'))
         if not VERSION_RE.fullmatch(old_version):
             raise RulesError(f'current version {old_version!r} cannot name a history folder; fix themes.yaml first')
+        if base_version is not None and old_version != str(base_version):
+            raise RulesError(f'the rules folder is now at version {old_version}, saved since this draft started from '
+                             f'{base_version}; reload the rules folder and apply the change again')
         if old_version == new_version:
             raise RulesError(f'version {new_version} is already the current version; pick a new one')
         if (dest / 'history' / new_version).exists():
@@ -273,4 +279,7 @@ def history_texts(dest: str | Path, version: str) -> dict[str, str]:
 
 def history_versions(dest: str | Path) -> list[str]:
     h = Path(dest) / 'history'
-    return sorted(p.name for p in h.iterdir() if p.is_dir()) if h.exists() else []
+    # Numbers compare as numbers, so example-10 lists after example-9.
+    def key(name):
+        return [(0, int(t), '') if t.isdigit() else (1, 0, t) for t in re.split(r'(\d+)', name)]
+    return sorted((p.name for p in h.iterdir() if p.is_dir()), key=key) if h.exists() else []

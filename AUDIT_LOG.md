@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #30
+Current category / sweep: code quality #37
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -130,6 +130,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 35 | 1 | 1 | 0 | no |
 | 2 | bugs | 29 | 4 | 4 | 0 | no |
 | 2 | code quality | 36 | 2 | 2 | 0 | no |
+| 2 | bugs | 30 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -662,6 +663,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed 27b7b6c. split_asset returned `'', '' if ... else m`, which reads as a three-way ambiguity; rewritten as two plain steps (model then ID).
 - The pair picker's placeholder said "Choose a cell…" though cells are no longer clicked; now "Choose a pair…".
 - 199 pass, check PASS, lint clean.
+
+### S2 bugs #30
+- Privacy: after 27b7b6c a bare lower-case asset ID kept its case as the device model, so the "Device model: mac-012345" filter label no longer matched the upper-cased ID and reached the snapshot, workbook and methodology note. The bare-ID model is now upper-cased with the ID, safe_filters compares upper-cased, and the snapshot's asset-ID check is case-insensitive.
+- Rule tuning: a session saving a draft made from an older version overwrote a save another session had made since (changelog claimed it built on it). save_rules takes base_version and refuses when the folder has moved on; the screen passes the loaded version.
+- Version '.' passed validation and then archived into history/ itself, unrestorable. Versions must start with a letter or digit.
+- history_versions sorts numbers as numbers (example-10 after example-9).
+- Tests: 6 new, all failing on the old code. 205 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

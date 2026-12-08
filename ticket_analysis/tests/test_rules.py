@@ -208,3 +208,26 @@ def test_cache_key_tells_apart_a_line_moved_between_rules_files():
     a = SimpleNamespace(texts={'tags': 'x: 1\nlow: 2\n', 'themes': 'y: 3\n'})
     b = SimpleNamespace(texts={'tags': 'x: 1\n', 'themes': 'low: 2\ny: 3\n'})
     assert _cache_key([], a) != _cache_key([], b)
+
+
+def test_save_refuses_when_another_session_saved_first(tmp_path):
+    from ticket_analysis import DEFAULT_RULES_DIR
+    d = tmp_path / 'rules'
+    shutil.copytree(DEFAULT_RULES_DIR, d)
+    base = load_rules(d)
+    save_rules(dict(base.texts), d, 'b1', base_version=base.version)
+    with pytest.raises(RulesError, match='now at version b1'):
+        save_rules(dict(base.texts), d, 'a1', base_version=base.version)
+    assert load_rules(d).version == 'b1'
+
+
+@pytest.mark.parametrize('bad', ['.', '..', '-x'])
+def test_version_must_start_with_a_letter_or_digit(tmp_path, package_rules, bad):
+    with pytest.raises(RulesError):
+        save_rules(dict(package_rules.texts), tmp_path / 'r', bad)
+
+
+def test_history_lists_versions_in_number_order(tmp_path):
+    for v in ('example-10', 'example-9', 'example-2'):
+        (tmp_path / 'history' / v).mkdir(parents=True)
+    assert history_versions(tmp_path) == ['example-2', 'example-9', 'example-10']

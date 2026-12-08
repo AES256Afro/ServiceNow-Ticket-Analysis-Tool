@@ -32,7 +32,7 @@ def safe_filters(filters: list[str], full: pd.DataFrame) -> list[str]:
     for f in filters:
         label, sep, values = f.partition(': ')
         if sep:
-            f = label + sep + ', '.join('[ASSET]' if v in ids else v for v in values.split(', '))
+            f = label + sep + ', '.join('[ASSET]' if v.upper() in ids else v for v in values.split(', '))
         out.append(scrub(f))
     return out
 

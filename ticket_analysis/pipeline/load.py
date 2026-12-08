@@ -135,7 +135,8 @@ ASSET_PLACEHOLDERS = {'', '-', '--', '?', 'unknown', 'tbd', 'tba', 'none', 'null
 def split_asset(asset: str) -> tuple[str, str]:
     """(asset ID, model). The ID is upper-cased: exports mix 'mac-000001' and 'MAC-000001' for one device."""
     asset = asset or ''
-    a, m = asset.split(' - ', 1) if ' - ' in asset else (asset, asset)
+    # With no model part the model is the ID itself, upper-cased with it so exports can recognise and hide it.
+    a, m = asset.split(' - ', 1) if ' - ' in asset else (asset, asset.upper())
     a, m = a.strip(), m.strip()
     if m.lower() in ASSET_PLACEHOLDERS:
         m = ''

@@ -317,3 +317,11 @@ def test_cli_refuses_a_hard_link_or_other_case_of_an_input(tmp_path, capsys):
     if (tmp_path / 'EXP.xlsx').exists():  # case-insensitive filesystem, as on macOS by default
         assert main(['methodology', '--export', str(src), '--out', str(tmp_path / 'EXP.xlsx')]) == 2
     assert src.read_bytes() == before
+
+
+def test_lower_case_asset_id_hidden_in_filter_labels():
+    from ticket_analysis.pipeline.load import split_asset
+    aid, model = split_asset('mac-012345')
+    full = pd.DataFrame({'asset_id': [aid]})
+    assert safe_filters([f'Device model: {model}'], full) == ['Device model: [ASSET]']
+    assert safe_filters(['Device model: mac-012345'], full) == ['Device model: [ASSET]']
