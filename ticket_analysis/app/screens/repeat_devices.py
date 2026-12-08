@@ -9,6 +9,10 @@ from ...pipeline import metrics as M
 from .. import charts, state
 
 
+def _keep_asset():
+    st.session_state['rd_asset_value'] = st.session_state['rd_asset']
+
+
 def render():
     st.title('Repeat devices')
     st.caption('The asset ID stands in for the user, because exports have no caller column.')
@@ -72,12 +76,19 @@ def render():
 
     st.subheader('Ticket timeline for one asset')
     assets = top['asset_id'].tolist()
-    # A selected row picks the asset; otherwise the last pick comes back after a drill to the explorer.
-    # Unkeyed on purpose: a new index (another row selected) has to redraw the box with that asset.
-    pre = top.iloc[sel_rows[0]]['asset_id'] if sel_rows else st.session_state.get('rd_asset_value')
-    asset = st.selectbox('Asset (top assets; select a row above to pick one)', assets,
-                         index=assets.index(pre) if pre in assets else 0) if assets else None
-    st.session_state['rd_asset_value'] = asset
+    # The box is keyed and refilled from rd_asset_value on every run (as theme_detail does), so a pick survives a
+    # drill to the explorer. A newly selected table row overrides it once; a row that stays selected does not
+    # undo later picks in the box.
+    row_asset = top.iloc[sel_rows[0]]['asset_id'] if sel_rows else None
+    if row_asset is not None and row_asset != st.session_state.get('rd_row_asset'):
+        st.session_state['rd_asset_value'] = row_asset
+    st.session_state['rd_row_asset'] = row_asset
+    asset = None
+    if assets:
+        want = st.session_state.get('rd_asset_value')
+        st.session_state['rd_asset'] = want if want in assets else assets[0]
+        asset = st.selectbox('Asset (top assets; select a row above to pick one)', assets, key='rd_asset',
+                             on_change=_keep_asset)
     typed = st.text_input('…or type any asset ID', value=st.session_state.get('rd_typed_value', ''), key='rd_typed',
                           help='Not case-sensitive; a model suffix such as " - Standard Laptop" is ignored.')
     st.session_state['rd_typed_value'] = typed
