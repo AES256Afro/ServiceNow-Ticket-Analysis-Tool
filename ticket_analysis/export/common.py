@@ -28,7 +28,7 @@ def safe_filters(filters: list[str], full: pd.DataFrame, asset_ids: set[str] | N
     A model filter value is an asset ID when the asset field had no " - " model part. asset_ids is every ID
     loaded: a picked model can be an asset that the other filters have removed from `full`.
     """
-    ids = asset_ids if asset_ids is not None else _asset_ids(full)
+    ids = asset_ids if asset_ids is not None else loaded_asset_ids(full)
     out = []
     for f in filters:
         label, sep, values = f.partition(': ')
@@ -38,7 +38,7 @@ def safe_filters(filters: list[str], full: pd.DataFrame, asset_ids: set[str] | N
     return out
 
 
-def _asset_ids(df: pd.DataFrame) -> set[str]:
+def loaded_asset_ids(df: pd.DataFrame) -> set[str]:
     return set(df['asset_id'].unique()) - {''} if 'asset_id' in df else set()
 
 
@@ -64,7 +64,7 @@ class ExportContext:
               filters: list[str] | None = None, data_range: list | None = None,
               asset_ids: set[str] | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
-        ids = asset_ids if asset_ids is not None else _asset_ids(full)
+        ids = asset_ids if asset_ids is not None else loaded_asset_ids(full)
         df = window(full, start, end)
         first, last = (full['Created'].min().date(), full['Created'].max().date()) if len(full) else (None, None)
         s = pd.Timestamp(start).date() if start else first

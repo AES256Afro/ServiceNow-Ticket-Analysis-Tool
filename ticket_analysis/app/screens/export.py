@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from ...export.common import ExportContext
+from ...export.common import ExportContext, loaded_asset_ids
 from ...export.methodology import methodology_note
 from ...export.static_html import SnapshotPrivacyError, build_snapshot
 from ...export.workbook import build_workbook
@@ -23,7 +23,7 @@ def render():
                               filters=state.active_filters(),
                               data_range=state.coverage(),
                               # From all loaded data: a model filter can name an asset the other filters dropped.
-                              asset_ids=set(full['asset_id']) - {''})
+                              asset_ids=loaded_asset_ids(full))
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}.')

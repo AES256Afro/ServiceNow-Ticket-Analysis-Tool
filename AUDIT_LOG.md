@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 66
+Current category / sweep: bugs 59
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -188,6 +188,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 57 | 1 | 1 | 0 | no |
 | 2 | code quality | 65 | 3 | 3 | 0 | no |
 | 2 | bugs | 58 | 4 | 4 | 0 | no |
+| 2 | code quality | 66 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1068,6 +1069,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - scripts/screenshots.py ran the app on the project's .cache, so a screenshot run replaced "Reopen last files" with the sample and could prune cached runs. CACHE_DIR now honours TICKET_ANALYSIS_CACHE, and the script points it at its temporary folder.
 - The generator docstring said the default was --seed 42, but the code and the bundled files use seed 7. It now says seed 7 and warns that writing to synthetic_data/ replaces the bundled files.
 - Clean per the reviewer: setup.sh and run.sh quoting, the 127.0.0.1 bind and venv reuse, Load data with duplicate, renamed and mixed files, line endings and thresholds in template cleaning, and the other snapshot label paths.
+
+### S2 code quality #66
+- The Export screen built the loaded asset-ID set by hand (`set(full['asset_id']) - {''}`) next to a private helper in export/common.py doing the same. The helper is now public as loaded_asset_ids and the screen calls it.
+- run.py tested `col in applies_to` on every row of both note fields. A small `notes(col)` helper now picks the cleaner or the plain-text conversion once per field.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

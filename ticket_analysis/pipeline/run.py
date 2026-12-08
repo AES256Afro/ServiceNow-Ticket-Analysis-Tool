@@ -80,9 +80,10 @@ def analyze(df: pd.DataFrame, rules: Rules,
     tmpl = find_template_lines(out, tc)
     cleaner = Cleaner(tmpl, tc)
     tagger = Tagger(rules.tags)
-    cleaned = tc['applies_to']
-    wn = [cleaner(v) if 'Work notes' in cleaned else str(v or '') for v in out['Work notes']]
-    ac = [cleaner(v) if 'Additional comments' in cleaned else str(v or '') for v in out['Additional comments']]
+    def notes(col: str) -> list[str]:
+        clean = cleaner if col in tc['applies_to'] else (lambda v: str(v or ''))
+        return [clean(v) for v in out[col]]
+    wn, ac = notes('Work notes'), notes('Additional comments')
     tag_text = [f'{c}\n{w}\n{a}' for c, w, a in zip(out['Close notes'], wn, ac)]
     tagged = [tagger(t) for t in tag_text]
     out['clean_work_notes'] = wn
