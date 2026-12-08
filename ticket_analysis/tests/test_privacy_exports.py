@@ -409,6 +409,11 @@ def test_scrubbed_url_keeps_its_delimiter_and_quote():
     ('https://jsmith:Secr3t@intranet.corp/x', 'https://[URL_USER]@intranet.corp/x'),
     ('smb://CORP;jsmith:pw@fs01/share', 'smb://[URL_USER]@fs01/share'),
     ('ftp://anon@files.corp/pub', 'ftp://[URL_USER]@files.corp/pub'),
+    ('https://svc:P@ssw0rd@intranet/app', 'https://[URL_USER]@intranet/app'),
+    ('https://user@CORP:pw@host/', 'https://[URL_USER]@host/'),
+    ('1.https://admin:Secret@intranet/x', '1.https://[URL_USER]@intranet/x'),
+    ('--https://admin:Secret@intranet/x', '--https://[URL_USER]@intranet/x'),
+    ("https://jsmith:it's@host/", 'https://[URL_USER]@host/'),
     ('see https://intranet/x and mail jsmith@corp.com', 'see https://intranet/x and mail [EMAIL]'),
 ])
 def test_url_user_and_password_scrubbed(text, want):
@@ -543,3 +548,16 @@ def test_cli_refuses_a_new_file_in_the_rules_folder(tmp_path, capsys):
 def test_legacy_windows_profile_path():
     assert scrub(r'C:\Documents and Settings\jsmith\Desktop') == r'C:\Documents and Settings\[USER_PATH]\Desktop'
     assert scrub(r'C:\Documents and Settings\All Users\x') == r'C:\Documents and Settings\All Users\x'
+
+
+def test_cli_rules_folder_check_ignores_case(tmp_path, capsys):
+    import shutil
+    from ticket_analysis import DEFAULT_RULES_DIR
+    from ticket_analysis.__main__ import _main
+    rules = tmp_path / 'rcli'
+    shutil.copytree(DEFAULT_RULES_DIR, rules)
+    if not (tmp_path / 'RCLI').exists():
+        pytest.skip('case-sensitive file system')
+    out = tmp_path / 'RCLI' / 'mobile_new.yaml'
+    assert _main(['methodology', '--export', str(EXPORT), '--rules', str(rules), '--out', str(out)]) == 2
+    assert 'rules folder' in capsys.readouterr().err

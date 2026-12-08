@@ -270,3 +270,41 @@ def test_theme_names_must_be_text(package_rules):
     texts['themes'] = texts['themes'].replace(f'{first}:', '2031:', 1)
     with pytest.raises(RulesError, match="2031 is not text"):
         rules_from_texts(texts)
+
+
+def test_tag_names_must_be_text(package_rules):
+    texts = dict(package_rules.texts)
+    first = next(iter(yaml.safe_load(texts['tags'])['tags']))
+    texts['tags'] = texts['tags'].replace(f'{first}:', 'yes:', 1)
+    with pytest.raises(RulesError, match='True is not text'):
+        rules_from_texts(texts)
+
+
+@pytest.mark.parametrize('fail_at', [1, 3])
+def test_failed_write_leaves_the_folder_at_the_old_version(tmp_path, package_rules, monkeypatch, fail_at):
+    import os
+    from ticket_analysis.pipeline import rules as R
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1', note='first')
+    before = {p.name: p.read_bytes() for p in d.glob('*.yaml')}
+    calls, real = [], os.replace
+
+    def flaky(a, b):
+        calls.append(b)
+        if len(calls) == fail_at:
+            raise OSError(28, 'No space left on device')
+        real(a, b)
+    monkeypatch.setattr(R.os, 'replace', flaky)
+    with pytest.raises(RulesError, match='still at version v1'):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    assert {p.name: p.read_bytes() for p in d.glob('*.yaml')} == before
+    assert load_rules(d).version == 'v1'
+    assert history_versions(d) == []
+    assert not list(d.glob('.*.tmp'))
+
+
+def test_platform_names_are_the_two_the_pipeline_knows(package_rules):
+    texts = dict(package_rules.texts)
+    texts['themes'] = texts['themes'].replace('- platform: windows', '- platform: Windows', 1)
+    with pytest.raises(RulesError, match="'Windows' is not one of mobile, windows"):
+        rules_from_texts(texts)

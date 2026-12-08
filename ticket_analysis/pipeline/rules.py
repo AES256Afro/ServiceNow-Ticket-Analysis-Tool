@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import datetime as dt
 import getpass
+import os
 import re
 import shutil
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -103,7 +105,11 @@ def _structure_problems(r: Rules) -> list[str]:
     if _shape(problems, 'themes.yaml platform', th['platform'], list) and \
             _shape(problems, 'themes.yaml platform_theme', th['platform_theme'], dict):
         for p in th['platform']:
-            if p.get('platform') not in th['platform_theme']:
+            # The pipeline treats these two by name (device sub-themes, the Windows count); another name would
+            # be classified but counted nowhere.
+            if p.get('platform') not in ('mobile', 'windows'):
+                problems.append(f'themes.yaml platform: {p.get("platform")!r} is not one of mobile, windows')
+            elif p.get('platform') not in th['platform_theme']:
                 problems.append(f'themes.yaml platform_theme: no theme for platform {p.get("platform")!r}')
     if th.get('ignore_patterns') is not None and _shape(problems, 'themes.yaml ignore_patterns', th['ignore_patterns'], list):
         for i, pat in enumerate(th['ignore_patterns']):
@@ -122,14 +128,15 @@ def _structure_problems(r: Rules) -> list[str]:
 
 
 def _name_problems(r: Rules) -> list[str]:
-    # YAML reads an unquoted 2031 or true as a number or boolean; a theme name that is not text loads fine and
-    # then breaks sorting and the snapshot's labels.
+    # YAML reads an unquoted 2031 or yes as a number or boolean; a theme or tag name that is not text loads fine
+    # and then breaks sorting and the snapshot's labels.
     th, names = r.themes, []
     names += [('themes.yaml category_map', k) for k in th['category_map'] or {}]
     names += [('themes.yaml keyword_rules theme', kr.get('theme')) for kr in th['keyword_rules']
               if isinstance(kr, dict) and 'theme' in kr]
     names += [(f'themes.yaml platform_theme.{k}', v) for k, v in th['platform_theme'].items()]
     names.append(('themes.yaml unclassified_theme', th['unclassified_theme']))
+    names += [('tags.yaml tags', k) for k in r.tags.get('tags') or {}]
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         names.append(('subthemes.yaml subthemes', theme))
         names += [(f'subthemes.yaml subthemes.{theme} name', e['name']) for e in rules]
@@ -259,8 +266,9 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     # Read before anything is written: a changelog that cannot take the entry must not leave the folder saved
     # at a version the log never mentions.
     log_path = dest / 'changelog.yaml'
+    old_log = log_path.read_text() if log_path.exists() else None
     try:
-        log = (yaml.safe_load(log_path.read_text()) if log_path.exists() else None) or []
+        log = (yaml.safe_load(old_log) if old_log is not None else None) or []
     except yaml.YAMLError as e:
         raise RulesError(f'changelog.yaml cannot be read ({type(e).__name__}); fix or move it first') from None
     if not isinstance(log, list):
@@ -280,25 +288,60 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
         taken = {v.casefold(): v for v in history_versions(dest)}
         if new_version.casefold() in taken:
             raise RulesError(f'version {taken[new_version.casefold()]} already exists in history; pick a new one')
-        archive = dest / 'history' / old_version
-        if archive.exists():
+        if (dest / 'history' / old_version).exists():
             raise RulesError(f'history already holds a version named {old_version}; rename the current version in '
                              'themes.yaml, or move that history folder, before saving')
-        archive.mkdir(parents=True)
-        for n in REQUIRED_FILES + OPTIONAL_FILES:
-            if (dest / f'{n}.yaml').exists():
-                shutil.copy2(dest / f'{n}.yaml', archive / f'{n}.yaml')
-    dest.mkdir(parents=True, exist_ok=True)
-    # An optional file left out of the draft would keep the old version and fail the next load.
-    for n in OPTIONAL_FILES:
-        if n not in stamped:
-            (dest / f'{n}.yaml').unlink(missing_ok=True)
-    for n, t in stamped.items():
-        (dest / f'{n}.yaml').write_text(t)
     log.append({'version': new_version, 'previous': old_version, 'author': author or getpass.getuser(),
                 'saved': dt.datetime.now().isoformat(timespec='seconds'), 'note': note})
-    log_path.write_text(yaml.safe_dump(log, sort_keys=False, allow_unicode=True))
+    files = {f'{n}.yaml': t for n, t in stamped.items()}
+    files['changelog.yaml'] = yaml.safe_dump(log, sort_keys=False, allow_unicode=True)
+    # An optional file left out of the draft would keep the old version and fail the next load.
+    drop = [f'{n}.yaml' for n in OPTIONAL_FILES if n not in stamped]
+    archive = dest / 'history' / old_version if old_version else None
+    temps = []
+    try:
+        if archive:
+            archive.mkdir(parents=True)
+            for n in REQUIRED_FILES + OPTIONAL_FILES:
+                if (dest / f'{n}.yaml').exists():
+                    shutil.copy2(dest / f'{n}.yaml', archive / f'{n}.yaml')
+        dest.mkdir(parents=True, exist_ok=True)
+        # Every file is written in full before any is replaced, so a full disk or a read-only file stops the
+        # save with the folder still at the old version.
+        for name, text in files.items():
+            fd, tmp = tempfile.mkstemp(dir=dest, prefix=f'.{name}.', suffix='.tmp')
+            temps.append((Path(tmp), dest / name))
+            with os.fdopen(fd, 'w') as f:
+                f.write(text)
+        for tmp, target in temps:
+            os.replace(tmp, target)
+        for name in drop:
+            (dest / name).unlink(missing_ok=True)
+    except OSError as e:
+        for tmp, _ in temps:
+            tmp.unlink(missing_ok=True)
+        _restore(dest, archive, log_path, old_log)
+        raise RulesError(f'could not write the rules folder ({e.strerror or e}); it is still at version '
+                         f'{old_version}') from None
     return new_rules
+
+
+def _restore(dest: Path, archive: Path | None, log_path: Path, old_log: str | None) -> None:
+    """Put the folder back as it was before a failed save, as far as the disk allows."""
+    try:
+        if archive and archive.exists():
+            for n in REQUIRED_FILES + OPTIONAL_FILES:
+                saved, live = archive / f'{n}.yaml', dest / f'{n}.yaml'
+                if saved.exists():
+                    if not live.exists() or live.read_bytes() != saved.read_bytes():
+                        shutil.copy2(saved, live)
+                else:
+                    live.unlink(missing_ok=True)
+            shutil.rmtree(archive)
+        if old_log is not None and log_path.read_text() != old_log:
+            log_path.write_text(old_log)
+    except OSError:
+        pass
 
 
 def history_texts(dest: str | Path, version: str) -> dict[str, str]:

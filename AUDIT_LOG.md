@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 45
+Current category / sweep: code quality 52
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -160,6 +160,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 50 | 0 | 0 | 0 | yes |
 | 2 | bugs | 44 | 7 | 7 | 0 | no |
 | 2 | code quality | 51 | 4 | 4 | 0 | no |
+| 2 | bugs | 45 | 10 | 10 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -879,6 +880,18 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed bc94141. The duplicate-header check counted each label against every column; it now uses Index.duplicated.
 - Leftovers from review 44 done here rather than deferred: the cache error tuple also covers TypeError and MemoryError (bit-flipped pickles); the cache key includes the pandas version, so an upgrade misses instead of failing to unpickle; C:\Documents and Settings\<user> is scrubbed like C:\Users\<user>, shared profiles kept. /var/home/<user> is a real home root (Fedora Atomic), so scrubbing it stays.
 - 360 tests, check pass.
+
+### S2 bugs #45
+- Review of bc94141/3aec1ad and the app screens. Seven defects and three lesser notes, all fixed:
+- url_userinfo stopped at the first "@" (P@ssw0rd kept "ssw0rd", user@CORP:pw kept the password) and never started after ".", "-", "+" or a digit ("1.https://"). The log-in now runs to the last "@" before the host, the prefix is the whole scheme run, and an apostrophe inside a word is part of it. A password with "/", "?" or "#" ends the log-in, as in a browser. Linear on 32k cells.
+- keep_default_na=False let "N/A"/"None"/"NULL"/"nan" count as escalations, merge N/A incident numbers as duplicates, escape the low-info check and become asset ID NAN. NULL_WORDS are now blanked in every coded column (Location and free text keep them); a close note that is only a null word is low information; ASSET_PLACEHOLDERS includes NULL_WORDS.
+- Tag names YAML reads as numbers or booleans (2031:, yes:) crashed analyze; _name_problems covers tags.yaml.
+- save_rules wrote file by file, so a failed write left mixed versions and refused every retry. Every file (changelog included) is now written to a temp file before any is replaced; on any OSError the temps go, replaced files are restored from the archive, the archive is removed, and RulesError says the folder is still at the old version.
+- Keyword editor with keyword_rules: [] had no theme/pattern columns and KeyError on apply; columns are named.
+- CLI rules-folder refusal missed RCLI/ for rcli/ on macOS; each parent is compared with samefile.
+- Bit-flipped cache pickles raised KeyError, AssertionError, NotImplementedError; any exception from unpickling now counts as a damaged entry.
+- Lesser notes done: Export screen with no tickets in the window says so instead of building files of zeros (the CLI already refused); a repeated optional column keeps its first copy, only a repeated required column refuses the file; platform names other than mobile and windows are refused, as the pipeline counts those two by name.
+- 374 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

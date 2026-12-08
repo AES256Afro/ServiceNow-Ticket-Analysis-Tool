@@ -25,6 +25,11 @@ def render():
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}.')
+    if not len(ctx.df):
+        # The CLI refuses the same case; a file of zeros would read as a quiet period, not an empty selection.
+        st.info('No tickets in this window and these filters, so there is nothing to export. Widen the window or '
+                'reset the filters in the sidebar.')
+        return
     stamp = f'{ctx.rules.version}_{s}_{e}'
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.

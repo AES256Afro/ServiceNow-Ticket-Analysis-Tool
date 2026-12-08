@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from .load import NULL_WORDS
+
 DEFAULT_LOW_INFO = r'(?i)^\W*(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
 SNIPPET_CHARS = 60
 # The title sits on the same line or the next one; \s* here used to run across blank lines and
@@ -26,7 +28,9 @@ class Tagger:
         return tuple(sorted(found)), evidence
 
     def is_low_information(self, close_notes: str) -> bool:
-        return bool(self.low_info.search(close_notes.strip()))
+        note = close_notes.strip()
+        # "None" or "NULL" as the whole close note says nothing, like an empty one.
+        return bool(self.low_info.search('' if note.lower() in NULL_WORDS else note))
 
 
 def knowledge_articles(raw_notes: str) -> tuple[tuple[str, str], ...]:

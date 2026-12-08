@@ -290,3 +290,28 @@ def test_na_words_stay_text():
     out, _ = load_exports([('na.xlsx', _xlsx(df))])
     assert list(out['Location']) == ['NA', 'None', '']
     assert list(out['Close notes']) == ['N/A', 'NULL', 'fixed']
+
+
+def test_null_words_are_blank_in_coded_columns(example_rules):
+    from ticket_analysis.pipeline.tags import Tagger
+    df = pd.read_excel(EXPORT, dtype=str).head(4)
+    df['Number'] = ['N/A', 'N/A', 'INC0000001', 'INC0000002']
+    df['Time to first escalation'] = ['N/A', 'None', 'NULL', '1 Day']
+    df['Asset'] = ['nan', 'NaN', 'MAC-1 - MacBook', 'none']
+    df['Close notes'] = ['None', 'NULL', 'n/a', 'replaced the battery and tested']
+    df['Location'] = 'NA'
+    out, rep = load_exports([('nulls.xlsx', _xlsx(df))])
+    assert rep.duplicate_numbers == [] and len(out) == 4
+    assert out['escalated'].tolist() == [False, False, False, True]
+    assert out['asset_id'].tolist() == ['', '', 'MAC-1', '']
+    assert (out['Location'] == 'NA').all()
+    tagger = Tagger(example_rules.tags)
+    assert [tagger.is_low_information(c) for c in out['Close notes']] == [True, True, True, False]
+
+
+def test_repeated_optional_column_keeps_first_copy():
+    df = pd.read_excel(EXPORT, dtype=str).head(3)
+    df['Notes'] = 'a'
+    df['Notes '] = 'b'
+    out, rep = load_exports([('notes.xlsx', _xlsx(df))])
+    assert rep.ok and (out['Notes'] == 'a').all()

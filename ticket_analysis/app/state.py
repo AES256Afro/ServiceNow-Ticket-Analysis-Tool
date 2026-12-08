@@ -24,10 +24,10 @@ from ..pipeline.run import analyze
 DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
 LAST = 'last_files.pkl'
-# What reading a cut-off, foreign or outdated pickle raises (old class paths give AttributeError/ImportError).
-# A flipped byte can also surface as a TypeError, or as a huge length that fails with MemoryError.
-_UNREADABLE = (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError, TypeError,
-               MemoryError)
+# A cut-off, foreign, outdated or bit-flipped pickle can fail inside pandas' own unpickling with almost any
+# exception (KeyError, AssertionError, NotImplementedError among them); the entry is a cache, so any failure
+# means "compute again".
+_UNREADABLE = (Exception,)
 
 
 def rules_dir() -> Path:

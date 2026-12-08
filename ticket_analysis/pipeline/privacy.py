@@ -30,9 +30,11 @@ _LISTED_CODE = r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{{{},{}}})'
 _LIST_MARK = r'[ \t]*+(?:[-*•]|\d{1,2}[.)])?[ \t]*+'
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
-    # a dotless host is never an email, and the email pattern would keep the user name. The lookbehind starts
-    # a scheme only at the start of a run of scheme characters, so a long word is read once.
-    'url_userinfo': re.compile(r'((?<![a-z0-9+.-])[a-z][a-z0-9+.-]*+://)(?!\[URL_USER\]@)[^\s/@<>"\'?#]++@',
+    # a dotless host is never an email, and the email pattern would keep the user name. As in a browser, the
+    # log-in runs to the last "@" before the host, so a password with an "@" goes too. The prefix is the whole
+    # run of scheme characters ("1.https://"), read once, so a long word stays linear.
+    'url_userinfo': re.compile(r'((?<![a-z0-9+.-])[a-z0-9+.-]*+://)(?!\[URL_USER\]@)'
+                               r'(?:(?:[^\s/@<>"\'?#]|\'(?=\w))*+@)++',
                                re.IGNORECASE),
     # A query string or fragment can carry a reset or OAuth token (#access_token=); the host and path stay,
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,

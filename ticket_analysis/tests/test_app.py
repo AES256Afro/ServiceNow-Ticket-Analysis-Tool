@@ -424,3 +424,26 @@ def test_release_chart_marks_other_release_in_its_span():
     figs = [json.loads(c.proto.spec) for c in at.get('plotly_chart')]
     notes = [a.get('text', '') for f in figs for a in f.get('layout', {}).get('annotations', [])]
     assert any('Bravo' in n for n in notes)
+
+
+def test_keyword_editor_with_no_rules():
+    import yaml
+    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at.run()
+    rules = at.session_state['rules']
+    th = yaml.safe_load(rules.texts['themes'])
+    th['keyword_rules'] = []
+    at.session_state['draft_texts'] = dict(rules.texts, themes=yaml.safe_dump(th, sort_keys=False))
+    at.run()
+    next(b for b in at.button if b.label == 'Apply keyword rules to draft').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_export_with_no_tickets_offers_nothing_to_build():
+    import datetime as dt
+    day = dt.date(2031, 1, 11)  # a Saturday with no tickets in the synthetic export
+    at = AppTest.from_function(_screen, args=('export', {'window_input': (day, day)}), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not [b for b in at.button if b.label.startswith('Build')]

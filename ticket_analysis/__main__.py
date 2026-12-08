@@ -59,6 +59,13 @@ def main(argv=None):
         return 2
 
 
+def _same(a: Path, b: Path) -> bool:
+    try:
+        return a.exists() and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def _overwrites_input(a) -> str | None:
     """Why the output path would damage an input, if it would."""
     target = getattr(a, 'out', None) or getattr(a, 'json', None)
@@ -68,7 +75,8 @@ def _overwrites_input(a) -> str | None:
     rules = Path(a.rules)
     # Any new file in the rules folder is read on the next load, so an export there breaks it even when the
     # name is new.
-    if rules.is_dir() and t.resolve().is_relative_to(rules.resolve()):
+    # samefile on each parent, as resolve() keeps the typed case and macOS folders ignore it (RULES/ is rules/).
+    if rules.is_dir() and any(_same(parent, rules) for parent in t.resolve().parents):
         return f'the output would go into the rules folder {rules}, which every load reads: {t}'
     if not t.exists():
         return None

@@ -94,11 +94,14 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
         raise
     df.columns = [str(c).strip() for c in df.columns]
     # pandas renames an exact repeat (Description.1), but "Description " and "Description" meet only after the
-    # strip; a column read twice would hand the classifiers a frame instead of a column.
-    dupes = sorted(set(df.columns[df.columns.duplicated()]))
+    # strip; a column read twice would hand the classifiers a frame instead of a column. A repeated column the
+    # tool reads is refused, since either copy could be the right one; any other keeps its first copy.
+    repeated = df.columns.duplicated()
+    dupes = sorted(set(df.columns[repeated]) & set(REQUIRED_COLUMNS))
     if dupes:
         raise ValueError('more than one column named ' + ', '.join(f'"{c}"' for c in dupes)
                          + ': rename or delete the extra one in Excel')
+    df = df.loc[:, ~repeated]
     # Fully blank rows between blocks of data are layout, not tickets with a bad date.
     return df.dropna(how='all').reset_index(drop=True), name or 'upload.xlsx'
 
@@ -134,9 +137,12 @@ def parse_created(values: pd.Series) -> pd.Series:
     return pd.to_datetime(s.map(_one_timestamp), errors='coerce')
 
 
+# Words pandas would have read as missing. read_export keeps them as text (an NA site, "None" in a note), so
+# normalize blanks them in the coded columns, where they can only mean "no value".
+NULL_WORDS = {'n/a', 'na', 'none', 'null', 'nan', '#n/a', '<na>'}
 # Filler some service desks type when the asset is unknown. Left as an ID, every such ticket would be one
-# "device" with a long repeat chain. read_export keeps such words as text, so they are listed here.
-ASSET_PLACEHOLDERS = {'', '-', '--', '?', 'unknown', 'tbd', 'tba', 'none', 'null', 'n/a', 'na', 'not available'}
+# "device" with a long repeat chain.
+ASSET_PLACEHOLDERS = NULL_WORDS | {'', '-', '--', '?', 'unknown', 'tbd', 'tba', 'not available'}
 
 
 def split_asset(asset: str) -> tuple[str, str]:
@@ -154,6 +160,9 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     for c in REQUIRED_COLUMNS:
         if c != 'Created':
             df[c] = df[c].fillna('').astype(str)
+            # Location keeps NA (North America); free text keeps what was written.
+            if c not in TEXT_COLUMNS and c != 'Location':
+                df[c] = df[c].mask(df[c].str.strip().str.lower().isin(NULL_WORDS), '')
     df['Number'] = df['Number'].str.strip()
     # Element-wise parsing: a format inferred from the first row would turn every row in another
     # format into NaT. A UTC offset is dropped and the local wall time kept, as for naive rows,

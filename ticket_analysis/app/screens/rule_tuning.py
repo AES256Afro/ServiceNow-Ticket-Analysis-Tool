@@ -74,7 +74,8 @@ def render():
                    'Applying rewrites themes.yaml without its comments.')
         try:
             th = yaml.safe_load(draft['themes'])
-            kw = pd.DataFrame(th['keyword_rules'])
+            # Named columns, so an empty rule list still gives an editor that can take new rows.
+            kw = pd.DataFrame(th['keyword_rules'], columns=['theme', 'pattern'])
         except (yaml.YAMLError, KeyError, TypeError) as e:
             st.error(f'themes.yaml in the draft cannot be read: {e}. Fix it in the Raw YAML tab or discard the draft.')
             th, kw = None, pd.DataFrame(columns=['theme', 'pattern'])
