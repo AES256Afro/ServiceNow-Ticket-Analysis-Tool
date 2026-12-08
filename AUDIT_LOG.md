@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #10
+Current category / sweep: code quality #16
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -89,6 +89,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | security | 9 | 0 | 0 | 0 | yes |
 | 2 | code quality | 14 | 1 | 1 | 0 | no |
 | 2 | code quality | 15 | 0 | 0 | 0 | yes |
+| 2 | bugs | 10 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -411,6 +412,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #15
 - Read acceptance.py, labels.py, charts.py and the AST lint (unused names, bare except): nothing to change. Clean (1 of 3).
+
+### S2 bugs #10
+- breakdown() with no baseline day in the data (custom date near the data start, or a release whose baseline predates the export) used a 0 baseline rate and called every window ticket excess (104 for a custom change at the first day) while the headline said n/a. It now returns an empty table, as for an empty window.
+- Rule tuning preview compared only theme, sub-theme and tag counts, so a mobile.yaml or low_information_pattern edit showed 0 / 0 / 0 (58 mobile tickets actually moved). Two more counts: mobile theme and low-information flag changes.
+- check --json carries a seconds key the reference lacks; left as is (timing, excluded from the exact comparison in test_acceptance).
+- 2 tests added (112 total).
 
 ## Plan and milestones
 

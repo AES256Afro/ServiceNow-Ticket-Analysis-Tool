@@ -177,3 +177,11 @@ def test_release_uses_the_loaded_range_not_the_filtered_subset():
     rel = [{'name': 'R', 'start': '2031-03-10', 'rollout_business_days': 5}]
     row = release_impact(sub, rel, 20, data_range=(dt.date(2031, 1, 1), dt.date(2031, 3, 31))).iloc[0]
     assert row['business_days'] == 5 and row['baseline_days'] == 20
+
+
+def test_breakdown_without_a_baseline_is_empty(analyzed):
+    out, _ = analyzed
+    mac = out[out['platform'] == 'macOS']
+    lo, hi = out['Created'].min().date(), out['Created'].max().date()
+    rel = {'name': 'Custom change', 'start': lo, 'rollout_business_days': 5}
+    assert breakdown(mac, rel, [rel], 'theme', 20, data_range=(lo, hi)).empty

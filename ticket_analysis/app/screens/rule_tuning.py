@@ -47,7 +47,10 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
     tag_delta = pd.DataFrame({'current': old_tags, 'draft': new_tags}).fillna(0).astype(int)
     tag_delta['change'] = tag_delta['draft'] - tag_delta['current']
     tag_delta = tag_delta[tag_delta['change'] != 0].rename_axis('tag').reset_index()
-    return int(moved.sum()), int(sub_moved.sum()), flows, sample, tag_delta
+    # Changes the theme/tag summary does not show: a mobile.yaml or low-information edit only moves these.
+    other = {'Mobile theme': int((df['mobile_theme'] != new['mobile_theme']).sum()),
+             'Low-information flag': int((df['low_info'] != new['low_info']).sum())}
+    return int(moved.sum()), int(sub_moved.sum()), flows, sample, tag_delta, other
 
 
 def render():
@@ -112,11 +115,13 @@ def render():
             st.info('Edit the draft in the first two tabs, then preview here.')
         else:
             try:
-                moved, sub_moved, flows, sample, tag_delta = preview(df, draft)
+                moved, sub_moved, flows, sample, tag_delta, other = preview(df, draft)
             except RulesError as e:
                 st.error(str(e))
                 st.stop()
-            c = st.columns(3)
+            c = st.columns(5)
+            c[3].metric('Tickets whose mobile theme changes', f'{other["Mobile theme"]:,}')
+            c[4].metric('Tickets whose low-information flag changes', f'{other["Low-information flag"]:,}')
             c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
                         delta_color='off', delta_arrow='off')
             c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')

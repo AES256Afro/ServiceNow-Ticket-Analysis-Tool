@@ -127,8 +127,8 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
         sub = df[day.isin(set(ph[phase]))]
         counts[phase] = sub.groupby(by).size()
     t = pd.DataFrame(counts).fillna(0)
-    if not ph['window']:
-        # No window day inside the data: nothing to compare, as in release_impact.
+    if not ph['window'] or not ph['baseline']:
+        # No window or no baseline day inside the data: nothing to compare, as in release_impact.
         return pd.DataFrame(columns=by + ['baseline_tickets', 'window_tickets', 'baseline_per_day', 'window_per_day',
                                           'pct_change', 'excess_tickets'])
     nb, nw = max(len(ph['baseline']), 1), len(ph['window'])

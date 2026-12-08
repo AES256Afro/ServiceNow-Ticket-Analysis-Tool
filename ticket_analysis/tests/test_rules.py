@@ -33,7 +33,7 @@ def test_rule_order_matters(raw, example_rules, truth):
     after = score(new_out, swapped, truth, exp, 0)['theme_accuracy']
     assert after < before
 
-    moved, _, flows, sample, _ = preview(add_repeat_flags(base_out), _swap_first_two(example_rules.texts))
+    moved, _, flows, sample, _, _ = preview(add_repeat_flags(base_out), _swap_first_two(example_rules.texts))
     assert moved > 0
     assert flows['tickets'].sum() == moved
     assert set(flows['to']) >= {'Account lockout & password reset'}
@@ -143,3 +143,12 @@ def test_null_optional_lists_are_accepted(package_rules):
     t['themes'] = t['themes'].replace('always_drop_patterns:', 'always_drop_patterns:\n  old_drop:', 1)
     t['mobile'] = t['mobile'].replace('keyword_rules:', 'keyword_rules:\nold_rules:', 1)
     rules_from_texts(t)
+
+
+def test_preview_reports_mobile_theme_changes(analyzed, package_rules):
+    out, _ = analyzed
+    mb = yaml.safe_load(package_rules.texts['mobile'])
+    mb['keyword_rules'].insert(0, {'theme': 'Sign-in & MFA', 'pattern': '(?i).'})
+    draft = dict(package_rules.texts, mobile=yaml.safe_dump(mb, sort_keys=False))
+    *_, other = preview(add_repeat_flags(out), draft)
+    assert other['Mobile theme'] > 0
