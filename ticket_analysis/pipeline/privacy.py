@@ -20,20 +20,31 @@ PII_PATTERNS = {
 # (?!\[...\]) guards let check_snapshot rescan scrubbed text without matching a placeholder.
 SCRUB_PATTERNS = {
     # A query string can carry a reset token or session id; the host and path stay, they name the service.
-    'url_query': re.compile(r'(\bhttps?://[^\s?#<>"]+)\?(?!\[URL_QUERY\])[^\s#<>"]+', re.IGNORECASE),
-    # The folder after a home or profile root is the account name.
-    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)(?!\[USER_PATH\])'
+    # The path stops before another "://", so a cell of pasted URLs is scanned once, not once per URL.
+    # A ServiceNow KB link keeps its article number: it is a document, not a person.
+    'url_query': re.compile(r'(\bhttps?://(?:[^\s?#<>":]|:(?!//))++)\?(?!\[URL_QUERY\]|sysparm_article=KB\d+\b(?![=&]))'
+                           r'[^\s#<>"]+', re.IGNORECASE),
+    # The folder after a home or profile root is the account name; the shared system folders are not.
+    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
+                           r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"<>]|$))'
                            r'[^\s/\\<>"]+', re.IGNORECASE),
     # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it.
     'account': re.compile(r'(?<![\w.+-])[\w.+-]+@[A-Z][A-Z0-9-]{1,14}\b(?!\.\w)'),
-    'mac_address': re.compile(r'(?<![\w:-])[0-9a-f]{2}([:-])[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}(?![\w:-])', re.IGNORECASE),
-    'ip': re.compile(r'(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\d)'
-                     # IPv6 needs "::" or eight groups, so a clock time (10:30:45) never matches.
-                     r'|(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?![\w:])',
-                     re.IGNORECASE),
-    # Only a labelled serial: a bare 12-character code is as likely a model or error code.
-    'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n)\s*[:#]?\s*)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b',
-                         re.IGNORECASE),
+    # Colon form also without leading zeros, as macOS arp prints it (a4:83:e7:1:2:3).
+    'mac_address': re.compile(r'(?<![\w:-])(?:[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5})'
+                              r'(?![\w:-])', re.IGNORECASE),
+    'ip': re.compile(
+        # IPv4-mapped IPv6 first (::ffff:192.0.2.1), or the IPv6 branch would stop at the first octet.
+        r'(?<![\w:])(?=[0-9a-f:]*::)[0-9a-f:]*:(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)'
+        r'|(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\d)'
+        # IPv6 needs "::" or eight groups, so a clock time (10:30:45) never matches; it needs a digit and cannot
+        # end on ":", so "Status :: Closed", "cafe::" and "12:00::" stay text.
+        r'|(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?<!:)'
+        r'(?![\w:])', re.IGNORECASE),
+    # Only a labelled serial: a bare 12-character code is as likely a model or error code. Up to 40 characters
+    # may sit between label and value ("Serial Number (system): ", "serial number of the device is ").
+    'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))[^\n]{0,40}?)'
+                         r'\b(?=[A-Z]*\d)[A-Z0-9]{8,14}\b', re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
     'email': re.compile(r"(?:mailto:)?(?<![\w.+'%-])[\w.+'%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),

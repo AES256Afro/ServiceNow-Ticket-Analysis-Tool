@@ -177,9 +177,19 @@ def test_more_phone_forms_scrubbed(text):
 @pytest.mark.parametrize('text', ['01.02.2031 12:30', '01-02-2031 12:30', '12-31-2031 20:46:39 - Tech 32',
                                   'macOS 14.4.1 build 23E224', 'Win 10 22H2 19045.3803',
                                   'build 22631.3155', 'Teams 24004.1309.2689.2246', 'at 10:30:45, std::string',
-                                  'Serial number unknown', 'see https://kb.example.com/article/KB0012345'])
+                                  'Serial number unknown', 'see https://kb.example.com/article/KB0012345',
+                                  'Status :: Closed', 'Group: Mac :: Tier 2', 'cafe:: ab::cd Time 12:00::',
+                                  '/Users/Shared/Jamf', r'C:\Users\Public', 'S/N unknown',
+                                  'https://x.service-now.com/kb_view.do?sysparm_article=KB0012345'])
 def test_dates_and_versions_not_scrubbed(text):
     assert scrub(text) == text
+
+
+@pytest.mark.parametrize('cell', ['http://' * 4600, 'http://x.com/a,' * 2200, 'serial ' * 4600, '::' * 16000])
+def test_new_scrub_patterns_stay_fast_on_long_cells(cell):
+    t = time.perf_counter()
+    scrub(cell)
+    assert time.perf_counter() - t < 0.1
 
 
 def test_scrub_is_linear_on_long_unbroken_cells():
@@ -333,7 +343,10 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     ('mac 00:1A:2B:3C:4D:5E', '00:1A:2B:3C:4D:5E'), ('mac 00-1a-2b-3c-4d-5e', '00-1a-2b-3c-4d-5e'),
     ('https://x.example.com/reset?token=abc123SECRET', 'abc123SECRET'), ('Serial C02XK1ABJG5H', 'C02XK1ABJG5H'),
     ('S/N: C02XK1ABJG5H', 'C02XK1ABJG5H'), (r'\\fileserver\home$\jsmith\docs', 'jsmith'),
-    ('/Users/jsmith/Library/Logs', 'jsmith'), (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
+    ('/Users/jsmith/Library/Logs', 'jsmith'), ('::ffff:192.168.5.20', '168.5.20'),
+    ('Serial Number (system): C02XL0GHJGH5', 'C02XL0GHJGH5'), ('SN: C02XL0GHJGH5', 'C02XL0GHJGH5'),
+    ('Serial number of the device is C02XL0GHJGH5', 'C02XL0GHJGH5'), ('arp a4:83:e7:1:2:3', 'e7:1:2'),
+    ('https://x/kb_view.do?sysparm_article=KB0012345&token=abc', 'token=abc'), (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
 ])
 def test_network_ids_paths_and_serials_scrubbed(text, secret):
     out = scrub(text)

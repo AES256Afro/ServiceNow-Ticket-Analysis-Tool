@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #32
+Current category / sweep: code quality #39
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -134,6 +134,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 37 | 1 | 1 | 0 | no |
 | 2 | bugs | 31 | 3 | 3 | 0 | no |
 | 2 | code quality | 38 | 1 | 1 | 0 | no |
+| 2 | bugs | 32 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -690,6 +691,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #38
 - Reviewed d0177f9. Patterns are linear, idempotent and tested. The block comment above SCRUB_PATTERNS still listed only the old detectors and did not say why order and the placeholder guards matter; it now does, and names the four-part-version over-redaction as intended.
 - 221 pass, check PASS.
+
+### S2 bugs #32
+- ::ffff:192.168.5.20 left three octets ([IP].168.5.20); an IPv4-mapped branch now runs first.
+- A bare "::" ("Status :: Closed", "Mac :: Tier 2", "cafe::") became [IP]: the IPv6 branch now needs a digit and cannot end on ":".
+- Serial labels missed: "Serial Number (system):" (macOS System Information), "SN:", "serial number of the device is". Up to 40 characters may now sit between label and value; SN needs a colon or #.
+- url_query was quadratic on cells of pasted URLs (0.38 s at 32k); the path now stops before another "://" and is possessive, 5 ms.
+- /Users/Shared, C:\Users\Public, Default, All Users and Guest are no longer treated as user names; a ServiceNow sysparm_article=KB link keeps its article number unless more query follows.
+- macOS arp MACs without leading zeros (a4:83:e7:1:2:3) now scrubbed.
+- Tests: 17 new cases incl. timing on four adversarial 32k cells. 238 pass, check PASS, lint clean. Reviewer found no problems in export/ (sheet names, formula cells, column widths).
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
