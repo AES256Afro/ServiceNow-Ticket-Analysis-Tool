@@ -9,6 +9,10 @@ from ...pipeline.privacy import scrub
 from .. import charts, state
 
 
+def _keep_theme():
+    st.session_state['td_theme_value'] = st.session_state['td_theme']
+
+
 def render():
     st.title('Theme detail')
     df = state.filtered()
@@ -16,8 +20,15 @@ def render():
     if not themes:
         state.no_match()
         st.stop()
-    pre = (st.session_state.get('drill') or {}).get('theme')
-    theme = st.selectbox('Theme', themes, index=themes.index(pre) if pre in themes else 0)
+    # Options are ordered by count, so a filter change reorders them and Streamlit would rebuild the
+    # widget at the first theme. The choice is kept outside the widget and put back on every run.
+    drilled = (st.session_state.get('drill') or {}).get('theme')
+    if drilled and drilled != st.session_state.get('td_drill_seen'):
+        st.session_state['td_drill_seen'] = drilled
+        st.session_state['td_theme_value'] = drilled
+    want = st.session_state.get('td_theme_value')
+    st.session_state['td_theme'] = want if want in themes else themes[0]
+    theme = st.selectbox('Theme', themes, key='td_theme', on_change=_keep_theme)
     t = df[df['theme'] == theme]
     row = M.theme_table(t).iloc[0]
     c = st.columns(5)

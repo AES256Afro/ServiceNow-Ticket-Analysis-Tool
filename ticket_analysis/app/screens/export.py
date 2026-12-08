@@ -19,6 +19,7 @@ def render():
     base = state.filtered(full, use_window=False)
     ctx = ExportContext.build(base, st.session_state['info'], state.current_rules(), s, e,
                               baseline_days=int(st.session_state.get('ri_base_value', 20)),
+                              after_days=st.session_state.get('ri_after_value'),
                               filters=state.active_filters(),
                               data_range=(full['Created'].min().date(), full['Created'].max().date()))
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
@@ -27,7 +28,7 @@ def render():
     stamp = f'{ctx.rules.version}_{s}_{e}'
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.
-    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, len(ctx.df))
+    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df))
     for k in ('xlsx', 'html'):
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)

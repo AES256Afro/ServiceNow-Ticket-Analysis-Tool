@@ -36,7 +36,8 @@ def methodology_note(ctx: ExportContext) -> str:
    ("Resolved.") and that carry no tag are counted as low-information, not guessed.
 6. Release impact (macOS tickets): rollout window from the release date for the configured number of
    business days ({m['release_window_days']}); baseline is the {m['release_baseline_days']} business days
-   before it, skipping days inside any other release window. Excess = window tickets minus baseline per
+   before it, skipping days inside any other release window; the after phase is the
+   {m['release_after_days']} business days that follow the window. Excess = window tickets minus baseline per
    day times window days. Release baselines use all loaded data, not only the analysis window.
 
 ## Privacy

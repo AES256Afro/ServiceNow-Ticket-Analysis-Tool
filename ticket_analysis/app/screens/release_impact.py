@@ -44,7 +44,9 @@ def render():
     # Keyed per release: one shared key kept the previous release's length after switching.
     window_days = c3.number_input('Window business days', 1, 40, int(rel['rollout_business_days']),
                                   key=f'ri_win_{pick}')
-    after_days = c4.number_input('After business days', 0, 60, int(baseline_days), key='ri_after')
+    after_days = c4.number_input('After business days', 0, 60,
+                                 int(st.session_state.get('ri_after_value', baseline_days)), key='ri_after')
+    st.session_state['ri_after_value'] = int(after_days)
 
     rel = {**rel, 'rollout_business_days': int(window_days)}
     all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
@@ -99,8 +101,9 @@ def render():
                               data_range=(lo_d, hi_d)))
 
     st.subheader('Rollout ranking')
-    st.caption('All configured releases with the baseline length above and each release\'s own window, '
+    st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '
                'ranked by excess tickets.')
-    rank = (rank_releases(release_impact(mac, configured, int(baseline_days), data_range=(lo_d, hi_d)))
+    rank = (rank_releases(release_impact(mac, configured, int(baseline_days), None, int(after_days),
+                                         data_range=(lo_d, hi_d)))
             if configured else pd.DataFrame())
     state.table(rank)

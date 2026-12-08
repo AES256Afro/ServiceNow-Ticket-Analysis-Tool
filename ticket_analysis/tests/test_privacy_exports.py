@@ -200,3 +200,13 @@ def test_cli_export_context_uses_the_whole_export_range(analyzed, package_rules)
     cli = ExportContext.build(o2, info, package_rules).releases()
     app = ExportContext.build(o2, info, package_rules, data_range=rng).releases()
     pd.testing.assert_frame_equal(cli, app)
+
+
+def test_export_uses_after_days(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext
+    out, info = analyzed
+    a = ExportContext.build(out, info, package_rules, baseline_days=30).releases()
+    b = ExportContext.build(out, info, package_rules, baseline_days=30, after_days=20).releases()
+    assert ExportContext.build(out, info, package_rules, baseline_days=30, after_days=20).methodology()[
+        'release_after_days'] == 20
+    assert list(a['after_per_day']) != list(b['after_per_day'])

@@ -225,3 +225,34 @@ def test_new_data_drops_built_exports(analyzed):
     st.session_state['xlsx'], st.session_state['html'] = b'old', '<old>'
     state.set_data(out, info, None, [('a.xlsx', b'')])
     assert 'xlsx' not in st.session_state and 'html' not in st.session_state
+
+
+def test_sidebar_filter_survives_lost_widget_state():
+    """A drill's first run has no widget values; the filter must come back from its kept copy."""
+    at = AppTest.from_function(_screen, args=('overview',), default_timeout=60)
+    at.run()
+    site = next(m for m in at.sidebar.multiselect if m.label == 'Site')
+    site.select(site.options[1]).run()
+    picked = at.session_state['f_Location']
+    assert picked
+    caption = ' '.join(c.value for c in at.sidebar.caption)
+    at.session_state['w_Location'] = []
+    at.run()
+    assert at.session_state['f_Location'] == picked
+    assert next(m for m in at.sidebar.multiselect if m.label == 'Site').value == picked
+    assert ' '.join(c.value for c in at.sidebar.caption) == caption
+
+
+def test_theme_choice_kept_when_filter_reorders_themes():
+    at = AppTest.from_function(_screen, args=('theme_detail',), default_timeout=60)
+    at.run()
+    box = next(s for s in at.selectbox if s.label == 'Theme')
+    pick = box.options[2]
+    box.select(pick).run()
+    site = next(m for m in at.sidebar.multiselect if m.label == 'Site')
+    for opt in site.options:
+        site = next(m for m in at.sidebar.multiselect if m.label == 'Site')
+        site.set_value([opt]).run()
+        box = next(s for s in at.selectbox if s.label == 'Theme')
+        if pick in box.options:
+            assert box.value == pick

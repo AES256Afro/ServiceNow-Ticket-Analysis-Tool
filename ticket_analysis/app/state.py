@@ -167,9 +167,9 @@ FILTER_FIELDS = [('Location', 'Site'), ('Assignment Group', 'Assignment group'),
 
 
 def reset_filters() -> None:
-    for col, _ in FILTER_FIELDS:
+    for col in [c for c, _ in FILTER_FIELDS] + ['tag']:
         st.session_state.pop(f'f_{col}', None)
-    st.session_state.pop('f_tag', None)
+        st.session_state.pop(f'w_{col}', None)
     st.session_state.pop('window_input', None)
     df = data()
     if df is not None:
@@ -193,6 +193,20 @@ def active_filters() -> list[str]:
     return out
 
 
+def _keep_filter(col: str) -> None:
+    st.session_state[f'f_{col}'] = st.session_state[f'w_{col}']
+
+
+def _filter_widget(label: str, opts: list, col: str) -> None:
+    # The run that st.switch_page starts arrives without the browser's widget values, and the Load
+    # data screen draws no filters, so the selection lives in f_<col> and the widget is refilled
+    # from it on every run. Values no longer offered (a tag removed by a rules save) are dropped.
+    keep = [v for v in st.session_state.get(f'f_{col}') or [] if v in opts]
+    st.session_state[f'f_{col}'] = keep
+    st.session_state[f'w_{col}'] = keep
+    st.sidebar.multiselect(label, opts, key=f'w_{col}', on_change=_keep_filter, args=(col,))
+
+
 def sidebar_filters(df: pd.DataFrame) -> None:
     st.sidebar.markdown('### Filters')
     lo, hi = df['Created'].min().date(), df['Created'].max().date()
@@ -201,10 +215,8 @@ def sidebar_filters(df: pd.DataFrame) -> None:
     if isinstance(picked, (tuple, list)) and len(picked) == 2:
         st.session_state['window'] = tuple(picked)
     for col, label in FILTER_FIELDS:
-        opts = sorted(df[col].unique().tolist())
-        st.sidebar.multiselect(label, opts, key=f'f_{col}')
-    tags = sorted({t for ts in df['tags'] for t in ts})
-    st.sidebar.multiselect('Root-cause tag', tags, key='f_tag')
+        _filter_widget(label, sorted(df[col].unique().tolist()), col)
+    _filter_widget('Root-cause tag', sorted({t for ts in df['tags'] for t in ts}), 'tag')
     n = len(filtered(df))
     st.sidebar.caption(f'{n:,} of {len(df):,} loaded tickets match the window and filters.')
     st.sidebar.button('Reset filters', on_click=reset_filters, disabled=not active_filters()

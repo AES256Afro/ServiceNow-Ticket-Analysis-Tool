@@ -47,13 +47,14 @@ class ExportContext:
     end: dt.date
     baseline_days: int = 20
     window_days: int | None = None
+    after_days: int | None = None     # None: the same length as the baseline
     filters: list[str] = field(default_factory=list)
     data_range: tuple | None = None   # first and last day of the loaded export, all platforms
     generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
-              baseline_days: int = 20, window_days: int | None = None,
+              baseline_days: int = 20, window_days: int | None = None, after_days: int | None = None,
               filters: list[str] | None = None, data_range: tuple | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
         df = window(full, start, end)
@@ -63,7 +64,7 @@ class ExportContext:
         # The app passes the range because its `full` is filtered; from the CLI `full` is the whole
         # export, so its own first and last day (all platforms, not the Mac tickets') are the range.
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
-                   baseline_days=baseline_days, window_days=window_days,
+                   baseline_days=baseline_days, window_days=window_days, after_days=after_days,
                    filters=safe_filters(list(filters or []), full),
                    data_range=data_range or ((first, last) if first else None))
 
@@ -77,7 +78,7 @@ class ExportContext:
             return pd.DataFrame()
         mac_all = self.full[self.full['platform'] == 'macOS']
         return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days,
-                                            data_range=self.data_range))
+                                            self.after_days, data_range=self.data_range))
 
     def _release_breakdown(self, by) -> pd.DataFrame:
         rel = self.rules.releases.get('releases') or []
@@ -147,6 +148,7 @@ class ExportContext:
             'template_lines': self.info.template_lines,
             'release_baseline_days': self.baseline_days,
             'release_window_days': self.window_days or 'per release (releases.yaml)',
+            'release_after_days': self.baseline_days if self.after_days is None else self.after_days,
             'filters': self.filters or ['none'],
             'generated': self.generated,
         }
