@@ -19,9 +19,8 @@ def round1(x: float) -> float:
 
 def business_days(start: dt.date, n: int, forward: bool = True) -> list[dt.date]:
     """n weekdays from start (inclusive) going forward, or the n weekdays before start going back."""
-    out, d, step = [], start, dt.timedelta(days=1 if forward else -1)
-    if not forward:
-        d += step
+    step = dt.timedelta(days=1 if forward else -1)
+    out, d = [], start if forward else start + step
     while len(out) < n:
         if d.weekday() < 5:
             out.append(d)
@@ -122,7 +121,7 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
     exports' coverage when df is a filtered subset: the subset's own first and last ticket would
     turn quiet days inside the export into "no data" and shrink the baseline.
     """
-    daily = df.groupby(df['Created'].dt.date).size()
+    daily = daily_series(df)
     ranges = as_ranges(data_range, df)
     wins = windows_for(releases, window_days)
     rows = []
@@ -131,20 +130,16 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
         w = ph['window']
         base = _rate(daily, ph['baseline'])
         actual = sum(int(daily.get(d, 0)) for d in w)
-        if not w:
-            rows.append({'name': r['name'], 'start': str(release_start(r)), 'business_days': 0,
-                         'baseline_days': len(ph['baseline']), 'baseline_per_day': round1(base),
-                         'window_per_day': None, 'after_per_day': None, 'pct_change': None, 'excess_tickets': None})
-            continue
-        rows.append({
-            'name': r['name'], 'start': str(release_start(r)), 'business_days': len(w),
-            'baseline_days': len(ph['baseline']),
-            'baseline_per_day': round1(base),
-            'window_per_day': round1(actual / len(w)),
-            'after_per_day': round1(_rate(daily, ph['after'])) if ph['after'] else None,
-            'pct_change': round1(100 * (actual / len(w) / base - 1)) if base and base == base else None,
-            'excess_tickets': int(np.round(np.float64(actual - base * len(w)))) if base == base else None,
-        })
+        row = {'name': r['name'], 'start': str(release_start(r)), 'business_days': len(w),
+               'baseline_days': len(ph['baseline']), 'baseline_per_day': round1(base),
+               'window_per_day': None, 'after_per_day': None, 'pct_change': None, 'excess_tickets': None}
+        if w:
+            row['window_per_day'] = round1(actual / len(w))
+            row['after_per_day'] = round1(_rate(daily, ph['after'])) if ph['after'] else None
+            if pd.notna(base):
+                row['pct_change'] = round1(100 * (actual / len(w) / base - 1)) if base else None
+                row['excess_tickets'] = int(np.round(np.float64(actual - base * len(w))))
+        rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -170,17 +165,18 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
                        window_days)
     ph = phase_days(release, wins, baseline_days, ranges=as_ranges(data_range, df))
     by = [by] if isinstance(by, str) else list(by)
+    if not ph['window'] or not ph['baseline']:
+        # No window or no baseline day inside the data: no per-group comparison. release_impact still reports
+        # the window rate in that case; a breakdown without a baseline has nothing to show.
+        return pd.DataFrame(columns=by + ['baseline_tickets', 'window_tickets', 'baseline_per_day', 'window_per_day',
+                                          'pct_change', 'excess_tickets'])
     day = df['Created'].dt.date
     counts = {}
     for phase in ('baseline', 'window'):
         sub = df[day.isin(set(ph[phase]))]
         counts[phase] = sub.groupby(by).size()
     t = pd.DataFrame(counts).fillna(0)
-    if not ph['window'] or not ph['baseline']:
-        # No window or no baseline day inside the data: nothing to compare, as in release_impact.
-        return pd.DataFrame(columns=by + ['baseline_tickets', 'window_tickets', 'baseline_per_day', 'window_per_day',
-                                          'pct_change', 'excess_tickets'])
-    nb, nw = max(len(ph['baseline']), 1), len(ph['window'])
+    nb, nw = len(ph['baseline']), len(ph['window'])
     t['baseline_per_day'] = (t['baseline'] / nb).round(2)
     t['window_per_day'] = (t['window'] / nw).round(2)
     # From the unrounded rates: rounding first turns 1/60 per day into 0.02 and skews small groups.
@@ -210,4 +206,5 @@ def _round_to_total(raw: pd.Series, total: int) -> pd.Series:
 
 
 def daily_series(df: pd.DataFrame) -> pd.Series:
+    """Tickets per calendar day of Created."""
     return df.groupby(df['Created'].dt.date).size()

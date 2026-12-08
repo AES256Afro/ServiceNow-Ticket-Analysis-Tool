@@ -490,7 +490,7 @@ def test_sentence_citing_a_kb_keeps_its_tags(package_rules, raw):
     assert not out.loc[0, 'low_info']
 
 
-def test_business_days_back_end_the_day_before_start():
+def test_business_days_back_ends_the_day_before_start():
     # 2032-01-01 is a Thursday; the three weekdays before it run Mon 29 to Wed 31 December.
     assert business_days(dt.date(2032, 1, 1), 3, forward=False) == [dt.date(2031, 12, 29), dt.date(2031, 12, 30),
                                                                      dt.date(2031, 12, 31)]

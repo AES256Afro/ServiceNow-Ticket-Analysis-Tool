@@ -16,6 +16,8 @@ REPEAT_DEFINITION = (f'tickets whose asset had another ticket in the previous {F
 def add_repeat_flags(df: pd.DataFrame, days: int = FOLLOWUP_DAYS) -> pd.DataFrame:
     """repeat_30d: the same asset had another ticket in the previous `days` days.
 
+    The column keeps the name repeat_30d whatever `days` is, since every reader looks it up by that name.
+
     The asset ID stands in for the caller, since exports have no caller column.
     """
     out = df.copy()
@@ -66,14 +68,15 @@ def theme_table(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
 
 def tag_rates(df: pd.DataFrame, by: str | None = 'theme') -> pd.DataFrame:
     """Tag counts and the share of tickets in each group that carry the tag."""
+    col = by or 'group'
     rows = []
     groups = df.groupby(by) if by else [('All', df)]
     for key, sub in groups:
         n = len(sub)
         c = Counter(t for tags in sub['tags'] for t in tags)
         for tag, k in c.items():
-            rows.append({by or 'group': key, 'tag': tag, 'tickets': k, 'rate': round(k / n, 3) if n else 0.0})
-    cols = [by or 'group', 'tag', 'tickets', 'rate']
+            rows.append({col: key, 'tag': tag, 'tickets': k, 'rate': round(k / n, 3) if n else 0.0})
+    cols = [col, 'tag', 'tickets', 'rate']
     return pd.DataFrame(rows, columns=cols).sort_values([cols[0], 'tickets'], ascending=[True, False]).reset_index(drop=True)
 
 

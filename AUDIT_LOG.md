@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 80
+Current category / sweep: bugs 73
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -216,6 +216,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 71 | 9 | 9 | 0 | no |
 | 2 | code quality | 79 | 8 | 8 | 0 | no |
 | 2 | bugs | 72 | 2 | 2 | 0 | no |
+| 2 | code quality | 80 | 12 | 10 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1354,6 +1355,16 @@ Review of the bugs 61 narrowing for holes it opened.
 - releases.business_days going back started one day after start (step was subtracted twice), so a 1-day release window put the next day into its own baseline (and the first after-phase day); fixed, tests added. Windows of 2+ days were unaffected, so check still matches the reference
 - rules.history_versions: a version with a superscript digit (1²) passed VERSION_RE and isdigit but not int(), breaking every later save and the Rule tuning history; sort key uses isdecimal; test added
 - Checked clean: save_rules duplicate/base_version/YAML error/missing optional file/unicode; zero baseline, out-of-range and weekend releases, overlapping windows; snapshot escaping; workbook formula cells; export values match the app; filters reset on a new load
+- 861 tests pass; check PASS
+
+### S2 code quality #80
+- business_days: backward start written as one expression instead of a second step
+- history_versions comment states the real reason for isdecimal; test name reads as English
+- daily_series (dead) now used by release_impact and the Release impact screen instead of two inline groupbys
+- release_impact builds the shared row once; NaN check is pd.notna, not base == base
+- breakdown returns before counting when a phase is empty, drops a dead max(..., 1), and its comment says how it differs from release_impact
+- tag_rates names its group column once; add_repeat_flags docstring says the column name stays repeat_30d
+- Not changed: _free_days double reverse (correct, optional); window count kept beside _rate because excess uses the integer count
 - 861 tests pass; check PASS
 
 ## Plan and milestones

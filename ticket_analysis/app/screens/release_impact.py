@@ -6,7 +6,7 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
-from ...pipeline.releases import (breakdown, phase_days, rank_releases, release_impact, release_start,
+from ...pipeline.releases import (breakdown, daily_series, phase_days, rank_releases, release_impact, release_start,
                                   round1, windows_for)
 from ...pipeline.rules import MAX_ROLLOUT_DAYS
 from .. import charts, state
@@ -61,7 +61,7 @@ def render():
         st.warning(f'Only {len(ph["baseline"])} of {int(baseline_days)} baseline business days fall inside the '
                    'loaded data, so the baseline is short' + (' and the comparison is not possible.'
                                                                if not ph['baseline'] else '.'))
-    daily = mac.groupby(mac['Created'].dt.date).size()
+    daily = daily_series(mac)
     phase_rows = []
     for name, days in (('Before (baseline)', ph['baseline']), ('During (window)', ph['window']), ('After', ph['after'])):
         n = sum(int(daily.get(d, 0)) for d in days)
