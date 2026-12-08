@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #6
+Current category / sweep: security #6
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -74,6 +74,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 5 | 1 | 1 | 0 | no |
 | 2 | security | 5 | 4 | 4 | 0 | no |
 | 2 | code quality | 8 | 1 | 1 | 0 | no |
+| 2 | bugs | 6 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -339,6 +340,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #8
 - Stage 2 tests had picked up function-local imports, some duplicating the module's own (metrics as M in test_pipeline, load_exports in test_load, save_rules in test_rules) and one comma import (import subprocess, sys). Hoisted to module level and sorted; test_app keeps its local imports because AppTest serialises only the function source.
+
+### S2 bugs #6
+- Baseline days after the data end counted as zero tickets (an April-only export gave a 6.0 baseline instead of 10.0 for a May release). phase_days takes data_end; release_impact, breakdown and the release screen pass it.
+- check --json wrote NaN for a release with no window in the data, which is not valid JSON. NaN is written as null and allow_nan=False guards the rest.
+- A failed load kept info, report, files and window from the previous data, so the sidebar still described the old export and 'Use this rules folder' reanalyzed it. All dropped on failure.
+- (Also carries the test_rules import re-wrap left over from code quality #8.)
+- 1 test added (102 total).
 
 ## Plan and milestones
 

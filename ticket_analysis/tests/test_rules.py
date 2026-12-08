@@ -8,7 +8,8 @@ from ticket_analysis.acceptance import score
 from ticket_analysis.app.screens.rule_tuning import preview
 from ticket_analysis.pipeline.classify import ThemeClassifier
 from ticket_analysis.pipeline.metrics import add_repeat_flags
-from ticket_analysis.pipeline.rules import (RulesError, history_texts, history_versions, load_rules, rules_from_texts, save_rules)
+from ticket_analysis.pipeline.rules import (RulesError, history_texts, history_versions, load_rules, rules_from_texts,
+                                            save_rules)
 from ticket_analysis.pipeline.run import analyze
 
 from .conftest import RULES_EXAMPLE

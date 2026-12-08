@@ -42,7 +42,8 @@ def windows_for(releases: list[dict], window_days: int | None = None) -> dict[st
 
 
 def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = 20,
-               after_days: int | None = None, data_start: dt.date | None = None) -> dict[str, list[dt.date]]:
+               after_days: int | None = None, data_start: dt.date | None = None,
+               data_end: dt.date | None = None) -> dict[str, list[dt.date]]:
     """Baseline skips days inside any release window, so one rollout never inflates another's baseline.
 
     Days before data_start are dropped from the baseline: with no export behind them they would
@@ -54,6 +55,8 @@ def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_da
             if d not in busy][-baseline_days:]
     if data_start:
         base = [d for d in base if d >= data_start]
+    if data_end:
+        base = [d for d in base if d <= data_end]
     after_n = baseline_days if after_days is None else after_days
     after = [d for d in business_days(w[-1] + dt.timedelta(days=1), after_n + BASELINE_SEARCH_SLACK)
              if d not in busy][:after_n]
@@ -79,7 +82,7 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
     wins = windows_for(releases, window_days)
     rows = []
     for r in releases:
-        ph = phase_days(r, wins, baseline_days, after_days, data_start)
+        ph = phase_days(r, wins, baseline_days, after_days, data_start, data_end)
         if data_end:
             ph['after'] = [d for d in ph['after'] if d <= data_end]
         # Window days outside the export have no tickets behind them, not zero tickets.
@@ -115,7 +118,7 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
     wins = windows_for(releases if any(r['name'] == release['name'] for r in releases) else releases + [release],
                        window_days)
     lo, hi = (df['Created'].min().date(), df['Created'].max().date()) if len(df) else (None, None)
-    ph = phase_days(release, wins, baseline_days, data_start=lo)
+    ph = phase_days(release, wins, baseline_days, data_start=lo, data_end=hi)
     if lo:
         ph['window'] = [d for d in ph['window'] if lo <= d <= hi]
     by = [by] if isinstance(by, str) else list(by)

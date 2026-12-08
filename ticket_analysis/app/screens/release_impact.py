@@ -50,7 +50,8 @@ def render():
 
     st.subheader('Phase comparison')
     wins = windows_for(all_rel)
-    ph = phase_days(rel, wins, int(baseline_days), int(after_days), mac['Created'].min().date())
+    ph = phase_days(rel, wins, int(baseline_days), int(after_days), mac['Created'].min().date(),
+                    mac['Created'].max().date())
     if len(ph['baseline']) < int(baseline_days):
         st.warning(f'Only {len(ph["baseline"])} of {int(baseline_days)} baseline business days fall inside the '
                    'loaded data, so the baseline is short' + (' and the comparison is not possible.'

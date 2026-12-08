@@ -27,6 +27,16 @@ def _load(args):
     return out, info, rules, rep
 
 
+
+def _json_safe(o):
+    """NaN (a release with no window in the data) is not JSON; write null instead."""
+    if isinstance(o, dict):
+        return {k: _json_safe(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_json_safe(v) for v in o]
+    return None if isinstance(o, float) and o != o else o
+
+
 def _date(s: str) -> str:
     try:
         dt.date.fromisoformat(s)
@@ -70,9 +80,11 @@ def _main(argv=None):
     if a.cmd == 'check':
         from .acceptance import run_check
         res = run_check(a.export, a.truth, a.expected, a.rules)
+        res = _json_safe(res)
         if a.json:
-            Path(a.json).write_text(json.dumps(res, indent=2, default=str))
-        print(json.dumps({k: v for k, v in res.items() if k not in ('per_tag', 'mac_by_theme')}, indent=2, default=str))
+            Path(a.json).write_text(json.dumps(res, indent=2, default=str, allow_nan=False))
+        print(json.dumps({k: v for k, v in res.items() if k not in ('per_tag', 'mac_by_theme')}, indent=2, default=str,
+                         allow_nan=False))
         return 0 if res['passed'] else 1
 
     from .export.common import ExportContext

@@ -159,3 +159,14 @@ def test_breakdown_after_the_data_is_empty_and_blank_assets_not_counted(analyzed
     assert breakdown(mac, late, [late]).empty
     t = mac.head(3).assign(asset_id='')
     assert M.theme_table(t)['unique_assets'].sum() == 0
+
+
+def test_baseline_days_after_the_data_end_are_dropped(analyzed):
+    out, _ = analyzed
+    mac = out[out['platform'] == 'macOS']
+    april = mac[(mac['Created'] >= '2031-04-01') & (mac['Created'] < '2031-05-01')]
+    rel = {'name': 'May', 'start': '2031-05-13', 'rollout_business_days': 5}
+    row = release_impact(april, [rel]).iloc[0]
+    days = april.groupby(april['Created'].dt.date).size()
+    weekdays = [d for d in days.index if d.weekday() < 5]
+    assert row['baseline_per_day'] >= round(days[weekdays].mean(), 1) - 0.1
