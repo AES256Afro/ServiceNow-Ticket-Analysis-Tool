@@ -64,8 +64,11 @@ def render():
     pre = top.iloc[sel_rows[0]]['asset_id'] if sel_rows else None
     asset = st.selectbox('Asset (top assets; select a row above to pick one)', assets,
                          index=assets.index(pre) if pre in assets else 0) if assets else None
-    typed = st.text_input('…or type any asset ID')
-    asset = typed.strip() or asset
+    typed = st.text_input('…or type any asset ID', help='Not case-sensitive; a model suffix such as '
+                          '" - Standard Laptop" is ignored.')
+    if typed.strip():
+        want = typed.split(' - ', 1)[0].strip().upper()
+        asset = next((a for a in d['asset_id'].unique() if a.upper() == want), want)
     if asset:
         tl = d[d['asset_id'] == asset].sort_values('Created')
         if tl.empty:

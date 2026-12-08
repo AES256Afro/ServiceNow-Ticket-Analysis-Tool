@@ -167,9 +167,15 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
     return out
 
 
+EXPLORER_KEYS = ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low', 'ex_table')
+
+
 def drill(page: str, **filters) -> None:
     """Open another screen (normally the explorer) filtered to what was clicked."""
     st.session_state['drill'] = {k: v for k, v in filters.items() if v is not None}
+    # The explorer's own filters from an earlier visit would silently narrow the drilled tickets.
+    for k in EXPLORER_KEYS:
+        st.session_state.pop(k, None)
     st.switch_page(st.session_state['pages'][page])
 
 

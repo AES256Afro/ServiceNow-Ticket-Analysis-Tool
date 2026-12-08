@@ -114,3 +114,18 @@ def test_load_sample_hides_first_run_guide():
     assert not at.exception, [e.value for e in at.exception]
     assert not any(e.label == 'How this works' for e in at.expander)
     assert at.metric[0].value == '6,000'
+
+
+def test_drill_clears_explorer_filters():
+    import streamlit as st
+
+    from ticket_analysis.app import state
+    st.session_state['pages'] = {'explorer': None}
+    st.session_state['ex_theme'] = ['Backup']
+    st.session_state['ex_q'] = 'old search'
+    try:
+        state.drill('explorer', theme='Printing (Mac side)')
+    except Exception:  # switch_page needs a running app; only the state change matters here
+        pass
+    assert 'ex_theme' not in st.session_state and 'ex_q' not in st.session_state
+    assert st.session_state['drill'] == {'theme': 'Printing (Mac side)'}

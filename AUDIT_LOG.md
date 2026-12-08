@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: quality of life #2
+Current category / sweep: function #2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -23,6 +23,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 1 | 6 | 6 | 0 | no |
 | 1 | usability | 1 | 6 | 6 | 0 | no |
 | 1 | design | 2 | 3 | 3 | 0 | no |
+| 1 | quality of life | 2 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -58,6 +59,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Release impact: "After business days" sat under "Window business days", leaving a ragged control area; the four controls now share one row.
 - Release impact "Excess tickets by theme": rises and falls had the same colour; rises are now orange and falls grey. The signed labels (+44, -7) still carry the meaning without colour.
 - Load data: the "How this works" panel stayed on screen above the validation summary in the run that loaded data. It now hides in that run. Test: `test_load_sample_hides_first_run_guide`.
+
+### S1 quality of life #2
+- Clicking a chart opened the explorer with the explorer's own search and filters from an earlier visit still applied, so a drill could show 0 tickets with no reason given. A drill now clears them. Test: `test_drill_clears_explorer_filters`.
+- Repeat devices: a typed asset ID had to match case exactly and could not include the model suffix copied from the export ("MAC-000123 - Standard Laptop (macOS)"). Both now work.
+- Spot-check marks were lost when the session ended; they can be downloaded as CSV with the rules version and seed in the file name.
 
 ## Plan and milestones
 

@@ -183,3 +183,9 @@ def render():
                 wrong_ids = [k for k, v in marks.items() if v == 'wrong']
                 if wrong_ids:
                     st.write('Marked wrong: ' + ', '.join(wrong_ids))
+                res = s[['Number', 'Short description', 'theme', 'subtheme', 'theme_basis']].assign(
+                    mark=s['Number'].map(marks))
+                st.download_button('Download marks as CSV', res.to_csv(index=False).encode(),
+                                   f'spot_check_{rules.version}_seed{int(seed)}.csv', 'text/csv',
+                                   help='Ticket numbers are kept so the marks can be traced; keep the file '
+                                        'on this machine.')
