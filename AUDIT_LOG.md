@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #10
+Current category / sweep: function #10
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -54,6 +54,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 9 | 0 | 0 | 0 | yes |
 | 1 | function | 9 | 0 | 0 | 0 | yes |
 | 1 | usability | 9 | 0 | 0 | 0 | yes |
+| 1 | design | 10 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -207,6 +208,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 usability #9
 - Clean (third clean in a row: usability retired). Re-read the Export card captions and the Load button labels after the layout changes.
+
+### S1 design #10
+- Clean. Overview at 375 px (phone width): tiles and charts stack in one column and stay readable. Design reached 10 sweeps.
 
 ## Plan and milestones
 
