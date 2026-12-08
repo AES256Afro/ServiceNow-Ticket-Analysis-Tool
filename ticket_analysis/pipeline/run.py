@@ -53,8 +53,11 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
 
 def analyze(df: pd.DataFrame, rules: Rules,
             source_files: list[str] | None = None) -> tuple[pd.DataFrame, RunInfo]:
-    """source_files: every loaded file (the load report's list). Taken from the surviving rows when not
-    given, which leaves out a file whose rows were all duplicates of another's."""
+    """Classify, clean and tag every ticket.
+
+    source_files is every loaded file (the load report's list). Without it the list comes from the
+    surviving rows, which leaves out a file whose rows were all duplicates of another's.
+    """
     t0 = time.perf_counter()
     out = df.copy()
     out[['platform', 'theme', 'theme_basis', 'subtheme', 'mobile_theme']] = classify_themes(out, rules)
