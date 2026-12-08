@@ -270,3 +270,13 @@ def test_methodology_mentions_ignore_patterns(ctx, example_rules):
 
 def test_methodology_defines_repeat_share(ctx):
     assert 'Repeat share' in methodology_note(ctx)
+
+
+def test_snapshot_and_workbook_define_repeat_share(ctx):
+    import openpyxl
+
+    from ticket_analysis.export.workbook import build_workbook
+    from ticket_analysis.pipeline.metrics import REPEAT_DEFINITION
+    assert 'Repeat 30d: ' + REPEAT_DEFINITION.split(';')[0] in build_snapshot(ctx)
+    ws = openpyxl.load_workbook(io.BytesIO(build_workbook(ctx)))['Methodology']
+    assert any(r[0].value == 'repeat_30d' and r[1].value == REPEAT_DEFINITION for r in ws.iter_rows())

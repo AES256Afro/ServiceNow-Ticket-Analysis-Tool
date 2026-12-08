@@ -149,6 +149,7 @@ class ExportContext:
             'release_baseline_days': self.baseline_days,
             'release_window_days': self.window_days or 'per release (releases.yaml)',
             'release_after_days': self.baseline_days if self.after_days is None else self.after_days,
+            'repeat_30d': M.REPEAT_DEFINITION,
             'filters': self.filters or ['none'],
             'generated': self.generated,
         }

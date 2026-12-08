@@ -230,7 +230,8 @@ excess tickets.</p>
 <h2 id="method">Methodology</h2>
 <div class="card">
 <p>Rules version {esc(meth['rules_version'])}; source files: {esc(', '.join(meth['source_files']))};
-{fmt(meth['rows_loaded'])} tickets loaded, {fmt(meth['template_lines'])} template lines removed before tagging.</p>
+{fmt(meth['rows_loaded'])} tickets loaded, {fmt(meth['template_lines'])} template lines removed before tagging.
+Repeat 30d: {esc(meth['repeat_30d'])}</p>
 {table(t['Classification basis'], 'Classification basis per theme')}
 {table(t['KB articles'], 'Knowledge articles cited (Mac)')}
 </div>

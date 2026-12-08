@@ -42,9 +42,8 @@ def methodology_note(ctx: ExportContext) -> str:
    before it, skipping days inside any other release window; the after phase is the
    {m['release_after_days']} business days that follow the window. Excess = window tickets minus baseline per
    day times window days. Release baselines use all loaded data, not only the analysis window.
-7. Repeat share (repeat_share, "Repeat 30d"): tickets whose asset had another ticket in the previous
-   30 days. The earlier ticket is looked up in all loaded data (any platform, before the window or
-   outside the filters), because a repeat describes the device's history. Blank asset IDs never repeat.
+7. Repeat share (repeat_share, "Repeat 30d"): {m['repeat_30d']}. All loaded data is used because
+   a repeat describes the device's history.
 
 ## Privacy
 All exports pass through a scrub of email addresses, phone numbers and ticket numbers. The HTML

@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from ...pipeline.releases import (breakdown, phase_days, rank_releases, release_impact, release_start,
-                                  windows_for)
+                                  round1, windows_for)
 from .. import charts, state
 
 
@@ -66,7 +66,7 @@ def render():
         n = sum(int(daily.get(d, 0)) for d in days)
         phase_rows.append({'phase': name, 'first day': days[0] if days else None, 'last day': days[-1] if days else None,
                            'business days': len(days), 'tickets': n,
-                           'tickets per business day': round(n / len(days), 1) if days else None})
+                           'tickets per business day': round1(n / len(days)) if days else None})
     state.table(pd.DataFrame(phase_rows))
     m = st.columns(3)
     # Missing values arrive as None or, once another release has a number, as NaN.

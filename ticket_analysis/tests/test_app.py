@@ -291,3 +291,12 @@ def test_save_note_starts_empty_after_a_save(tmp_path):
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert next(t for t in at.text_input if t.label == 'What changed and why').value == ''
+
+
+def test_release_phase_rate_uses_the_same_rounding_as_the_ranking():
+    from ticket_analysis.pipeline.releases import round1
+    assert round1(9 / 20) == 0.4
+    import inspect
+
+    from ticket_analysis.app.screens import release_impact
+    assert 'round(n / len(days)' not in inspect.getsource(release_impact)

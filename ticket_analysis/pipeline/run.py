@@ -36,8 +36,10 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     ignore = [re.compile(p) for p in th.get('ignore_patterns') or []]
 
     def strip(text: str) -> str:
+        # Empty matches (x*, a lookahead) are left alone: a space at each would split every word
+        # apart, and no fixed test string can show every pattern that matches empty text somewhere.
         for pat in ignore:
-            text = pat.sub(' ', text)
+            text = pat.sub(lambda m: ' ' if m.group() else '', text)
         return text
 
     platforms, themes, bases, subs, mthemes = [], [], [], [], []

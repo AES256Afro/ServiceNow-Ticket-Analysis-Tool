@@ -9,7 +9,7 @@ import pandas as pd
 BASELINE_SEARCH_SLACK = 15
 
 
-def _r1(x: float) -> float:
+def round1(x: float) -> float:
     # numpy rounds half to even on the scaled value (20.85 -> 20.8); the reference table was
     # produced that way, so plain round() on a Python float would differ in the last digit.
     return float(np.round(np.float64(x), 1))
@@ -88,16 +88,16 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
         actual = sum(int(daily.get(d, 0)) for d in w)
         if not w:
             rows.append({'name': r['name'], 'start': str(release_start(r)), 'business_days': 0,
-                         'baseline_days': len(ph['baseline']), 'baseline_per_day': _r1(base),
+                         'baseline_days': len(ph['baseline']), 'baseline_per_day': round1(base),
                          'window_per_day': None, 'after_per_day': None, 'pct_change': None, 'excess_tickets': None})
             continue
         rows.append({
             'name': r['name'], 'start': str(release_start(r)), 'business_days': len(w),
             'baseline_days': len(ph['baseline']),
-            'baseline_per_day': _r1(base),
-            'window_per_day': _r1(actual / len(w)),
-            'after_per_day': _r1(_rate(daily, ph['after'])) if ph['after'] else None,
-            'pct_change': _r1(100 * (actual / len(w) / base - 1)) if base and base == base else None,
+            'baseline_per_day': round1(base),
+            'window_per_day': round1(actual / len(w)),
+            'after_per_day': round1(_rate(daily, ph['after'])) if ph['after'] else None,
+            'pct_change': round1(100 * (actual / len(w) / base - 1)) if base and base == base else None,
             'excess_tickets': int(np.round(np.float64(actual - base * len(w)))) if base == base else None,
         })
     return pd.DataFrame(rows)

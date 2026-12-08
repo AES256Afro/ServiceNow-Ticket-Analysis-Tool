@@ -118,10 +118,6 @@ def _structure_problems(r: Rules) -> list[str]:
     return problems
 
 
-# Words, digits, punctuation and line breaks: enough for a zero-width match (x*, (?=\w), \B, ^) to show.
-EMPTY_MATCH_PROBE = 'ab cd-12\n ef: g@h.io\n'
-
-
 def _pattern_problems(r: Rules) -> list[str]:
     problems = []
     th = r.themes
@@ -135,14 +131,7 @@ def _pattern_problems(r: Rules) -> list[str]:
         else:
             _check_regex(problems, f'themes.yaml keyword_rules[{i}]', kr['pattern'])
     for i, pat in enumerate(th.get('ignore_patterns') or []):
-        where = f'themes.yaml ignore_patterns[{i}]'
-        before = len(problems)
-        _check_regex(problems, where, pat)
-        # Removed text is replaced by a space, so a pattern that can match empty text would put a
-        # space between every character and no keyword rule would match.
-        if len(problems) == before and any(m.group() == '' for m in re.finditer(pat, EMPTY_MATCH_PROBE)):
-            problems.append(f'{where}: can match empty text (as x*, a lookahead or \\B do); '
-                            'every ignore pattern must remove at least one character')
+        _check_regex(problems, f'themes.yaml ignore_patterns[{i}]', pat)
     for pat in th.get('template_cleaning', {}).get('always_drop_patterns') or []:
         _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
     for name, pat in (r.tags.get('tags') or {}).items():

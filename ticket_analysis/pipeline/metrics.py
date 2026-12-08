@@ -8,6 +8,10 @@ import pandas as pd
 FOLLOWUP_DAYS = 30
 
 
+REPEAT_DEFINITION = ('tickets whose asset had another ticket in the previous 30 days, looked up in all loaded '
+                     'data (any platform, before the window or outside the filters); blank asset IDs never repeat')
+
+
 def add_repeat_flags(df: pd.DataFrame, days: int = FOLLOWUP_DAYS) -> pd.DataFrame:
     """repeat_30d: the same asset had another ticket in the previous `days` days.
 
