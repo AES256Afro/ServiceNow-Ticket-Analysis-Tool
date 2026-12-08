@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 68
+Current category / sweep: bugs 61
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -192,6 +192,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 59 | 3 | 3 | 0 | no |
 | 2 | code quality | 67 | 2 | 2 | 0 | no |
 | 2 | bugs | 60 | 5 | 5 | 0 | no |
+| 2 | code quality | 68 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1097,6 +1098,11 @@ Privacy red-team: 59 canaries planted in every column and in the file names, the
 - Lower priority, also fixed: SN followed by a code with no colon, JSON-escaped C:\\Users\\name paths, and URL-encoded %2FUsers%2Fname.
 - Every new pattern stays linear on 32k-character adversarial cells (under 0.02 s each). _replay still equals scrub. README, the methodology note and the explorer help now list what is scrubbed.
 - Clean per the reviewer: every other email, phone, IP, URL, path and ticket form in the canary list; the snapshot's aggregate tables; the workbook's text sheets.
+
+### S2 code quality #68
+- KEEP_PREFIX had grown to a 3-line dict past 130 characters. It now has one entry per line, in pattern order.
+- The serial label regex line ran to 132 characters after "SN" without a colon was added. The "sn" branch is on its own line, with a comment on when SN counts as a label.
+- safe_filters redacts IDs twice (distinctive IDs anywhere, then any ID that is a whole value) with no comment saying why. A comment now says why.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

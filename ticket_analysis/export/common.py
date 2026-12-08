@@ -34,6 +34,7 @@ def safe_filters(filters: list[str], full: pd.DataFrame, asset_ids: set[str] | N
     for f in filters:
         label, sep, values = f.partition(': ')
         if sep:
+            # Distinctive IDs anywhere in the values, then any ID (a bare number too) that is a whole value.
             values = redact_asset_ids(values, ids)
             f = label + sep + ', '.join('[ASSET]' if v.upper() in ids else v for v in values.split(', '))
         out.append(scrub(f))

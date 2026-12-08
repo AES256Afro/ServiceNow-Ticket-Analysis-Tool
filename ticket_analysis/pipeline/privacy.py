@@ -85,7 +85,9 @@ SCRUB_PATTERNS = {
     # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
     # Group 1 is the label and gap, group 2 the codes; _serial replaces each code and keeps the separators.
     'serial': re.compile(
-        r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]|[ \t]+(?=[A-Z]*\d)[A-Z0-9]{8,14}\b))'
+        r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n'
+        # "SN" alone is a label before a colon, or right before a code ("SN C02ZQ5SER5")
+        r'|sn(?=\s*[:#]|[ \t]+(?=[A-Z]*\d)[A-Z0-9]{8,14}\b))'
         # Whitespace runs are possessive (*+): a label before a long run of spaces would otherwise try every split
         # of the run between them, quadratic in its length.
         r'[ \t]*+(?:'
@@ -162,9 +164,18 @@ def _user_path(m: re.Match) -> str:
 
 
 # Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
-KEEP_PREFIX = {'url_userinfo': r'\1[URL_USER]@', 'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': _serial,
-               'secret_param': r'\1[SECRET]', 'password': r'\1[SECRET]', 'bearer': r'\1[SECRET]', 'jwt': '[SECRET]',
-               'user_path_encoded': r'\1[USER_PATH]', 'mac_labelled': r'\1[MAC_ADDRESS]'}
+KEEP_PREFIX = {
+    'url_userinfo': r'\1[URL_USER]@',
+    'url_query': r'\1\2[URL_QUERY]',
+    'secret_param': r'\1[SECRET]',
+    'password': r'\1[SECRET]',
+    'bearer': r'\1[SECRET]',
+    'jwt': '[SECRET]',
+    'user_path': _user_path,
+    'user_path_encoded': r'\1[USER_PATH]',
+    'mac_labelled': r'\1[MAC_ADDRESS]',
+    'serial': _serial,
+}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 
