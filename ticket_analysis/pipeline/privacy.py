@@ -189,6 +189,18 @@ def pii_hits(df: pd.DataFrame, cols=None) -> Counter:
     return c
 
 
+def pii_spans(text: str) -> list[tuple[int, int]]:
+    """Where scrub patterns match the raw text, overlaps merged, in order: a caller cutting the text can keep
+    every match whole."""
+    merged: list[tuple[int, int]] = []
+    for s, e in sorted(m.span() for pat in SCRUB_PATTERNS.values() for m in pat.finditer(text)):
+        if merged and s < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+        else:
+            merged.append((s, e))
+    return merged
+
+
 def pii_in_text(text: str, patterns: dict = SCRUB_PATTERNS) -> dict[str, list[str]]:
     # finditer, not findall: findall returns the capture group of patterns that have one, not the match.
     return {name: [m.group(0) for m in pat.finditer(text)][:5] for name, pat in patterns.items() if pat.search(text)}

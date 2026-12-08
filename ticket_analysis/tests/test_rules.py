@@ -452,3 +452,13 @@ def test_drop_patterns_must_be_a_list(package_rules):
     texts['themes'] = yaml.safe_dump(th, sort_keys=False)
     with pytest.raises(RulesError, match='always_drop_patterns'):
         rules_from_texts(texts)
+
+
+@pytest.mark.parametrize('value', [True, 2.9])
+def test_rollout_length_must_be_a_whole_number(package_rules, value):
+    texts = dict(package_rules.texts)
+    rel = yaml.safe_load(texts['releases'])
+    rel['releases'][0]['rollout_business_days'] = value
+    texts['releases'] = yaml.safe_dump(rel, sort_keys=False)
+    with pytest.raises(RulesError, match='rollout_business_days'):
+        rules_from_texts(texts)

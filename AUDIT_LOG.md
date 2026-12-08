@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 49
+Current category / sweep: code quality 56
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -168,6 +168,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 54 | 1 | 1 | 0 | no |
 | 2 | bugs | 48 | 7 | 7 | 0 | no |
 | 2 | code quality | 55 | 0 | 0 | 0 | yes |
+| 2 | bugs | 49 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -945,6 +946,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #55
 - Reviewed 3a20959. Test time rose from 51 s to 62 s; the durations show CLI subprocess tests, not the snippet scrub. A character pre-check to skip scrubbing plain context was tried and dropped: no gain on the synthetic export (its context almost always holds digits) and it would miss a letters-only dash MAC (aa-bb-cc-dd-ee-ff). Asset exclusion, MAX_ROLLOUT_DAYS, _under, the truth check and the screenshot cleanup read cleanly. Nothing changed.
+
+### S2 bugs #49
+- Review of 3a20959 plus charts, Markdown escaping, ExportContext and the generator. Five defects, all fixed:
+- Regression from 3a20959: with the tag word inside a URL query (?next=/unlock&user=...&token=...), the before-text scrub replaced the query start and the after-text kept user and token; the same for #access_token fragments and for a tag word inside an email. privacy.pii_spans now lists where any scrub pattern matches the raw text (overlaps merged); _snippet widens the match over any span it touches and moves both window edges out of spans, so no piece boundary splits personal data.
+- The same change fixes long one-line serial lists whose label sat more than 240 characters before the match: the window edge moves back to the label.
+- An asset cell trimmed by the exporter ("MAC-1 -", "- Standard Laptop (macOS)") did not split; split_asset strips the cell and splits on a dash with space on the side that has text.
+- rollout_business_days accepted true (1 day) and 2.9 (2 days); it must be a whole number.
+- scripts/screenshots.py started Streamlit before its try; both processes now start inside it.
+- analyze on the synthetic export: 0.56 s to 0.81 s (spans over each ticket's full text, so a long label is never cut off). 411 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

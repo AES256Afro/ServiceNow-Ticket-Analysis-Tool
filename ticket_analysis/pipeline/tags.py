@@ -1,10 +1,11 @@
 """Root-cause and resolution tags with evidence snippets, plus low-information detection."""
 from __future__ import annotations
 
+import bisect
 import re
 
 from .load import NULL_WORDS
-from .privacy import scrub
+from .privacy import pii_spans, scrub
 
 DEFAULT_LOW_INFO = r'(?i)^\W*+(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
 SNIPPET_CHARS = 60
@@ -16,20 +17,40 @@ _SPACE = re.compile(r'\s')
 KB_RE = re.compile(r'Knowledge article (KB\d+):?[ \t]*(?:\r?\n[ \t]*)?([^\n]*)')
 
 
-def _snippet(text: str, start: int, end: int) -> str:
+def _snippet(text: str, start: int, end: int, spans: list[tuple[int, int]]) -> str:
     """The match with SNIPPET_CHARS of context each side, personal data scrubbed.
 
     The context is scrubbed before it is cut: a label or a spaced number cut in half ("Serial Number: X" with the
-    label outside, "+44 7700 900123" as "7700 900123") no longer matches the patterns. Each side is scrubbed on
-    its own, from a window wide enough that the cut edge lies well outside what is kept.
+    label outside, "+44 7700 900123" as "7700 900123") no longer matches the patterns. The text is scrubbed in
+    three pieces (before, match, after), and no piece boundary may split a span a scrub pattern matches in the
+    raw text: a URL whose query holds the tag word is scrubbed whole, and a long serial list keeps its label.
     """
-    lo_raw, hi_raw = max(0, start - SCRUB_WINDOW), min(len(text), end + SCRUB_WINDOW)
-    pre, post = scrub(text[lo_raw:start]), scrub(text[end:hi_raw])
-    t = pre + text[start:end] + post
-    lo, hi = len(pre), len(pre) + end - start
+    start, end = _cover(start, end, spans)
+    lo_raw = _outside(max(0, start - SCRUB_WINDOW), spans)
+    hi_raw = _outside(min(len(text), end + SCRUB_WINDOW), spans)
+    pre, mid, post = scrub(text[lo_raw:start]), scrub(text[start:end]), scrub(text[end:hi_raw])
+    t = pre + mid + post
+    lo, hi = len(pre), len(pre) + len(mid)
     a, b = _word_edges(t, max(0, lo - SNIPPET_CHARS), min(len(t), hi + SNIPPET_CHARS), lo, hi)
     return (('…' if a or lo_raw else '') + re.sub(r'\r?\n|\r', ' ⏎ ', t[a:b])
             + ('…' if b < len(t) or hi_raw < len(text) else ''))
+
+
+def _cover(a: int, b: int, spans: list[tuple[int, int]]) -> tuple[int, int]:
+    """Widen [a, b) over every span it partly overlaps. spans are disjoint (pii_spans), so one widening never
+    reaches into another span."""
+    return _outside(a, spans), _outside_end(b, spans)
+
+
+def _outside(i: int, spans: list[tuple[int, int]]) -> int:
+    """Move a cut position back to the start of the span it falls inside, if any."""
+    k = bisect.bisect_right(spans, (i, float('inf'))) - 1
+    return spans[k][0] if k >= 0 and spans[k][0] < i < spans[k][1] else i
+
+
+def _outside_end(i: int, spans: list[tuple[int, int]]) -> int:
+    k = bisect.bisect_right(spans, (i, float('inf'))) - 1
+    return spans[k][1] if k >= 0 and spans[k][0] < i < spans[k][1] else i
 
 
 def _word_edges(text: str, a: int, b: int, lo: int, hi: int) -> tuple[int, int]:
@@ -65,12 +86,14 @@ class Tagger:
         self.low_info = re.compile(tags_doc.get('low_information_pattern') or DEFAULT_LOW_INFO)
 
     def __call__(self, text: str) -> tuple[tuple[str, ...], dict[str, str]]:
-        found, evidence = [], {}
+        found, evidence, spans = [], {}, None
         for name, pat in self.tags:
             m = pat.search(text)
             if m:
                 found.append(name)
-                evidence[name] = _snippet(text, m.start(), m.end())
+                if spans is None:
+                    spans = pii_spans(text)
+                evidence[name] = _snippet(text, m.start(), m.end(), spans)
         return tuple(sorted(found)), evidence
 
     def is_low_information(self, close_notes: str) -> bool:

@@ -373,3 +373,32 @@ def test_evidence_context_is_scrubbed_before_the_cut():
     serial = t('Serial Number: C02XK1ABJG5H ' + 'w ' * 29 + 'password reset ok')[1]['t']
     phone = t('call +44 7700 900123 ' + 'w ' * 28 + 'password reset ok')[1]['t']
     assert 'C02XK1ABJG5H' not in serial and '900123' not in phone
+
+
+@pytest.mark.parametrize('tag, text, want', [
+    ('unlock', 'Sent https://sso.corp.example/login?next=/unlock&user=jsmith&token=8f3a9c2e77 to user',
+     'Sent https://sso.corp.example/login?[URL_QUERY] to user'),
+    ('reset', 'https://portal.example/pw?action=reset#access_token=eyJsecret more',
+     'https://portal.example/pw?[URL_QUERY] more'),
+    ('admin', 'mail admin.john.smith@corp.example now', 'mail [EMAIL] now'),
+])
+def test_evidence_never_splits_personal_data(tag, text, want):
+    from ticket_analysis.pipeline.tags import Tagger
+    assert Tagger({'tags': {'t': f'(?i){tag}'}})(text)[1]['t'] == want
+
+
+def test_evidence_keeps_the_label_of_a_long_serial_list():
+    from ticket_analysis.pipeline.tags import Tagger
+    text = 'Serial numbers: ' + ', '.join(f'C02XK1ABJG{i:02d}' for i in range(17)) + ' password reset done'
+    snip = Tagger({'tags': {'t': '(?i)password reset'}})(text)[1]['t']
+    assert 'C02XK1ABJG' not in snip and snip.endswith('[SERIAL] password reset done')
+
+
+@pytest.mark.parametrize('asset, want', [
+    ('MAC-1 -', ('MAC-1', '')), ('- Standard Laptop (macOS)', ('', 'Standard Laptop (macOS)')),
+    ('MAC-1 - Laptop', ('MAC-1', 'Laptop')), ('  MAC-2  -  MacBook Pro  ', ('MAC-2', 'MacBook Pro')),
+    ('-', ('', '')), ('MAC-3 - Dell - XPS', ('MAC-3', 'Dell - XPS')),
+])
+def test_split_asset_with_trimmed_separator(asset, want):
+    from ticket_analysis.pipeline.load import split_asset
+    assert split_asset(asset) == want

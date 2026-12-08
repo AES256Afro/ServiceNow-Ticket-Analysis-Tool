@@ -192,7 +192,9 @@ def _pattern_problems(r: Rules) -> list[str]:
     for i, rel in enumerate(r.releases.get('releases') or []):
         try:
             dt.date.fromisoformat(str(rel['start']))
-            if not 1 <= int(rel['rollout_business_days']) <= MAX_ROLLOUT_DAYS:
+            days = rel['rollout_business_days']
+            # int() would read true as 1 and 2.9 as 2, a shorter window than written.
+            if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_ROLLOUT_DAYS:
                 problems.append(f'releases.yaml releases[{i}]: rollout_business_days must be 1 to {MAX_ROLLOUT_DAYS}')
             # Names key the release windows and label every chart, so only plain text or a number will do.
             if not isinstance(rel['name'], (str, int)) or isinstance(rel['name'], bool) or not str(rel['name']).strip():

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -145,10 +146,16 @@ NULL_WORDS = {'n/a', 'na', 'none', 'null', 'nan', '#n/a', '<na>'}
 ASSET_PLACEHOLDERS = NULL_WORDS | {'', '-', '--', '?', 'unknown', 'tbd', 'tba', 'not available'}
 
 
+_ASSET_SEP = re.compile(r'\s+-(?:\s+|$)|^-\s+')
+
+
 def split_asset(asset: str) -> tuple[str, str]:
     """(asset ID, model). The ID is upper-cased: exports mix 'mac-000001' and 'MAC-000001' for one device."""
-    asset = asset or ''
-    a, m = asset.split(' - ', 1) if ' - ' in asset else (asset, asset)
+    asset = (asset or '').strip()
+    # A cell trimmed by the exporting tool or by Excel loses the space beside an empty part: "MAC-1 -" and
+    # "- Standard Laptop" are an ID without a model and a model without an ID.
+    parts = _ASSET_SEP.split(asset, maxsplit=1)
+    a, m = parts if len(parts) == 2 else (asset, asset)
     a, m = a.strip(), m.strip()
     if m.lower() in ASSET_PLACEHOLDERS:
         m = ''
