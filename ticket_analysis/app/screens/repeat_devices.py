@@ -39,7 +39,7 @@ def render():
         st.metric('Assets with tickets', f'{n_assets:,}')
         st.metric('Assets with more than one ticket', f'{multi:,}')
         st.caption(f'{multi / max(n_assets, 1):.1%} of assets with tickets')
-        st.metric('Tickets that repeat within 30 days', f'{d["repeat_30d"].mean():.1%}')
+        st.metric('Tickets that repeat within 30 days', f'{d["repeat_30d"].mean():.1%}', help=state.REPEAT_HELP)
 
     st.subheader('Top assets')
     top = M.top_assets(d, 50)

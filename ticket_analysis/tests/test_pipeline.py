@@ -255,9 +255,9 @@ def test_ignore_patterns_must_be_patterns(package_rules):
         rules_from_texts(t)
 
 
-@pytest.mark.parametrize('pat', ['[0-9-]*', '(?s).*', 'phone|'])
+@pytest.mark.parametrize('pat', ['[0-9-]*', '(?s).*', 'phone|', r'(?=\w)', r'(?<=\w)', r'\B', '(?m)^'])
 def test_ignore_pattern_matching_empty_text_is_refused(package_rules, pat):
     t = dict(package_rules.texts)
     t['themes'] = t['themes'].replace('ignore_patterns:\n', f"ignore_patterns:\n  - '{pat}'\n", 1)
-    with pytest.raises(RulesError, match='matches empty text'):
+    with pytest.raises(RulesError, match='can match empty text'):
         rules_from_texts(t)

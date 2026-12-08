@@ -36,8 +36,7 @@ def render():
     c[0].metric('Tickets', f'{len(t):,}')
     c[1].metric('Share', f'{len(t) / len(df):.1%}', help='Share of all tickets that match the filters.')
     c[2].metric('Escalated', f'{row["escalation_rate"]:.1%}', help='Tickets with a value in "Time to first escalation".')
-    c[3].metric('Repeat 30d', f'{row["repeat_share"]:.1%}',
-                help='Tickets whose asset had another ticket in the previous 30 days.')
+    c[3].metric('Repeat 30d', f'{row["repeat_share"]:.1%}', help=state.REPEAT_HELP)
     c[4].metric('Low-info', f'{int(t["low_info"].sum()):,}',
                 help='Close notes say nothing and no tag was found; these are not guessed.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):

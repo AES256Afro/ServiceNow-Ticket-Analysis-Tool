@@ -240,6 +240,13 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
     return out
 
 
+# The lookback reads every loaded ticket on purpose: a repeat is about the device, and a window that
+# starts mid-month should not reset each asset's history.
+REPEAT_HELP = ('Tickets whose asset had another ticket in the previous 30 days. The earlier ticket may be from '
+               'before the analysis window or outside the sidebar filters, so a one-day window can still show '
+               'repeats.')
+
+
 EXPLORER_KEYS = ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low', 'ex_table')
 
 
