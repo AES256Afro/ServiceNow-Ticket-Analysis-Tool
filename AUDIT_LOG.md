@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #42
+Current category / sweep: code quality #49
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -154,6 +154,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 47 | 0 | 0 | 0 | yes |
 | 2 | bugs | 41 | 3 | 3 | 0 | no |
 | 2 | code quality | 48 | 1 | 1 | 0 | no |
+| 2 | bugs | 42 | 5 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -839,6 +840,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed e793a58. Pattern addition is commented and linear. In state.py the six-exception tuple for unreadable pickles was written out twice (load_and_analyze, last_files); now _UNREADABLE with a line on why AttributeError and ImportError belong.
 - 337 pass, check PASS, lint clean.
 
+### S2 bugs #42
+- Listed serials separated by blank lines leaked after the first ("Serial:\n\n5CD...\n\n5CD..."); continuation lines may now sit up to three breaks below, like the first value.
+- wmic output captured with \r\r\n line ends leaked; every line break in the serial pattern is \r*\n.
+- Not fixed here, moved to plan M8: serials in multi-column tables (PowerShell Format-Table with several columns, markdown pipe tables, HTML rows split by </tr><tr>). Each needs reading a column, not a longer regex; the last six sweeps showed each regex widening opened a new edge case.
+- Reviewer: things that must survive did ("Serial port (COM1):\n\nUSB3HUB12 connected", "Serial\n---\nNotes follow", markdown rules); 16 adversarial 32k shapes linear; 200k idempotence fuzz clean; _UNREADABLE unchanged behaviour.
+- Tests: 4 new. 341 pass, check PASS, lint clean.
+
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
 
@@ -870,6 +878,10 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
   - Goal: a partial last day is not counted as a full business day in rates.
   - Tasks: mark the last day partial when the latest ticket time is well before close of business; show it in coverage and trend captions.
   - Done when: a test with a noon cutoff marks the day partial and rates exclude it.
+- [ ] M8 Serial numbers in tables
+  - Goal: a serial in a multi-column table is scrubbed: PowerShell Format-Table ("SerialNumber Manufacturer" over a dashed rule per column), markdown pipe tables, HTML rows (</tr><tr>).
+  - Tasks: a small column-aware pass in privacy.scrub: find a header cell naming a serial, take the same column from the rows below (fixed-width by the dash rule, pipes, or td order); tests with each layout and with tables that have no serial column.
+  - Done when: the three layouts from bugs #42 are scrubbed, other columns and non-serial tables are untouched, scrub stays linear and idempotent.
 
 ## Close the Gaps
 

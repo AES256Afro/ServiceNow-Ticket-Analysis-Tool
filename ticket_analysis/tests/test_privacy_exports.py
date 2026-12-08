@@ -497,6 +497,10 @@ def test_scrub_frame_rebuilds_categories():
     ('SerialNumber\r\n------------\r\n5CD1234XYZ', 'SerialNumber\r\n------------\r\n[SERIAL]'),
     ('<td>Serial Number</td>\n<td>C02XK1ABJG5H</td>', '<td>Serial Number</td>\n<td>[SERIAL]</td>'),
     ('Serial number:\n\nOffice365 reinstalled', 'Serial number:\n\nOffice365 reinstalled'),
+    ('Serial:\n\n5CD1234XYZ\n\n5CD1234XYA', 'Serial:\n\n[SERIAL]\n\n[SERIAL]'),
+    ('Serial numbers:\n\n- 5CD1234XYZ\n\n- 5CD1234XYA', 'Serial numbers:\n\n- [SERIAL]\n\n- [SERIAL]'),
+    ('SerialNumber  \r\r\n5CD1234XYZ  \r\r\n', 'SerialNumber  \r\r\n[SERIAL]  \r\r\n'),
+    ('Serial port (COM1):\n\nUSB3HUB12 connected', 'Serial port (COM1):\n\nUSB3HUB12 connected'),
 ])
 def test_serial_on_the_next_line_without_colon(text, want):
     assert scrub(text) == want
