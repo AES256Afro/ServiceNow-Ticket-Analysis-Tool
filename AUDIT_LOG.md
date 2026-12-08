@@ -606,3 +606,4 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ## Blocked (with reason)
 - Linter: `uvx ruff` was denied by the auto-mode permission classifier. Lint stays at compileall plus tests.
+- Follow-up to code quality #31 (90af655): the scratchpad lint check no longer falls back to a text search, which had hidden unused imports whose name appears elsewhere in the file (`dt` vs pandas `.dt`). It found one more, `pandas` in the app test harness; removed.
