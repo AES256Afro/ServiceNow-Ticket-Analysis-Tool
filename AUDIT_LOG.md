@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 81
+Current category / sweep: bugs 74
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -218,6 +218,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 72 | 2 | 2 | 0 | no |
 | 2 | code quality | 80 | 12 | 10 | 0 | no |
 | 2 | bugs | 73 | 4 | 4 | 0 | no |
+| 2 | code quality | 81 | 8 | 8 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1375,6 +1376,15 @@ Review of the bugs 61 narrowing for holes it opened.
 - Evidence snippets: a long word at the start of a text was dropped while one at the end was kept; both ends now keep the word when the text edge is within reach. Test added
 - Checked clean via AppTest: all 8 screens under every platform filter, single-day windows, window days 1 and 260, cross-screen numbers, zero-ticket themes, rule tuning save and load; template-only notes, NaN close notes, 200k-char cells, CRLF, non-string cells
 - 872 tests pass; check PASS
+
+### S2 code quality #81
+- KB_RE has one title group (separator factored out); callers read (id, title)
+- _word_edges leading branch has the same shape as the trailing one; a no-op min() dropped
+- Snippet line breaks use the shared _EOL; _last_space uses _SPACE so all three space checks agree (no-break space included)
+- Rule tuning: render() split into _keyword_tab, _raw_tab, _preview_tab and _spot_check_tab; _changed() holds the draft comparison; _apply_draft() replaces two copies of validate, store, flash, rerun, with the editor reset choice explicit and commented; num alias dropped
+- Draft test asserts the exact change list
+- Correction: the bugs 73 entry said 872 tests; the count after that sweep was 871
+- 871 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

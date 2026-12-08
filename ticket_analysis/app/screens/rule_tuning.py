@@ -62,15 +62,37 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
     return int(moved.sum()), int(sub_moved.sum()), flows, sample, tag_delta, other
 
 
+def _changed(draft: dict[str, str], rules) -> list[str]:
+    """Rule files the draft changes. A version loaded from history differs from the live files in its version
+    line alone, which is not a change; a file the draft lacks and the live rules have is one."""
+    out = []
+    for n in FILES:
+        text = set_version(draft[n], rules.version) if n in draft else None
+        if text != rules.texts.get(n):
+            out.append(n)
+    return out
+
+
+def _apply_draft(candidate: dict[str, str], flash: str, reset_editors: bool) -> None:
+    try:
+        rules_from_texts(candidate)
+    except RulesError as e:
+        st.error(str(e))
+        return
+    st.session_state['draft_texts'] = candidate
+    if reset_editors:
+        _reset_editors()
+    st.session_state['rt_flash'] = flash
+    st.rerun()
+
+
 def render():
     st.title('Rule tuning')
     df = state.require_data()
     rules = state.current_rules()
     draft = _draft()
     gen = st.session_state.get('editor_gen', 0)
-    # A version loaded from history differs from the live files in its version line alone; that is not a change.
-    changed = [n for n in FILES
-               if (set_version(draft[n], rules.version) if n in draft else None) != rules.texts.get(n)]
+    changed = _changed(draft, rules)
     st.write(f'Current rules version **{rules.version}** in `{rules.source}`. '
              + (f'Draft changes in: **{", ".join(changed)}**.' if changed else 'No draft changes.'))
 
@@ -80,148 +102,149 @@ def render():
     t_kw, t_raw, t_prev, t_spot = st.tabs(['Keyword rules', 'Raw YAML', 'Preview impact and save', 'Spot-check'])
 
     with t_kw:
-        st.caption('Ordered rules, matched against the short description, then description + close notes. '
-                   'First match wins. Edit, reorder by the order column, add or delete rows, then apply to the draft. '
-                   'Applying rewrites themes.yaml without its comments.')
-        try:
-            th = yaml.safe_load(draft['themes'])
-            # Named columns, so an empty rule list still gives an editor that can take new rows.
-            kw = pd.DataFrame(th['keyword_rules'], columns=['theme', 'pattern'])
-        except (yaml.YAMLError, KeyError, TypeError) as e:
-            st.error(f'themes.yaml in the draft cannot be read: {e}. Fix it in the Raw YAML tab or discard the draft.')
-            th, kw = None, pd.DataFrame(columns=['theme', 'pattern'])
-        kw.insert(0, 'order', range(1, len(kw) + 1))
-        ed = st.data_editor(kw, num_rows='dynamic', width='stretch', key=f'kw_editor_{gen}',
-                            column_config={'order': st.column_config.NumberColumn(step=1),
-                                           'theme': st.column_config.TextColumn(width='medium'),
-                                           'pattern': st.column_config.TextColumn(width='large')})
-        if st.button('Apply keyword rules to draft', disabled=th is None):
-            ed = ed.dropna(subset=['theme', 'pattern'])
-            ed = ed.sort_values('order', kind='stable')
-            th['keyword_rules'] = [{'theme': r.theme, 'pattern': r.pattern} for r in ed.itertuples()]
-            candidate = dict(draft, themes=yaml.safe_dump(th, sort_keys=False, allow_unicode=True, width=200))
-            try:
-                rules_from_texts(candidate)
-                st.session_state['draft_texts'] = candidate
-                _reset_editors()
-                st.session_state['rt_flash'] = 'Draft updated. Open "Preview impact and save".'
-                st.rerun()
-            except RulesError as e:
-                st.error(str(e))
-
+        _keyword_tab(draft, gen)
     with t_raw:
-        name = st.selectbox('File', [n for n in FILES if n in draft])
-        txt = st.text_area(f'{name}.yaml', value=draft[name], height=480, key=f'raw_{name}_{gen}')
-        if st.button('Apply YAML to draft'):
-            candidate = dict(draft, **{name: txt})
-            try:
-                rules_from_texts(candidate)
-                st.session_state['draft_texts'] = candidate
-                st.session_state['rt_flash'] = f'Draft updated: {name}.yaml. Open "Preview impact and save".'
-                st.rerun()
-            except RulesError as e:
-                st.error(str(e))
-
+        _raw_tab(draft, gen)
     with t_prev:
-        if not changed:
-            st.info('Edit the draft in the first two tabs, then preview here.')
-        else:
-            try:
-                moved, sub_moved, flows, sample, tag_delta, other = preview(df, draft)
-            except RulesError as e:
-                st.error(str(e))
-                st.stop()
-            c = st.columns(5)
-            c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
-                        delta_color='off', delta_arrow='off')
-            c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')
-            c[2].metric('Tags that change', len(tag_delta),
-                        help='Tags whose count changes or that move to other tickets.')
-            for col, (what, n) in zip(c[3:], other.items()):
-                col.metric(f'{what} changes', f'{n:,}')
-            if moved:
-                st.subheader('Moves between themes')
-                state.table(flows)
-                st.subheader('Sample of moved tickets')
-                state.table(sample.sample(min(25, len(sample)), random_state=1))
-            if len(tag_delta):
-                st.subheader('Tag changes')
-                state.table(tag_delta)
-        st.divider()
-        st.subheader('Save as a new version')
-        c1, c2 = st.columns([1, 2])
-        ver = c1.text_input('New version', value=_next_version(rules.version))
-        # Keyed by version so the note starts empty again once a save moves the version on.
-        note = c2.text_input('What changed and why', key=f'rt_note_{rules.version}')
-        b1, b2 = st.columns([1, 1])
-        if b1.button('Save rules', type='primary', disabled=not changed):
-            try:
-                new = save_rules(draft, state.rules_dir(), ver, note, base_version=rules.version)
-                st.session_state['rules'] = new
-                st.session_state.pop('draft_texts', None)
-                _reset_editors()
-                state.reanalyze()
-                st.session_state['rt_flash'] = (f'Saved version {new.version}; data reclassified. '
-                                                'Previous version kept in history.')
-                st.rerun()
-            except RulesError as e:
-                st.error(str(e))
-        if b2.button('Discard draft', disabled=not changed):
+        _preview_tab(df, rules, draft, changed)
+    with t_spot:
+        _spot_check_tab(df, rules)
+
+
+def _keyword_tab(draft: dict[str, str], gen: int) -> None:
+    st.caption('Ordered rules, matched against the short description, then description + close notes. '
+               'First match wins. Edit, reorder by the order column, add or delete rows, then apply to the draft. '
+               'Applying rewrites themes.yaml without its comments.')
+    try:
+        th = yaml.safe_load(draft['themes'])
+        # Named columns, so an empty rule list still gives an editor that can take new rows.
+        kw = pd.DataFrame(th['keyword_rules'], columns=['theme', 'pattern'])
+    except (yaml.YAMLError, KeyError, TypeError) as e:
+        st.error(f'themes.yaml in the draft cannot be read: {e}. Fix it in the Raw YAML tab or discard the draft.')
+        th, kw = None, pd.DataFrame(columns=['theme', 'pattern'])
+    kw.insert(0, 'order', range(1, len(kw) + 1))
+    ed = st.data_editor(kw, num_rows='dynamic', width='stretch', key=f'kw_editor_{gen}',
+                        column_config={'order': st.column_config.NumberColumn(step=1),
+                                       'theme': st.column_config.TextColumn(width='medium'),
+                                       'pattern': st.column_config.TextColumn(width='large')})
+    if st.button('Apply keyword rules to draft', disabled=th is None):
+        ed = ed.dropna(subset=['theme', 'pattern'])
+        ed = ed.sort_values('order', kind='stable')
+        th['keyword_rules'] = [{'theme': r.theme, 'pattern': r.pattern} for r in ed.itertuples()]
+        candidate = dict(draft, themes=yaml.safe_dump(th, sort_keys=False, allow_unicode=True, width=200))
+        # The raw editor shows themes.yaml, which this rewrote; a new key makes it read the new text.
+        _apply_draft(candidate, 'Draft updated. Open "Preview impact and save".', reset_editors=True)
+
+
+def _raw_tab(draft: dict[str, str], gen: int) -> None:
+    name = st.selectbox('File', [n for n in FILES if n in draft])
+    txt = st.text_area(f'{name}.yaml', value=draft[name], height=480, key=f'raw_{name}_{gen}')
+    if st.button('Apply YAML to draft'):
+        # The editors already show what was applied, so they keep their keys.
+        _apply_draft(dict(draft, **{name: txt}), f'Draft updated: {name}.yaml. Open "Preview impact and save".',
+                     reset_editors=False)
+
+
+def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[str]) -> None:
+    if not changed:
+        st.info('Edit the draft in the first two tabs, then preview here.')
+    else:
+        try:
+            moved, sub_moved, flows, sample, tag_delta, other = preview(df, draft)
+        except RulesError as e:
+            st.error(str(e))
+            st.stop()
+        c = st.columns(5)
+        c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
+                    delta_color='off', delta_arrow='off')
+        c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')
+        c[2].metric('Tags that change', len(tag_delta),
+                    help='Tags whose count changes or that move to other tickets.')
+        for col, (what, n) in zip(c[3:], other.items()):
+            col.metric(f'{what} changes', f'{n:,}')
+        if moved:
+            st.subheader('Moves between themes')
+            state.table(flows)
+            st.subheader('Sample of moved tickets')
+            state.table(sample.sample(min(25, len(sample)), random_state=1))
+        if len(tag_delta):
+            st.subheader('Tag changes')
+            state.table(tag_delta)
+    st.divider()
+    st.subheader('Save as a new version')
+    c1, c2 = st.columns([1, 2])
+    ver = c1.text_input('New version', value=_next_version(rules.version))
+    # Keyed by version so the note starts empty again once a save moves the version on.
+    note = c2.text_input('What changed and why', key=f'rt_note_{rules.version}')
+    b1, b2 = st.columns([1, 1])
+    if b1.button('Save rules', type='primary', disabled=not changed):
+        try:
+            new = save_rules(draft, state.rules_dir(), ver, note, base_version=rules.version)
+            st.session_state['rules'] = new
             st.session_state.pop('draft_texts', None)
             _reset_editors()
+            state.reanalyze()
+            st.session_state['rt_flash'] = (f'Saved version {new.version}; data reclassified. '
+                                            'Previous version kept in history.')
             st.rerun()
-        hist = history_versions(state.rules_dir())
-        if hist:
-            h1, h2 = st.columns([1, 2])
-            old = h1.selectbox('Earlier version', hist, help='Archived in rules/history when a newer version was saved.')
-            h2.write('')
-            if h2.button('Load this version into the draft',
-                         help='Preview it here, then save it under a new version name to roll back.'):
-                try:
-                    st.session_state['draft_texts'] = history_texts(state.rules_dir(), old)
-                except (RulesError, OSError) as e:
-                    st.error(f'Version {old} could not be read: {e}')
-                else:
-                    _reset_editors()
-                    st.session_state['rt_flash'] = f'Version {old} loaded into the draft.'
-                    st.rerun()
+        except RulesError as e:
+            st.error(str(e))
+    if b2.button('Discard draft', disabled=not changed):
+        st.session_state.pop('draft_texts', None)
+        _reset_editors()
+        st.rerun()
+    hist = history_versions(state.rules_dir())
+    if hist:
+        h1, h2 = st.columns([1, 2])
+        old = h1.selectbox('Earlier version', hist, help='Archived in rules/history when a newer version was saved.')
+        h2.write('')
+        if h2.button('Load this version into the draft',
+                     help='Preview it here, then save it under a new version name to roll back.'):
+            try:
+                st.session_state['draft_texts'] = history_texts(state.rules_dir(), old)
+            except (RulesError, OSError) as e:
+                st.error(f'Version {old} could not be read: {e}')
+            else:
+                _reset_editors()
+                st.session_state['rt_flash'] = f'Version {old} loaded into the draft.'
+                st.rerun()
 
-    with t_spot:
-        st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '
-                   'over the ones you marked. Use this on real data, where there is no ground truth.')
-        seed = st.number_input('Sample seed', 0, 10_000, 1, key='spot_seed')
-        pool = df[(df['platform'] == 'macOS') & df['theme_basis'].str.startswith('keyword')]
-        if pool.empty:
-            st.info('No keyword-classified tickets.')
-        else:
-            s = pool.sample(min(30, len(pool)), random_state=int(seed))
-            marks = {}
-            for idx, r in s.iterrows():
-                # Keyed by row, not Number: blank numbers are kept, and two of them would share a key.
-                num = idx
-                with st.container(border=True):
-                    a, b = st.columns([3, 1])
-                    a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}'
-                               f'  \n→ **{r["theme"]}** / {r["subtheme"]} ({r["theme_basis"]})')
-                    with a.expander('Description and close notes'):
-                        st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
-                    marks[num] = b.radio('Mark', ['unmarked', 'right', 'wrong'],
-                                         key=f'spot_{rules.version}_{seed}_{num}',
-                                         label_visibility='collapsed')
-            right = sum(v == 'right' for v in marks.values())
-            wrong = sum(v == 'wrong' for v in marks.values())
-            if right + wrong:
-                st.metric('Spot-check accuracy', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
-                          delta_color='off', delta_arrow='off')
-                wrong_ids = [s.at[k, 'Number'] or '(no number)' for k, v in marks.items() if v == 'wrong']
-                if wrong_ids:
-                    st.write('Marked wrong: ' + state.md(', '.join(wrong_ids)))
-                res = s[['Number', 'Short description', 'theme', 'subtheme', 'theme_basis']].assign(
-                    mark=pd.Series(marks))
-                keep = st.checkbox('Keep ticket numbers and descriptions in the CSV', value=False,
-                                   help='Needed to trace a mark back to its ticket. The file name then says '
-                                        'UNSCRUBBED; keep it on this machine.')
-                res = (res if keep else scrub_frame(res)).map(state.csv_safe)
-                st.download_button('Download marks as CSV', res.to_csv(index=False).encode(),
-                                   f'spot_check_{rules.version}_seed{int(seed)}{"_UNSCRUBBED" if keep else ""}.csv',
-                                   'text/csv')
+
+def _spot_check_tab(df: pd.DataFrame, rules) -> None:
+    st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '
+               'over the ones you marked. Use this on real data, where there is no ground truth.')
+    seed = st.number_input('Sample seed', 0, 10_000, 1, key='spot_seed')
+    pool = df[(df['platform'] == 'macOS') & df['theme_basis'].str.startswith('keyword')]
+    if pool.empty:
+        st.info('No keyword-classified tickets.')
+    else:
+        s = pool.sample(min(30, len(pool)), random_state=int(seed))
+        marks = {}
+        for idx, r in s.iterrows():
+            # Keyed by row, not Number: blank numbers are kept, and two of them would share a key.
+            with st.container(border=True):
+                a, b = st.columns([3, 1])
+                a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}'
+                           f'  \n→ **{r["theme"]}** / {r["subtheme"]} ({r["theme_basis"]})')
+                with a.expander('Description and close notes'):
+                    st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
+                marks[idx] = b.radio('Mark', ['unmarked', 'right', 'wrong'],
+                                     key=f'spot_{rules.version}_{seed}_{idx}',
+                                     label_visibility='collapsed')
+        right = sum(v == 'right' for v in marks.values())
+        wrong = sum(v == 'wrong' for v in marks.values())
+        if right + wrong:
+            st.metric('Spot-check accuracy', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
+                      delta_color='off', delta_arrow='off')
+            wrong_ids = [s.at[k, 'Number'] or '(no number)' for k, v in marks.items() if v == 'wrong']
+            if wrong_ids:
+                st.write('Marked wrong: ' + state.md(', '.join(wrong_ids)))
+            res = s[['Number', 'Short description', 'theme', 'subtheme', 'theme_basis']].assign(
+                mark=pd.Series(marks))
+            keep = st.checkbox('Keep ticket numbers and descriptions in the CSV', value=False,
+                               help='Needed to trace a mark back to its ticket. The file name then says '
+                                    'UNSCRUBBED; keep it on this machine.')
+            res = (res if keep else scrub_frame(res)).map(state.csv_safe)
+            st.download_button('Download marks as CSV', res.to_csv(index=False).encode(),
+                               f'spot_check_{rules.version}_seed{int(seed)}{"_UNSCRUBBED" if keep else ""}.csv',
+                               'text/csv')

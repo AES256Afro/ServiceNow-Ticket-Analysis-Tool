@@ -510,4 +510,4 @@ def test_old_version_in_draft_lists_only_files_that_differ():
     at = AppTest.from_function(_screen, args=('rule_tuning', {'draft_texts': texts}), default_timeout=60)
     at.run()
     line = next(m.value for m in at.markdown if 'Draft changes in' in m.value)
-    assert '**themes**' in line
+    assert 'Draft changes in: **themes**.' in line
