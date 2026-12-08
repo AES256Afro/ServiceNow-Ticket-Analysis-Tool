@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 55
+Current category / sweep: code quality 62
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -180,6 +180,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 60 | 0 | 0 | 0 | yes |
 | 2 | bugs | 54 | 3 | 3 | 0 | no |
 | 2 | code quality | 61 | 2 | 2 | 0 | no |
+| 2 | bugs | 55 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1018,6 +1019,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #61
 - `_owned_private` named its stat parameter `st`, which shadows the module-level `streamlit as st` in state.py. It is now named `info`.
 - When save_rules found a themes.yaml it could not parse (or one that was not a mapping), the error read "current version '' cannot name a history folder". It now says that themes.yaml in the rules folder cannot be read and should be fixed or moved. A test covers this.
+
+### S2 bugs #55
+- A Created value without a full date was filled in by the parser: "14:30" or an Excel time-only cell became today, "March 2031" became the 1st, "Dec 9" became year 1, and a negative serial became 1899. Nothing was flagged. One such row stretched the file's coverage by years, so the release baseline counted zero-ticket days: excess went from 158 to 262 in the reviewer's run. parse_created now treats a value as unreadable unless it has a year, a month and a day (FULL_DATE) and falls between 1990 and 2100. Unreadable rows are dropped and counted in the load report.
+- A workbook with a cell that points past the shared strings, or holds 1e400, raised IndexError or OverflowError out of read_export. That gave a traceback in the CLI and an exception in the app. read_export now reports these files as damaged.
+- In a workbook saved on the 1904 date system, General-format serial dates were read 4 years and 1 day early. read_export now checks date1904 in xl/workbook.xml and shifts those serials by 1462 days. Date-formatted cells were already converted by openpyxl.
+- Clean per the reviewer: formula injection in the workbook, CSV and HTML escaping, exports on mobile-only, windows-only and single-row data, every app screen on edge data, release and breakdown maths, check, and about 50 zip corruptions.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

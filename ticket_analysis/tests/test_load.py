@@ -315,3 +315,64 @@ def test_repeated_optional_column_keeps_first_copy():
     df['Notes '] = 'b'
     out, rep = load_exports([('notes.xlsx', _xlsx(df))])
     assert rep.ok and (out['Notes'] == 'a').all()
+
+
+@pytest.mark.parametrize('value', ['14:30', '9:15 AM', 'now', '2031', 'March 2031', 'Dec 9', '-5', '12:00:00',
+                                   '1899-12-25 00:00:00', '0001-12-09 00:00:00'])
+def test_partial_or_out_of_range_created_is_unreadable(value):
+    assert parse_created(pd.Series([value])).isna().all()
+
+
+@pytest.mark.parametrize('value', ['2031-01-06 09:00', '06/01/2031 9:00', '6 Jan 2031', 'Jan 6, 2031 9:15 AM',
+                                   '06-Jan-2031 09:00', '2031-01-06T09:00:00Z', '46000.33'])
+def test_full_dates_still_parse(value):
+    assert parse_created(pd.Series([value])).notna().all()
+
+
+def test_time_only_created_cell_does_not_stretch_coverage():
+    raw = pd.read_excel(EXPORT, dtype=str)
+    clean, _ = load_exports([('a.xlsx', _xlsx(raw))])
+    raw.loc[0, 'Created'] = '14:30'
+    df, rep = load_exports([('a.xlsx', _xlsx(raw))])
+    assert rep.unparsed_dates == 1
+    assert len(df) == len(clean) - 1
+    assert df['Created'].min() == clean['Created'].iloc[1:].min()
+
+
+def _damage(xlsx: bytes, cell_xml: str) -> bytes:
+    import re
+    import zipfile
+    src, out = zipfile.ZipFile(io.BytesIO(xlsx)), io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename == 'xl/worksheets/sheet1.xml':
+                data = re.sub(rb'<c r="B2"[^>]*?(?:/>|>.*?</c>)', cell_xml.encode(), data, count=1)
+            z.writestr(item, data)
+    return out.getvalue()
+
+
+@pytest.mark.parametrize('cell', ['<c r="B2" t="s"><v>99999999</v></c>', '<c r="B2"><v>1e400</v></c>'])
+def test_damaged_cells_are_reported_not_raised(cell):
+    raw = pd.read_excel(EXPORT, dtype=str).head(5)
+    df, rep = load_exports([('bad.xlsx', _damage(_xlsx(raw), cell))])
+    assert df is None
+    assert 'damaged' in rep.unreadable['bad.xlsx']
+
+
+def test_1904_workbook_serial_dates(tmp_path):
+    from openpyxl import Workbook
+    from openpyxl.utils.datetime import CALENDAR_MAC_1904
+    raw = pd.read_excel(EXPORT, dtype=str).head(2)
+    wb = Workbook()
+    wb.epoch = CALENDAR_MAC_1904
+    ws = wb.active
+    ws.append(list(raw.columns))
+    for _, row in raw.iterrows():
+        ws.append(list(row))
+    col = list(raw.columns).index('Created') + 1
+    ws.cell(row=2, column=col, value=44538.5)  # General format: 2025-12-09 12:00 on the 1904 system
+    path = tmp_path / 'mac.xlsx'
+    wb.save(path)
+    df, _ = load_exports([path])
+    assert pd.Timestamp('2025-12-09 12:00') in set(df['Created'])

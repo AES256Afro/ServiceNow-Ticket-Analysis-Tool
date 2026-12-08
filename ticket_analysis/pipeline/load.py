@@ -85,9 +85,10 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
     try:
         # Only an empty cell is missing: NA is a site code (North America) and None or N/A can be real note text.
         df = pd.read_excel(source, sheet_name=0, dtype=str, keep_default_na=False, na_values=[''])
-    except (ImportError, ParseError) as e:
-        # pandas asks for another engine when openpyxl does not recognise the file, and a damaged
-        # sheet inside a valid zip fails in the XML parser; both mean the file cannot be read.
+    except (ImportError, ParseError, IndexError, OverflowError, TypeError) as e:
+        # pandas asks for another engine when openpyxl does not recognise the file, a damaged
+        # sheet inside a valid zip fails in the XML parser, and a cell pointing past the shared strings or
+        # holding 1e400 fails inside openpyxl or pandas; all mean the file cannot be read.
         raise ValueError(f'damaged or not an Excel workbook ({type(e).__name__})') from None
     except ValueError as e:
         if 'format cannot be determined' in str(e):
@@ -103,11 +104,47 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
         raise ValueError('more than one column named ' + ', '.join(f'"{c}"' for c in dupes)
                          + ': rename or delete the extra one in Excel')
     df = df.loc[:, ~repeated]
+    if 'Created' in df.columns and _uses_1904(source):
+        df['Created'] = df['Created'].map(_shift_1904)
     # Fully blank rows between blocks of data are layout, not tickets with a bad date.
     return df.dropna(how='all').reset_index(drop=True), name or 'upload.xlsx'
 
+def _uses_1904(source) -> bool:
+    """Whether the workbook counts serial days from 1904 (an option Excel for Mac once defaulted to)."""
+    try:
+        with zipfile.ZipFile(source) as z:
+            xml = z.read('xl/workbook.xml')[:4096]
+    except (KeyError, OSError, zipfile.BadZipFile):
+        return False
+    finally:
+        if hasattr(source, 'seek'):
+            source.seek(0)
+    return re.search(rb'date1904\s*=\s*["\'](?:1|true)["\']', xml) is not None
+
+
+# openpyxl converts date-formatted cells itself; a General-format serial arrives as a number and
+# parse_created reads it on the 1900 system, so it is moved by the 1462 days between the two epochs here.
+_SERIAL = re.compile(r'\d{5}(?:\.\d+)?')
+
+
+def _shift_1904(v):
+    if isinstance(v, str) and _SERIAL.fullmatch(v.strip()):
+        n = float(v) + 1462
+        return str(int(n)) if n.is_integer() else repr(n)
+    return v
+
+
 OFFSET = r'(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)$'
 
+
+
+_MONTH = r'[A-Za-z]{3,}\.?'
+FULL_DATE = re.compile(
+    r'\d{4}[-/.]\d{1,2}[-/.]\d{1,2}'                              # 2031-01-06, 2031/1/6
+    r'|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}'                             # 06/01/2031, 1-6-2031
+    rf'|\d{{1,2}}(?:st|nd|rd|th)?[-\s/]*{_MONTH}[-\s/,]*\d{{4}}'   # 6 Jan 2031, 06-Jan-2031
+    rf'|{_MONTH}\s*\d{{1,2}}(?:st|nd|rd|th)?,?\s*\d{{4}}')          # Jan 6, 2031
+EARLIEST, LATEST = pd.Timestamp('1990-01-01'), pd.Timestamp('2100-12-31 23:59:59')
 
 
 def _one_timestamp(v):
@@ -123,19 +160,26 @@ def parse_created(values: pd.Series) -> pd.Series:
     s = values.fillna('').astype(str).str.strip().str.replace(OFFSET, r'\1', regex=True)
     # A Created column in General format arrives as Excel serial days (46000.33 is 2025-12-09 07:55).
     # Only 1954 to 2119 counts as a serial: a stray incident number such as 12345 stays unreadable.
-    days = pd.to_numeric(s.where(s.str.fullmatch(r'\d{5}(?:\.\d+)?')), errors='coerce')
+    days = pd.to_numeric(s.where(s.str.fullmatch(_SERIAL)), errors='coerce')
     serial = days.between(20000, 80000)
     if serial.any():
         s = s.where(~serial, (pd.Timestamp('1899-12-30') + pd.to_timedelta(days, unit='D')).dt.round('s').astype(str))
+    out = None
     try:
         out = pd.to_datetime(s, errors='coerce', format='mixed')
-        if out.dt.tz is None:
-            return out
+        if out.dt.tz is not None:
+            out = None
     except (ValueError, TypeError):
         pass
-    # Offsets OFFSET does not know (GMT+0100, UTC+1, 9:15 PM +01:00): one value at a time, each
-    # kept at its wall time, so one odd row cannot make the whole column tz-aware or fail.
-    return pd.to_datetime(s.map(_one_timestamp), errors='coerce')
+    if out is None:
+        # Offsets OFFSET does not know (GMT+0100, UTC+1, 9:15 PM +01:00): one value at a time, each
+        # kept at its wall time, so one odd row cannot make the whole column tz-aware or fail.
+        out = pd.to_datetime(s.map(_one_timestamp), errors='coerce')
+    # The parsers fill in what a value leaves out: "14:30" becomes today, "March 2031" the 1st, "Dec 9"
+    # year 1. One such row stretches the file's coverage by years and turns them into zero-ticket days,
+    # so a value without a year, month and day, or outside 1990 to 2100, counts as unreadable.
+    full = s.str.contains(FULL_DATE)
+    return out.where(full & out.between(EARLIEST, LATEST))
 
 
 # Words pandas would have read as missing. read_export keeps them as text (an NA site, "None" in a note), so
