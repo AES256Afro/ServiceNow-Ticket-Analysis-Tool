@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #40
+Current category / sweep: bugs #34
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -137,6 +137,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 32 | 6 | 6 | 0 | no |
 | 2 | code quality | 39 | 2 | 2 | 0 | no |
 | 2 | bugs | 33 | 5 | 5 | 0 | no |
+| 2 | code quality | 40 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -715,6 +716,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - ignore_patterns now also apply to the short description: "Printer not working - Email:" went to Microsoft 365 via the email keyword. rules_example has no ignore_patterns, so check is unchanged. themes.yaml comment and README updated.
 - Serial gap crossed sentence boundaries and ate the next sentence's error code or build ("Serial number confirmed with user. Error 0x8007000E"); it stops at ". ", "; " or ", ".
 - Tests: 10 new cases (9 fail on the old code). 248 pass, check PASS, lint clean.
+
+### S2 code quality #40
+- Reviewed 98cb772: the rules save went through save_rules (history/example-6 and changelog written, every file's version line bumped), patterns and comments match behaviour.
+- The explorer's scrub checkbox help still said "URL query strings" while README says queries and fragments; aligned.
+- 248 pass, check PASS.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
