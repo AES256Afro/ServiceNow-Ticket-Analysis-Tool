@@ -376,3 +376,27 @@ def test_1904_workbook_serial_dates(tmp_path):
     wb.save(path)
     df, _ = load_exports([path])
     assert pd.Timestamp('2025-12-09 12:00') in set(df['Created'])
+
+
+@pytest.mark.parametrize('dates, order, want', [
+    (['05/01/2031 09:00', '06/01/2031 09:00', '13/01/2031 09:00'], 'dmy', ['2031-01-05', '2031-01-06', '2031-01-13']),
+    (['05.01.2031', '06.01.2031 9:00'], 'dmy-guess', ['2031-01-05', '2031-01-06']),
+    (['01/05/2031', '01/13/2031'], 'mdy', ['2031-01-05', '2031-01-13']),
+    (['05/01/2031', '06/01/2031'], 'mdy-guess', ['2031-05-01', '2031-06-01']),
+])
+def test_a_file_reads_all_numeric_dates_in_one_order(dates, order, want):
+    from ticket_analysis.pipeline.load import order_numeric_dates
+    s, got = order_numeric_dates(pd.Series(dates, dtype=object))
+    assert got == order
+    assert parse_created(s).dt.strftime('%Y-%m-%d').tolist() == want
+
+
+def test_day_first_file_lands_in_the_right_month_and_a_guess_is_reported():
+    raw = _small(4)
+    raw['Created'] = ['05/01/2031 09:00', '06/01/2031 09:00', '13/01/2031 09:00', '14/01/2031 09:00']
+    df, rep = load_exports([('uk.xlsx', _xlsx(raw))])
+    assert df['Created'].dt.month.eq(1).all() and rep.date_order == {'uk.xlsx': 'dmy'}
+    raw['Created'] = ['05/01/2031 09:00'] * 4
+    raw['Number'] = [f'INC{i:07d}' for i in range(4)]
+    _, rep = load_exports([('us.xlsx', _xlsx(raw))])
+    assert any('read month first' in w for w in rep.warnings())

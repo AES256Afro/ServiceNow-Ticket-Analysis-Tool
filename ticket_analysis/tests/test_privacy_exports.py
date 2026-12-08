@@ -818,3 +818,10 @@ def test_spaced_equals_keeps_its_sign(raw, want):
 def test_prose_builds_and_status_values_are_kept(text):
     from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
+
+
+@pytest.mark.parametrize('text', ['Updated Outlook to 16.89.24091630 and restarted', 'MAU 4.76.24091630'])
+def test_office_build_versions_are_not_phone_numbers(text):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(text) == text
+    check_snapshot(f'<p>{text}</p>', set())

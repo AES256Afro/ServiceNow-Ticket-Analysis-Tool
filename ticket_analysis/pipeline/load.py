@@ -33,6 +33,7 @@ class LoadReport:
     rows_without_asset: int = 0
     coverage: list = field(default_factory=list)   # (first, last) day ranges the files cover, see releases.coverage
     gaps: list = field(default_factory=list)       # (first, last) missing day between those ranges
+    date_order: dict = field(default_factory=dict)  # file -> order_numeric_dates reading, files with such dates
 
     @property
     def ok(self) -> bool:
@@ -54,6 +55,15 @@ class LoadReport:
                        f'(first: {", ".join(self.duplicate_numbers[:5])}); later copies were dropped')
         for a, b in self.gaps:
             out.append(f'no file covers {a} to {b}: trends leave those days out and release phases skip them')
+        for f, order in self.date_order.items():
+            if order == 'mdy-guess':
+                out.append(f'{f}: dates such as 05/01/2031 were read month first (May 1); no day above 12 tells '
+                           'which order the file uses')
+            elif order == 'dmy-guess':
+                out.append(f'{f}: dates such as 05.01.2031 were read day first (5 January); no day above 12 tells '
+                           'which order the file uses')
+            elif order == 'conflict':
+                out.append(f'{f}: dates are written both day first and month first; they were read month first')
         if self.rows_without_asset:
             out.append(f'{self.rows_without_asset} row(s) have no asset')
         # With no rows left the problem line already says why.
@@ -144,6 +154,8 @@ FULL_DATE = re.compile(
     r'|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}'                             # 06/01/2031, 1-6-2031
     rf'|\d{{1,2}}(?:st|nd|rd|th)?[-\s/]*{_MONTH}[-\s/,]*\d{{4}}'   # 6 Jan 2031, 06-Jan-2031
     rf'|{_MONTH}\s*\d{{1,2}}(?:st|nd|rd|th)?,?\s*\d{{4}}')          # Jan 6, 2031
+# A numeric date with a four-digit year last: 05/01/2031, 05.01.2031, 5-1-2031.
+_NUMERIC_DATE = re.compile(r'^\s*(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?=$|[ T])')
 EARLIEST, LATEST = pd.Timestamp('1990-01-01'), pd.Timestamp('2100-12-31 23:59:59')
 
 
@@ -153,6 +165,37 @@ def _one_timestamp(v):
     except (ValueError, TypeError, OverflowError):
         return pd.NaT
     return t.tz_localize(None) if t.tzinfo else t
+
+
+def order_numeric_dates(created: pd.Series) -> tuple[pd.Series, str]:
+    """Rewrite one file's numeric text dates as ISO, all in one reading of day and month.
+
+    A parser reading each value on its own takes 05/01/2031 as May 1 and 13/01/2031 as 13 January, so a
+    day-first file lands its first twelve days of every month in the wrong month. The file decides once: a
+    first field above 12 means day first, a second field above 12 means month first, and with neither a dotted
+    file (05.01.2031) is read day first, the European form, and any other month first. Returns the column and
+    the reading: 'dmy', 'mdy', 'mdy-guess', 'dmy-guess', 'conflict' (both kinds above 12: month first, and a
+    row whose first field is above 12 is left to the parser) or '' when the file has no such dates.
+    """
+    text = created.map(lambda v: v if isinstance(v, str) else None)
+    parts = text.str.extract(_NUMERIC_DATE).dropna()
+    if parts.empty:
+        return created, ''
+    first, second = parts[0].astype(int), parts[2].astype(int)
+    if (first > 12).any() and (second > 12).any():
+        order = 'conflict'
+    elif (first > 12).any():
+        order = 'dmy'
+    elif (second > 12).any():
+        order = 'mdy'
+    else:
+        order = 'dmy-guess' if (parts[1] == '.').mean() > 0.5 else 'mdy-guess'
+    day_first = order.startswith('dmy')
+    iso = text.str.replace(_NUMERIC_DATE, r'\4-\3-\1' if day_first else r'\4-\1-\3', regex=True)
+    if order == 'conflict':
+        # Read month first, a first field above 12 would be month 13; the parser reads those rows day first.
+        iso = iso.where(first.reindex(iso.index).fillna(0) <= 12, text)
+    return created.where(text.isna(), iso), order
 
 
 def _naive_times(s: pd.Series) -> pd.Series:
@@ -265,6 +308,9 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
             rep.missing_columns[name] = missing
             continue
         raw['source_file'] = name
+        raw['Created'], order = order_numeric_dates(raw['Created'])
+        if order:
+            rep.date_order[name] = order
         frames.append(raw)
     if rep.missing_columns or rep.unreadable or not frames:
         return None, rep

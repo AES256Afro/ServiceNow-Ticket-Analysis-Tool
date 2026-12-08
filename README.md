@@ -93,6 +93,9 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 
 - The app binds to `127.0.0.1`, usage statistics are off (`.streamlit/config.toml`), and nothing loads from a CDN.
 - No ticket data is sent anywhere. Classification is regex rules on purpose.
+- Numeric text dates (05/01/2031, 05.01.2031) are read in one order per file: day first when a first field is above
+  12, month first when a second field is, otherwise month first for slashes and day first for dots, with a warning
+  on the Load screen that the order was a guess.
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
 - Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user

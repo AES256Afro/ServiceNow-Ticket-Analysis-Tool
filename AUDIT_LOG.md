@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 67
+Current category / sweep: code quality 75
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -205,6 +205,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 73 | 9 | 9 | 0 | no |
 | 2 | bugs | 66 | 12 | 12 | 0 | no |
 | 2 | code quality | 74 | 10 | 10 | 0 | no |
+| 2 | bugs | 67 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1234,6 +1235,12 @@ Review of the bugs 61 narrowing for holes it opened.
 - README line of 197 characters. Paragraph rewrapped.
 - README lacked value= attributes, -uuser:pw, Cookie name=value. Added.
 
+### S2 bugs #67
+- Wrong numbers: dd/mm/yyyy text dates were read month first for days 1-12 and day first for 13-31, so a UK or German file put most tickets in the wrong month and stretched coverage. Fixed: load.order_numeric_dates decides one order per file from the fields above 12 (dots default day first, slashes month first), rewrites to ISO before parsing; LoadReport.date_order and a warning when the order was a guess or the file mixes both. Plan M3 done.
+- Over-redaction and refused export: Office for Mac builds (16.89.24091630) read as phone numbers, and a release named after one blocked the snapshot. Phone pattern skips a dotted build version.
+- Clean: privacy invariants on 4,000 strings, 1904 workbooks, duplicates, NULL words, long and non-ASCII text, repeat and follow-up timing, partial weeks, release arithmetic, mobile-only exports, rules screens.
+- Privacy judged against the README's stated scope from this sweep on; nothing in scope found.
+
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
 
@@ -1247,7 +1254,7 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
     Also the account forms bugs 62 left: lower- or mixed-case NetBIOS domains (contoso\jsmith), deny-listed words used
     as a domain (SAM\jsmith), dotted internal domains without a public suffix (corp.contoso\jsmith).
   - Done when: the privacy export test covers names, and `check` still equals the reference.
-- [ ] M3 Day-first date detection per file
+- [x] M3 Day-first date detection per file (done in bugs sweep 67: load.order_numeric_dates, LoadReport.date_order)
   - Goal: a file written dd/mm/yyyy loads with the right dates.
   - Tasks: per file, test day-first against month-first on the unambiguous rows; pick the order with no failures; warn when the file gives no evidence either way.
   - Done when: a dd/mm fixture loads to the right days, mixed evidence raises a warning, the example data is unchanged.
