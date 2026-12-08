@@ -138,7 +138,8 @@ def render():
         st.subheader('Save as a new version')
         c1, c2 = st.columns([1, 2])
         ver = c1.text_input('New version', value=_next_version(rules.version))
-        note = c2.text_input('What changed and why')
+        # Keyed by version so the note starts empty again once a save moves the version on.
+        note = c2.text_input('What changed and why', key=f'rt_note_{rules.version}')
         b1, b2 = st.columns([1, 1])
         if b1.button('Save rules', type='primary', disabled=not changed):
             try:

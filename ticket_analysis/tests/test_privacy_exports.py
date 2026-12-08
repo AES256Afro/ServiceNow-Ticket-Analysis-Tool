@@ -258,6 +258,8 @@ def test_workbook_sheet_without_columns_says_so(ctx):
     wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ExportContext.build(mobile, ctx.info, ctx.rules))))
     for ws in wb.worksheets:
         assert ws['A1'].value, ws.title
+        assert ws.max_row > 1 or ws.title == 'Methodology', ws.title
+    assert wb['Tag matrix']['A2'].value == 'No data for this selection.'
 
 
 def test_methodology_mentions_ignore_patterns(ctx, example_rules):

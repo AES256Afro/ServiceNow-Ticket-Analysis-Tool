@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #20
+Current category / sweep: code quality #27
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -110,6 +110,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 25 | 2 | 2 | 0 | no |
 | 2 | bugs | 19 | 8 | 8 | 0 | no |
 | 2 | code quality | 26 | 2 | 2 | 0 | no |
+| 2 | bugs | 20 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -538,6 +539,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - README's order of evaluation did not mention the new themes.yaml ignore_patterns step; added as step 2 with what the active rules remove.
 - The methodology note did not say that contact details were removed before classification, so a reader could not reproduce the themes from the rules described. It now states how many ignore patterns ran (only when the rules have any). Test test_methodology_mentions_ignore_patterns.
 - Rest of 2b40d25 reviewed: run.classify_themes keeps the raw description for device detection, comments say why, mdtext word-edge underscore rule documented; lint clean.
+
+### S2 bugs #20
+- An ignore pattern that matches empty text (`[0-9-]*`, `(?s).*`, `phone|`) passed validation; run.strip replaced every empty match with a space, so "Outlook" became " O u t l o o k" and no keyword rule matched. Validation rejects such patterns and suggests + instead of *. Test test_ignore_pattern_matching_empty_text_is_refused.
+- The workbook "No data" note checked for no columns, but header-only sheets (Tag matrix with an index column, Classification basis with only theme on a mobile-only selection) still came out empty. The guard now checks for no rows. test_workbook_sheet_without_columns_says_so extended.
+- Rule tuning: the "What changed and why" field kept the previous note after a save, so a second save recorded it unless retyped. The field is keyed by rules version and starts empty after a save. Test test_save_note_starts_empty_after_a_save.
 
 ## Plan and milestones
 

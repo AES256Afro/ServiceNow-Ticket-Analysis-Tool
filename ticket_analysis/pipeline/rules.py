@@ -131,7 +131,13 @@ def _pattern_problems(r: Rules) -> list[str]:
         else:
             _check_regex(problems, f'themes.yaml keyword_rules[{i}]', kr['pattern'])
     for i, pat in enumerate(th.get('ignore_patterns') or []):
-        _check_regex(problems, f'themes.yaml ignore_patterns[{i}]', pat)
+        where = f'themes.yaml ignore_patterns[{i}]'
+        before = len(problems)
+        _check_regex(problems, where, pat)
+        # Removed text is replaced by a space, so a pattern that matches nothing at all would put a
+        # space between every character and no keyword rule would match.
+        if len(problems) == before and re.search(pat, ''):
+            problems.append(f'{where}: matches empty text; use + rather than * so it needs at least one character')
     for pat in th.get('template_cleaning', {}).get('always_drop_patterns') or []:
         _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
     for name, pat in (r.tags.get('tags') or {}).items():

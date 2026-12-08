@@ -272,3 +272,22 @@ def test_same_theme_drilled_twice_is_preselected_again():
     at.session_state['drill_seq'] = 2
     at.run()
     assert next(s for s in at.selectbox if s.label == 'Theme').value == first
+
+
+def test_save_note_starts_empty_after_a_save(tmp_path):
+    import shutil
+
+    from ticket_analysis import DEFAULT_RULES_DIR
+    rules = tmp_path / 'rules'
+    shutil.copytree(DEFAULT_RULES_DIR, rules)
+    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at.session_state['rules_dir'] = str(rules)
+    at.run()
+    at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    next(t for t in at.text_input if t.label == 'What changed and why').input('first change')
+    next(b for b in at.button if b.label == 'Save rules').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert next(t for t in at.text_input if t.label == 'What changed and why').value == ''
