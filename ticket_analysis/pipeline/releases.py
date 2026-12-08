@@ -37,17 +37,47 @@ def markers(releases: list[dict]) -> list[tuple[dt.date, str]]:
     return [(release_start(r), r['name']) for r in releases]
 
 
+def coverage(df: pd.DataFrame) -> list[tuple[dt.date, dt.date]]:
+    """Day ranges the loaded exports cover: each file's first to last day, merged where they touch.
+
+    Two exports with months between them leave a gap that no file describes; counting those days
+    as zero tickets would invent a drop and inflate any release measured across it.
+    """
+    if df.empty:
+        return []
+    day = df['Created'].dt.date
+    spans = (day.groupby(df['source_file']).agg(['min', 'max']).itertuples(index=False, name=None)
+             if 'source_file' in df else [(day.min(), day.max())])
+    out: list[list[dt.date]] = []
+    for lo, hi in sorted(spans):
+        if out and lo <= out[-1][1] + dt.timedelta(days=1):
+            out[-1][1] = max(out[-1][1], hi)
+        else:
+            out.append([lo, hi])
+    return [(lo, hi) for lo, hi in out]
+
+
+def as_ranges(data_range, df: pd.DataFrame) -> list[tuple[dt.date, dt.date]]:
+    """data_range as a list of (first, last) day pairs: one pair, several, or worked out from df."""
+    if data_range is None:
+        return coverage(df)
+    if len(data_range) == 2 and isinstance(data_range[0], dt.date):
+        return [tuple(data_range)]
+    return [tuple(r) for r in data_range]
+
+
 def windows_for(releases: list[dict], window_days: int | None = None) -> dict[str, list[dt.date]]:
     return {r['name']: business_days(release_start(r), int(window_days or r['rollout_business_days'])) for r in releases}
 
 
 def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = 20,
                after_days: int | None = None, data_start: dt.date | None = None,
-               data_end: dt.date | None = None) -> dict[str, list[dt.date]]:
+               data_end: dt.date | None = None, ranges: list | None = None) -> dict[str, list[dt.date]]:
     """Baseline skips days inside any release window, so one rollout never inflates another's baseline.
 
-    Days outside data_start..data_end are dropped from every phase: with no export behind them they
-    would count as zero-ticket days and skew the change. A phase can then be shorter than asked, or empty.
+    Days outside data_start..data_end, or outside every (first, last) pair in ranges, are dropped
+    from every phase: with no export behind them they would count as zero-ticket days and skew the
+    change. A phase can then be shorter than asked, or empty.
     """
     w = all_windows[release['name']]
     busy = {d for ws in all_windows.values() for d in ws}
@@ -58,7 +88,8 @@ def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_da
              if d not in busy][:after_n]
 
     def inside(days):
-        return [d for d in days if (data_start is None or d >= data_start) and (data_end is None or d <= data_end)]
+        days = [d for d in days if (data_start is None or d >= data_start) and (data_end is None or d <= data_end)]
+        return [d for d in days if any(lo <= d <= hi for lo, hi in ranges)] if ranges is not None else days
     return {'baseline': inside(base), 'window': inside(w), 'after': inside(after)}
 
 
@@ -68,21 +99,21 @@ def _rate(daily: pd.Series, days: list[dt.date]) -> float:
 
 def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 20,
                    window_days: int | None = None, after_days: int | None = None,
-                   data_range: tuple[dt.date, dt.date] | None = None) -> pd.DataFrame:
+                   data_range=None) -> pd.DataFrame:
     """One row per release: per-day rates per phase, percent change and excess tickets.
 
     df holds the tickets to count (normally macOS only), with a datetime 'Created' column.
-    Days outside data_range (first, last day) are dropped rather than counted as zero. Pass the
-    loaded export's range when df is a filtered subset: the subset's own first and last ticket would
+    Days outside data_range are dropped rather than counted as zero. data_range is one (first, last)
+    day pair or a list of them (see coverage); by default it is worked out from df. Pass the loaded
+    exports' coverage when df is a filtered subset: the subset's own first and last ticket would
     turn quiet days inside the export into "no data" and shrink the baseline.
     """
     daily = df.groupby(df['Created'].dt.date).size()
-    data_start, data_end = data_range or (
-        (df['Created'].min().date(), df['Created'].max().date()) if len(df) else (None, None))
+    ranges = as_ranges(data_range, df)
     wins = windows_for(releases, window_days)
     rows = []
     for r in releases:
-        ph = phase_days(r, wins, baseline_days, after_days, data_start, data_end)
+        ph = phase_days(r, wins, baseline_days, after_days, ranges=ranges)
         w = ph['window']
         base = _rate(daily, ph['baseline'])
         actual = sum(int(daily.get(d, 0)) for d in w)
@@ -111,15 +142,14 @@ def rank_releases(impact: pd.DataFrame) -> pd.DataFrame:
 
 def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | list[str] = 'theme',
               baseline_days: int = 20, window_days: int | None = None,
-              data_range: tuple[dt.date, dt.date] | None = None) -> pd.DataFrame:
+              data_range=None) -> pd.DataFrame:
     """Per-group baseline and window rates for one release, sorted by excess.
 
-    data_range is the loaded export's (first, last) day; see release_impact.
+    data_range is as in release_impact.
     """
     wins = windows_for(releases if any(r['name'] == release['name'] for r in releases) else releases + [release],
                        window_days)
-    lo, hi = data_range or ((df['Created'].min().date(), df['Created'].max().date()) if len(df) else (None, None))
-    ph = phase_days(release, wins, baseline_days, data_start=lo, data_end=hi)
+    ph = phase_days(release, wins, baseline_days, ranges=as_ranges(data_range, df))
     by = [by] if isinstance(by, str) else list(by)
     day = df['Created'].dt.date
     counts = {}

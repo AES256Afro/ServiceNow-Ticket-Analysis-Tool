@@ -83,12 +83,15 @@ def tag_matrix(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     return r.pivot_table(index=by, columns='tag', values='rate', fill_value=0.0)
 
 
-def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None, start=None, end=None) -> pd.DataFrame:
+def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None, start=None, end=None,
+          ranges: list | None = None) -> pd.DataFrame:
     """Tickets per week (weeks start Monday) or month.
 
     Without `by`, periods with no tickets are filled with 0 so a quiet week shows as a dip rather
     than vanishing from the line. With start/end (the analysis window), a `partial` column marks
     periods the window only covers in part: their counts are not comparable with full periods.
+    ranges (releases.coverage) are the days the loaded exports cover: a period with none of them is
+    left out rather than shown as zero tickets, and one with only some of them is partial.
     """
     col = 'week' if freq == 'week' else 'month'
     keys = [col] + ([by] if by else [])
@@ -101,9 +104,18 @@ def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None, start=Non
     first = lo.to_period('W-SUN').start_time if col == 'week' else lo.to_period('M').start_time
     idx = pd.date_range(first, hi, freq=rule)
     out = out.set_index(col).reindex(idx.union(out[col]), fill_value=0).rename_axis(col).reset_index()
+    span_end = out[col] + (pd.Timedelta(days=6) if col == 'week' else pd.offsets.MonthEnd(0))
     if start is not None or end is not None:
-        span_end = out[col] + (pd.Timedelta(days=6) if col == 'week' else pd.offsets.MonthEnd(0))
         out['partial'] = (out[col] < lo.normalize()) | (span_end > pd.Timestamp(hi).normalize())
+    if ranges:
+        spans = [(pd.Timestamp(a), pd.Timestamp(b)) for a, b in ranges]
+        days = [(s, e) for s, e in zip(out[col], span_end)]
+        covered = pd.Series([sum(max(0, (min(e, b) - max(s, a)).days + 1) for a, b in spans) for s, e in days],
+                            index=out.index)
+        length = (span_end - out[col]).dt.days + 1
+        if 'partial' in out:
+            out['partial'] = out['partial'] | (covered < length)
+        out = out[covered > 0].reset_index(drop=True)
     return out
 
 

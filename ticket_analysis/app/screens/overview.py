@@ -51,7 +51,8 @@ def _mac_charts(mac):
         with st.expander('Theme table'):
             state.drill_table(tt, 'ov_theme_tbl', 'theme')
     with right:
-        wk = M.trend(mac, 'week', start=st.session_state['window'][0], end=st.session_state['window'][1])
+        wk = M.trend(mac, 'week', start=st.session_state['window'][0], end=st.session_state['window'][1],
+                     ranges=state.coverage())
         rel = state.current_rules().releases.get('releases') or []
         markers = release_markers(rel)
         lo, hi = wk['week'].min(), wk['week'].max()

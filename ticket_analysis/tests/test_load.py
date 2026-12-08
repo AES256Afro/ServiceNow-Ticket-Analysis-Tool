@@ -174,3 +174,34 @@ def test_stray_number_in_created_is_not_a_date():
 def test_tiny_file_message_is_plain():
     df, rep = load_exports([('tiny.xlsx', b'abc')])
     assert df is None and 'engine' not in ' '.join(rep.problems())
+
+
+def test_gap_between_files_is_not_zero_tickets(example_rules):
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.pipeline.releases import release_impact
+    raw = pd.read_excel(EXPORT, dtype=str)
+    created = pd.to_datetime(raw['Created'], format='mixed')
+    full_df, _ = load_exports([str(EXPORT)])
+    full, _ = analyze(full_df, example_rules)
+    rel = example_rules.releases['releases']
+    want = release_impact(full[full['platform'] == 'macOS'], rel).set_index('name')
+
+    a, b = raw[created < '2031-04-29'], raw[created >= '2031-05-13']
+    df, rep = load_exports([('a.xlsx', _xlsx(a)), ('b.xlsx', _xlsx(b))])
+    assert rep.gaps and str(rep.gaps[0][0]) == '2031-04-29'
+    assert any('no file covers' in w for w in rep.warnings())
+    out, info = analyze(df, example_rules)
+    got = release_impact(out[out['platform'] == 'macOS'], rel).set_index('name')
+    bravo = [r for r in rel if 'Bravo' in r['name']][0]['name']
+    # Half the baseline is missing; the rest is measured, not read as zero tickets.
+    assert abs(got.loc[bravo, 'baseline_per_day'] - want.loc[bravo, 'baseline_per_day']) < 3
+    assert got.loc[bravo, 'baseline_days'] < want.loc[bravo, 'baseline_days']
+
+    a, b = raw[created < '2031-04-01'], raw[created >= '2031-10-01']
+    df, rep = load_exports([('a.xlsx', _xlsx(a)), ('b.xlsx', _xlsx(b))])
+    out, info = analyze(df, example_rules)
+    got = release_impact(out[out['platform'] == 'macOS'], rel).set_index('name')
+    assert got.loc[bravo, 'business_days'] == 0 and pd.isna(got.loc[bravo, 'excess_tickets'])
+    weekly = ExportContext.build(out, info, example_rules).aggregate_tables()['Weekly trend']
+    weeks = pd.to_datetime(weekly['week'])
+    assert not ((weeks > '2031-04-07') & (weeks < '2031-09-22')).any()

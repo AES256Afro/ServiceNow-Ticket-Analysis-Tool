@@ -8,7 +8,7 @@ import pandas as pd
 
 from ..pipeline import metrics as M
 from ..pipeline.privacy import scrub
-from ..pipeline.releases import breakdown, rank_releases, release_impact
+from ..pipeline.releases import as_ranges, breakdown, rank_releases, release_impact
 from ..pipeline.rules import Rules
 from ..pipeline.run import RunInfo
 
@@ -49,24 +49,24 @@ class ExportContext:
     window_days: int | None = None
     after_days: int | None = None     # None: the same length as the baseline
     filters: list[str] = field(default_factory=list)
-    data_range: tuple | None = None   # first and last day of the loaded export, all platforms
+    data_range: list | None = None    # (first, last) day pairs the loaded exports cover, all platforms
     generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
               baseline_days: int = 20, window_days: int | None = None, after_days: int | None = None,
-              filters: list[str] | None = None, data_range: tuple | None = None) -> 'ExportContext':
+              filters: list[str] | None = None, data_range: list | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
         df = window(full, start, end)
         first, last = (full['Created'].min().date(), full['Created'].max().date()) if len(full) else (None, None)
         s = pd.Timestamp(start).date() if start else first
         e = pd.Timestamp(end).date() if end else last
-        # The app passes the range because its `full` is filtered; from the CLI `full` is the whole
-        # export, so its own first and last day (all platforms, not the Mac tickets') are the range.
+        # The app passes the coverage because its `full` is filtered; from the CLI `full` is the whole
+        # export, so its own files' day ranges (all platforms, not the Mac tickets') are the coverage.
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
                    baseline_days=baseline_days, window_days=window_days, after_days=after_days,
                    filters=safe_filters(list(filters or []), full),
-                   data_range=data_range or ((first, last) if first else None))
+                   data_range=as_ranges(data_range, full) or None)
 
     @property
     def mac(self) -> pd.DataFrame:
@@ -110,7 +110,7 @@ class ExportContext:
         mob = df[df['platform'] == 'mobile']
         subthemes = mac.groupby(['theme', 'subtheme']).size().rename('tickets').reset_index() \
             .sort_values(['theme', 'tickets'], ascending=[True, False])
-        weekly = M.trend(mac, 'week', start=self.start, end=self.end)
+        weekly = M.trend(mac, 'week', start=self.start, end=self.end, ranges=self.data_range)
         weekly['week'] = weekly['week'].dt.date
         monthly = M.trend(mac, 'month', 'theme').pivot_table(index='month', columns='theme', values='tickets',
                                                               fill_value=0).reset_index()

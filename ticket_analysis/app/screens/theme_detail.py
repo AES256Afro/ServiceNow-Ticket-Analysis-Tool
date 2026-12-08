@@ -71,7 +71,8 @@ def render():
 
     st.subheader('Trend')
     freq = st.radio('Interval', ['week', 'month'], horizontal=True, key='td_freq')
-    tr2 = M.trend(t, freq, start=st.session_state['window'][0], end=st.session_state['window'][1])
+    tr2 = M.trend(t, freq, start=st.session_state['window'][0], end=st.session_state['window'][1],
+                  ranges=state.coverage())
     st.plotly_chart(charts.trend(tr2, freq), width='stretch')
 
     k1, k2 = st.columns(2)

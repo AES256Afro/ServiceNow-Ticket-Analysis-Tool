@@ -1,13 +1,16 @@
 """Read incident exports, validate them and normalize the columns the pipeline uses."""
 from __future__ import annotations
 
+import datetime as dt
 import io
 import zipfile
-from xml.etree.ElementTree import ParseError
 from dataclasses import dataclass, field
 from pathlib import Path
+from xml.etree.ElementTree import ParseError
 
 import pandas as pd
+
+from .releases import coverage
 
 REQUIRED_COLUMNS = ['Asset', 'Number', 'Created', 'Location', 'Short description', 'Description', 'State',
                     'State reason', 'Additional comments', 'Work notes', 'Category', 'Category 3',
@@ -28,6 +31,7 @@ class LoadReport:
     unparsed_dates: int = 0
     duplicate_numbers: list[str] = field(default_factory=list)
     rows_without_asset: int = 0
+    gaps: list = field(default_factory=list)   # (first, last) missing day between files' date ranges
 
     @property
     def ok(self) -> bool:
@@ -47,6 +51,8 @@ class LoadReport:
         if self.duplicate_numbers:
             out.append(f'{len(self.duplicate_numbers)} incident number(s) appear more than once '
                        f'(first: {", ".join(self.duplicate_numbers[:5])}); later copies were dropped')
+        for a, b in self.gaps:
+            out.append(f'no file covers {a} to {b}: trends leave those days out and release phases skip them')
         if self.rows_without_asset:
             out.append(f'{self.rows_without_asset} row(s) have no asset')
         # With no rows left the problem line already says why.
@@ -195,4 +201,6 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     if not len(df):
         return None, rep  # rep.problems() says "no rows loaded"
     rep.date_min, rep.date_max = df['Created'].min(), df['Created'].max()
+    cov = coverage(df)
+    rep.gaps = [(hi + dt.timedelta(days=1), lo - dt.timedelta(days=1)) for (_, hi), (lo, _) in zip(cov, cov[1:])]
     return df, rep

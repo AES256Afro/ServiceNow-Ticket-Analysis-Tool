@@ -15,6 +15,7 @@ from ..labels import LABELS, PERCENT
 from ..mdtext import escape
 from ..pipeline import metrics as M
 from ..pipeline.load import load_exports
+from ..pipeline.releases import coverage as coverage_of
 from ..pipeline.rules import Rules, load_rules
 from ..pipeline.run import analyze
 
@@ -149,6 +150,12 @@ def clear_cache() -> None:
 
 def data() -> pd.DataFrame | None:
     return st.session_state.get('data')
+
+
+def coverage() -> list:
+    """Day ranges the loaded exports cover (all platforms, no filters); see releases.coverage."""
+    df = data()
+    return coverage_of(df) if df is not None else []
 
 
 def require_data() -> pd.DataFrame:
