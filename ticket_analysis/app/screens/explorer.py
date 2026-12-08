@@ -30,6 +30,8 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
         out = out[out['Created'] >= pd.Timestamp(drill['start'])]
     if drill.get('end'):
         out = out[out['Created'] < pd.Timestamp(drill['end']) + pd.Timedelta(days=1)]
+    if drill.get('business_days'):
+        out = out[out['Created'].dt.day_of_week < 5]
     return out
 
 

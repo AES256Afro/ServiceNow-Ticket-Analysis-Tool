@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #2
+Current category / sweep: usability #2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -24,6 +24,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 1 | 6 | 6 | 0 | no |
 | 1 | design | 2 | 3 | 3 | 0 | no |
 | 1 | quality of life | 2 | 3 | 3 | 0 | no |
+| 1 | function | 2 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -64,6 +65,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Clicking a chart opened the explorer with the explorer's own search and filters from an earlier visit still applied, so a drill could show 0 tickets with no reason given. A drill now clears them. Test: `test_drill_clears_explorer_filters`.
 - Repeat devices: a typed asset ID had to match case exactly and could not include the model suffix copied from the export ("MAC-000123 - Standard Laptop (macOS)"). Both now work.
 - Spot-check marks were lost when the session ended; they can be downloaded as CSV with the rules version and seed in the file name.
+
+### S1 function #2
+- Release impact drill-through listed weekend tickets that the window count leaves out (Alpha 229 shown vs 226 counted, Bravo 333 vs 331, Charlie 195 vs 191). The drill now carries `business_days` and the explorer drops weekends. Test: `test_release_drill_matches_window_count`.
+- Switching the rules folder kept the draft from the old folder, which then showed as changes against the new rules. The draft is dropped on a folder switch.
+- Loading different files kept site, group and model filters from the previous files. Filters reset when the file names change (a reload of the same files keeps them).
+- A blank custom release label produced a blank chart marker and table row; it falls back to "Custom change".
 
 ## Plan and milestones
 

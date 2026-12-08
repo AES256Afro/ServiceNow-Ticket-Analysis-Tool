@@ -57,6 +57,8 @@ def render():
             try:
                 st.session_state['rules'] = load_rules(d)
                 st.session_state['rules_dir'] = d
+                # A draft from the previous folder would show as changes against the new rules.
+                st.session_state.pop('draft_texts', None)
                 state.reanalyze()
                 st.success(f'Loaded rules version {st.session_state["rules"].version}')
             except (RulesError, OSError) as e:
@@ -87,6 +89,8 @@ def render():
             st.session_state.pop('data', None)
             _show_report(rep)
             st.stop()
+        if [n for n, _ in files] != [n for n, _ in st.session_state.get('files') or []]:
+            state.reset_filters()  # sites, groups and models from other files may not exist here
         state.set_data(df, info, rep, files)
 
     if state.data() is not None:

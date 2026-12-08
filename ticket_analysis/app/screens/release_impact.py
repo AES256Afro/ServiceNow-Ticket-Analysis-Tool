@@ -30,7 +30,7 @@ def render():
         lo, hi = mac['Created'].min().date(), mac['Created'].max().date()
         d = c1.date_input('Release or change date', value=max(lo, hi - dt.timedelta(days=60)), min_value=lo,
                           max_value=hi)
-        cname = c1.text_input('Label', value='Custom change')
+        cname = c1.text_input('Label', value='Custom change').strip() or 'Custom change'
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)
@@ -77,8 +77,9 @@ def render():
                          width='stretch')
     pts = state.selected_points(ev)
     if pts:
+        # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
         state.drill('explorer', theme=pts[0]['y'], start=str(ph['window'][0]), end=str(ph['window'][-1]),
-                    platform='macOS')
+                    platform='macOS', business_days=True)
     st.dataframe(bt, hide_index=True, width='stretch')
     with st.expander('Change by sub-theme'):
         st.dataframe(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], int(baseline_days)),

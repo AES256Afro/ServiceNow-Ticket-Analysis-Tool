@@ -129,3 +129,19 @@ def test_drill_clears_explorer_filters():
         pass
     assert 'ex_theme' not in st.session_state and 'ex_q' not in st.session_state
     assert st.session_state['drill'] == {'theme': 'Printing (Mac side)'}
+
+
+def test_release_drill_matches_window_count(analyzed, package_rules):
+    """Drilling a theme from the release screen must show exactly the window tickets it counted."""
+    from ticket_analysis.app.screens.explorer import apply_drill
+    from ticket_analysis.pipeline.releases import breakdown, phase_days, windows_for
+    df = analyzed[0]
+    mac = df[df['platform'] == 'macOS']
+    rels = package_rules.releases['releases']
+    rel = rels[0]
+    ph = phase_days(rel, windows_for(rels), 20)
+    bt = breakdown(mac, rel, rels, 'theme', 20).set_index('theme')
+    theme = bt.index[0]
+    got = apply_drill(mac, {'theme': theme, 'start': str(ph['window'][0]), 'end': str(ph['window'][-1]),
+                            'business_days': True})
+    assert len(got) == bt.loc[theme, 'window_tickets']
