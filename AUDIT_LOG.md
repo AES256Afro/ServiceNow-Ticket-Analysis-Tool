@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 55
+Current category / sweep: bugs 49
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -167,6 +167,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 47 | 10 | 10 | 0 | no |
 | 2 | code quality | 54 | 1 | 1 | 0 | no |
 | 2 | bugs | 48 | 7 | 7 | 0 | no |
+| 2 | code quality | 55 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -941,6 +942,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - check: repeated Numbers in the ground truth multiplied rows in the join and skewed every score; they are refused with CheckInputError.
 - scripts/screenshots.py left Streamlit running and the temp profile behind when Chrome could not start; Chrome starts inside the try and each process is stopped (killed after 10 s).
 - 399 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #55
+- Reviewed 3a20959. Test time rose from 51 s to 62 s; the durations show CLI subprocess tests, not the snippet scrub. A character pre-check to skip scrubbing plain context was tried and dropped: no gain on the synthetic export (its context almost always holds digits) and it would miss a letters-only dash MAC (aa-bb-cc-dd-ee-ff). Asset exclusion, MAX_ROLLOUT_DAYS, _under, the truth check and the screenshot cleanup read cleanly. Nothing changed.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
