@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 78
+Current category / sweep: code quality 86
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -227,6 +227,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 84 | 10 | 10 | 0 | no |
 | 2 | bugs | 77 | 3 | 3 | 0 | no |
 | 2 | code quality | 85 | 9 | 9 | 0 | no |
+| 2 | bugs | 78 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1452,6 +1453,13 @@ Review of the bugs 61 narrowing for holes it opened.
 - export.py: three plain bordered containers instead of a list left from the old column layout; load_data docstring no longer claims a window picker
 - test_app.py: _screen reads an optional _screen key, replacing the duplicate _screen_from_state helper
 - 882 tests pass; check PASS
+
+### S2 bugs #78
+- Repeat devices asset box (from code quality 85): unkeyed with its index taken from its own last output, so every second pick was lost and a newly selected row could fail to move it. Now keyed and refilled from rd_asset_value with on_change (theme_detail's pattern); a newly selected row overrides once. Test added (fails on the old code)
+- Release impact window (from bugs 77): the saved length was written on every visit, so after a rules save it hid the new rollout_business_days and the metrics disagreed with the ranking on the same screen. Copies and widget keys now include the configured length. Test added (fails on the old code)
+- Release impact custom date (from bugs 77): a date saved against other data was clamped onto the new data's edge, leaving no baseline; a saved date outside the data is ignored. state.VIEW_KEYS lists the screen copies that name releases, dates and assets, and forget_data (failed load, Clear cached data) drops them; baseline and after days stay as preferences. Tests added (fail on the old code)
+- Checked clean: load_data reruns (no loop, flash and failed report shown once, bad rules folder), DEFAULT_BASELINE_DAYS everywhere and CLI/export/screen agree, navigation (default page, require_data links, sidebar per page, drill and overview targets)
+- 886 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

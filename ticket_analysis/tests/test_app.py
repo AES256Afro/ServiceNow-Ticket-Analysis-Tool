@@ -526,12 +526,16 @@ def test_hand_written_version_line_is_not_a_draft_change():
     assert _changed(dict(live.texts), rules) == []
 
 
+def _window_box(at):
+    return next(n for n in at.number_input if n.label == 'Window business days')
+
+
 def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
     at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
     at.run()
     second = at.selectbox(key='ri_pick').options[1]
     at.selectbox(key='ri_pick').select(second).run()
-    at.number_input(key=f'ri_win_{second}').set_value(4).run()
+    _window_box(at).set_value(4).run()
 
     def visit(name):
         at.session_state['_screen'] = name
@@ -541,7 +545,7 @@ def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
     visit('explorer')
     visit('release_impact')
     assert at.selectbox(key='ri_pick').value == second
-    assert at.number_input(key=f'ri_win_{second}').value == 4
+    assert _window_box(at).value == 4
     visit('repeat_devices')
     at.radio(key='rd_plat').set_value('All').run()
     asset_box = next(s for s in at.selectbox if s.label.startswith('Asset'))
@@ -571,3 +575,54 @@ def test_sidebar_describes_the_data_loaded_in_this_run():
     assert not at.exception, [e.value for e in at.exception]
     line = next(c.value for c in at.sidebar.caption if 'tickets loaded' in c.value)
     assert '6,000 tickets loaded' in line and 'old-1' not in line
+
+
+def test_each_asset_pick_sticks():
+    at = AppTest.from_function(_screen, args=('repeat_devices',), default_timeout=60)
+    at.run()
+    box = next(s for s in at.selectbox if s.label.startswith('Asset'))
+    opts = box.options
+    for i in (5, 7, 2, 9):
+        next(s for s in at.selectbox if s.label.startswith('Asset')).select(opts[i]).run()
+        assert next(s for s in at.selectbox if s.label.startswith('Asset')).value == opts[i]
+
+
+def test_rules_save_changes_the_release_window_shown():
+    from ticket_analysis.pipeline.rules import rules_from_texts
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at.run()
+    first = at.selectbox(key='ri_pick').value
+    configured = _window_box(at).value
+    texts = dict(at.session_state['rules'].texts)
+    texts['releases'] = texts['releases'].replace(f'rollout_business_days: {configured}}}',
+                                                  f'rollout_business_days: {configured + 4}}}', 1)
+    at.session_state['rules'] = rules_from_texts(texts)
+    at.session_state['_screen'] = 'explorer'
+    at.run()
+    at.session_state['_screen'] = 'release_impact'
+    at.run()
+    assert at.selectbox(key='ri_pick').value == first
+    assert _window_box(at).value == configured + 4
+
+
+def test_saved_custom_date_outside_the_data_is_not_used():
+    import datetime as dt
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at.session_state['ri_pick_value'] = 'Custom date…'
+    at.session_state['ri_date_value'] = dt.date(2000, 1, 3)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    hi = at.session_state['data'][lambda d: d['platform'] == 'macOS']['Created'].max().date()
+    assert at.date_input(key='ri_date').value == hi - dt.timedelta(days=60)
+
+
+def test_forgetting_data_forgets_screen_choices():
+    import streamlit as st
+
+    from ticket_analysis.app import state
+    for k in state.VIEW_KEYS:
+        st.session_state[k] = 'x'
+    st.session_state['ri_base_value'] = 30
+    state.forget_data()
+    assert not any(k in st.session_state for k in state.VIEW_KEYS)
+    assert st.session_state['ri_base_value'] == 30

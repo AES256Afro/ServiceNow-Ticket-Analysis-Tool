@@ -31,15 +31,17 @@ def render():
     names = [r['name'] for r in configured] + ['Custom date…']
     # Streamlit drops the state of widgets a screen does not draw, so a drill to the explorer and back would
     # reset every choice here. Each one keeps a copy that seeds the widget when it is drawn again: ri_*_value,
-    # and ri_win_values for the window length of each release. The export reads ri_base_value and ri_after_value.
+    # and ri_win_values for the window length of each release. The export reads ri_base_value and ri_after_value;
+    # state.VIEW_KEYS lists the copies that describe the loaded data and go with it.
     saved = st.session_state.get('ri_pick_value')
     pick = c1.selectbox('Release', names, index=names.index(saved) if saved in names else 0, key='ri_pick')
     st.session_state['ri_pick_value'] = pick
     if pick == 'Custom date…':
         lo, hi = mac['Created'].min().date(), mac['Created'].max().date()
-        d0 = st.session_state.get('ri_date_value') or max(lo, hi - dt.timedelta(days=60))
-        d = c1.date_input('Release or change date', value=min(max(d0, lo), hi), min_value=lo, max_value=hi,
-                          key='ri_date')
+        # A date saved against other data is not clamped onto this data's edge, which would leave no baseline.
+        saved_date = st.session_state.get('ri_date_value')
+        d0 = saved_date if saved_date and lo <= saved_date <= hi else max(lo, hi - dt.timedelta(days=60))
+        d = c1.date_input('Release or change date', value=d0, min_value=lo, max_value=hi, key='ri_date')
         st.session_state['ri_date_value'] = d
         label = c1.text_input('Label', value=st.session_state.get('ri_label_value', 'Custom change'), key='ri_label')
         st.session_state['ri_label_value'] = label
@@ -50,11 +52,14 @@ def render():
     baseline_days = c2.number_input('Baseline business days', 5, 60,
                                     st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS), key='ri_base')
     st.session_state['ri_base_value'] = baseline_days
-    # Keyed per release: one shared key kept the previous release's length after switching.
+    # Keyed per release and its configured length: one shared key kept the previous release's length after
+    # switching, and a length saved before a rules save would hide the new one from releases.yaml.
+    configured_days = int(rel['rollout_business_days'])
+    win_key = (pick, configured_days)
     win_values = st.session_state.setdefault('ri_win_values', {})
-    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS,
-                                  int(win_values.get(pick, rel['rollout_business_days'])), key=f'ri_win_{pick}')
-    win_values[pick] = window_days
+    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS, win_values.get(win_key, configured_days),
+                                  key=f'ri_win_{pick}_{configured_days}')
+    win_values[win_key] = window_days
     after_days = c4.number_input('After business days', 0, 60,
                                  st.session_state.get('ri_after_value', baseline_days), key='ri_after')
     st.session_state['ri_after_value'] = after_days

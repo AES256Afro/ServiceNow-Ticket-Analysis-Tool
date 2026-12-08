@@ -199,11 +199,15 @@ def reanalyze() -> None:
 
 
 DATA_KEYS = ('data', 'info', 'report', 'files', 'window') + DERIVED_KEYS
+# Screen choices kept across a drill (see release_impact and repeat_devices). They name releases, dates and assets of
+# the loaded data, so forgetting the data forgets them; baseline and after days are preferences and stay.
+VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_asset_value',
+             'rd_row_asset', 'rd_typed_value', 'td_freq_value')
 
 
 def forget_data() -> None:
-    """Drop the loaded data and everything derived from it (sidebar summary, built exports)."""
-    for k in DATA_KEYS:
+    """Drop the loaded data and everything derived from it (sidebar summary, built exports, screen choices)."""
+    for k in DATA_KEYS + VIEW_KEYS:
         st.session_state.pop(k, None)
 
 
