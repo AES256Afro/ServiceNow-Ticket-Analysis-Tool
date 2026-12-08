@@ -464,3 +464,22 @@ def test_scrub_frame_handles_unhashable_cells_and_duplicate_names():
     out = scrub_frame(df)
     assert out.iloc[:, 0].tolist() == [['a'], {'k': 1}]
     assert out.iloc[:, 1].tolist() == ['x [EMAIL]', 'y [EMAIL]'] and out.iloc[:, 2].tolist() == [1, 2]
+
+
+@pytest.mark.parametrize('text', ['Serial number\nOffice365 reinstalled for user',
+                                  'Check serial number\nWindows11 update pending',
+                                  'Need serial number\n1. Office365 repair\n2. Reboot',
+                                  'Serial number\nWIN10UPGRADE then reboot', 'window 1800-2000 tonight', '0900-1730 Mon-Fri'])
+def test_next_line_words_and_clock_ranges_kept(text):
+    assert scrub(text) == text
+
+
+@pytest.mark.parametrize('text', ['Serial: C02ſK1ABJG5H', 'Serial: C02KK1ABJG5H'])
+def test_serial_with_case_folding_letters_scrubbed(text):
+    assert scrub(text) == 'Serial: [SERIAL]'
+
+
+def test_scrub_frame_rebuilds_categories():
+    df = pd.DataFrame({'c': pd.Categorical(['a@b.com', 'x'], categories=['a@b.com', 'x', 'secret@c.com'])})
+    out = scrub_frame(df)['c']
+    assert isinstance(out.dtype, pd.CategoricalDtype) and list(out.cat.categories) == ['[EMAIL]', 'x']

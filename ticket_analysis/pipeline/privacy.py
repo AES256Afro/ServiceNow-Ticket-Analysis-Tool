@@ -61,7 +61,10 @@ SCRUB_PATTERNS = {
     'serial': re.compile(
         r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]))'
         # the value on the next line, optionally as a list item ("Serial numbers:\n- C02...")
+        # Only an upper-case code that fills its line (or starts a list on it) counts there: "Serial number\n
+        # Office365 reinstalled" is a sentence, not a value.
         rf'(?:[ \t]*:?[ \t]*\r?\n{_LIST_MARK}'
+        r'(?=(?-i:[A-Z0-9]{8,14})(?:[ \t]*(?:\r?\n|$)|\s*[,/]|\s+(?:and|&)\s))'
         # or later on the same line; the gap never crosses a placeholder, so a second scrub finds nothing new
         r'|(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?))'
         r'(\b(?!0x|KB\d)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
@@ -85,6 +88,7 @@ SCRUB_PATTERNS = {
     'phone': re.compile(r"""
         (?<![\w.-])
         (?!0{6})                                         # a run of zeros is a placeholder id, not a number
+        (?!(?:[01]\d|2[0-3])[0-5]\d-(?:[01]\d|2[0-3])[0-5]\d(?![\d-]))   # a clock range (0900-1730) is a time
         (?!\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?![./-]?\d))  # a day-first date (not 01.23.45.67.89) is not a number
         (?:
             \+\d{1,3}\ ?(?:\(\d{1,4}\)\ ?)?(?:[ .-]?\d){6,13}            # +44 (0)7700 900123, +7 (495) 123-45-67
@@ -98,7 +102,9 @@ SCRUB_PATTERNS = {
         """, re.VERBOSE | re.IGNORECASE),
 }
 _URL_END = re.compile(r'[\s,;<>"\'()\[\]{}|`]')
-_SERIAL_CODE = re.compile(r'(?<![\w\[])(?=[A-Za-z]*\d)[A-Za-z0-9]{8,14}(?!\w)')
+# Same class and flags as the serial pattern's codes, so every code it matched is replaced (IGNORECASE also
+# folds letters such as the long s and the Kelvin sign into A-Z).
+_SERIAL_CODE = re.compile(r'(?<![\w\[])(?=[A-Z]*\d)[A-Z0-9]{8,14}(?!\w)', re.IGNORECASE)
 
 
 def _serial(m: re.Match) -> str:
@@ -143,10 +149,15 @@ def scrub_frame(df: pd.DataFrame) -> pd.DataFrame:
     # By position: a frame may carry two columns with one name.
     for i in range(out.shape[1]):
         col = out.iloc[:, i]
+        cat = isinstance(col.dtype, pd.CategoricalDtype)
+        if cat:
+            # Scrubbed as text and rebuilt, so unused categories do not keep raw values in the metadata.
+            col = col.astype(object)
         if col.dtype == object or pd.api.types.is_string_dtype(col):
             # Template lines and repeated contact details recur across rows; scrub each distinct string once.
             done = {v: scrub(v) for v in {x for x in col if isinstance(x, str)}}
-            out.isetitem(i, col.map(lambda v: done.get(v, v) if isinstance(v, str) else v))
+            col = col.map(lambda v: done.get(v, v) if isinstance(v, str) else v)
+            out.isetitem(i, col.astype('category') if cat else col)
     return out
 
 

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #39
+Current category / sweep: code quality #46
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -148,6 +148,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 44 | 1 | 1 | 0 | no |
 | 2 | bugs | 38 | 5 | 5 | 0 | no |
 | 2 | code quality | 45 | 1 | 1 | 0 | no |
+| 2 | bugs | 39 | 4 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -797,6 +798,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #45
 - Reviewed 07bcc30. The serial pattern repeated the listed-code class three times and the list mark twice; they are now _LISTED_CODE (formatted with its length range) and _LIST_MARK beside the IP parts, and the comments sit by the alternative they explain. Behaviour unchanged except the bare-space continuation now also refuses 0x codes, like the others.
 - 312 pass, check PASS, lint clean.
+
+### S2 bugs #39
+- 07bcc30's next-line rule turned the first code-like word of the next line into [SERIAL] ("Serial number\nOffice365 reinstalled", procedure steps "1. Office365 repair"). A value on the next line now counts only when it is an upper-case code that fills the line or starts a list there.
+- _SERIAL_CODE used [A-Za-z0-9] without IGNORECASE while the serial pattern folds letters (long s, Kelvin sign), so such serials matched but were not replaced. Same class and flags now.
+- Clock ranges (1800-2000, 0900-1730) were scrubbed as phones; a HHMM-HHMM pair of valid times is now excluded.
+- scrub_frame: a categorical column could turn into str or keep raw values in unused categories; it is now scrubbed as text and rebuilt as a categorical from the scrubbed values.
+- Not changed: a phone glued directly to a time ("555-0123:30") stays unscrubbed. The guard that keeps times intact rejects it, and glued tokens are out of scope for this audit; noted for M5 (phones glued to words).
+- Reviewer: 150k-string fuzz found no idempotence failure; 24 adversarial 32k cells under 0.03 s; synthetic export dtypes and index unchanged, no false positives.
+- Tests: 9 new. 321 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
