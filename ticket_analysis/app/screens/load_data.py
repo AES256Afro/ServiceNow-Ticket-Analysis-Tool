@@ -75,11 +75,11 @@ def render():
     st.info(f'Rules version **{rules.version}** will be applied (from `{rules.source}`).')
 
     ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True)
-    c1, c2 = st.columns([1, 3])
-    go_upload = c1.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload')
-    go_sample = c2.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
+    row = st.container(horizontal=True)
+    go_upload = row.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload')
+    go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
     last = state.last_files() if state.data() is None else None
-    go_last = st.button(f'Reopen last files: {", ".join(n for n, _ in last)}', key='ld_last',
+    go_last = row.button(f'Reopen last files: {", ".join(n for n, _ in last)}', key='ld_last',
                         help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
 
     files = None

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #8
+Current category / sweep: quality of life #8
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -46,6 +46,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 7 | 0 | 0 | 0 | yes |
 | 1 | function | 7 | 1 | 1 | 0 | no |
 | 1 | usability | 7 | 0 | 0 | 0 | yes |
+| 1 | design | 8 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -173,6 +174,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 usability #7
 - Clean. Re-read every user-facing string added in sweeps 5-7 (reopen button and help, Rule tuning sidebar note, export filter line, CLI errors); each names the object and the action.
+
+### S1 design #8
+- Load data: "Analyze uploaded files" sat in a quarter-width column and was cut to "Analyze upload…" at 1024 px. The load buttons now share a horizontal container that wraps (Analyze, Load bundled, Reopen last files).
 
 ## Plan and milestones
 
