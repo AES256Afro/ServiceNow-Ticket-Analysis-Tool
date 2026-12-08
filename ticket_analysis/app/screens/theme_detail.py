@@ -50,8 +50,8 @@ def render():
         if tr.empty:
             st.info('No tags in this theme.')
         else:
-            ev2 = st.plotly_chart(charts.hbar(tr, 'tag', 'rate', '', '{:.0%}'), on_select='rerun', selection_mode='points', key='td_tag',
-                                  width='stretch')
+            ev2 = st.plotly_chart(charts.hbar(tr, 'tag', 'rate', '', '{:.0%}'), on_select='rerun',
+                                  selection_mode='points', key='td_tag', width='stretch')
             pts = state.selected_points(ev2)
             if pts:
                 state.drill('explorer', theme=theme, tag=state.bar_label(pts[0]))

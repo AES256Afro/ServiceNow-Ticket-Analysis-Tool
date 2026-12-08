@@ -27,13 +27,18 @@ def business_days(start: dt.date, n: int, forward: bool = True) -> list[dt.date]
     return out if forward else out[::-1]
 
 
-def _start(r: dict) -> dt.date:
+def release_start(r: dict) -> dt.date:
     s = r['start']
     return s if isinstance(s, dt.date) else dt.date.fromisoformat(str(s))
 
 
+def markers(releases: list[dict]) -> list[tuple[dt.date, str]]:
+    """(start date, name) per release, for release lines on trend charts."""
+    return [(release_start(r), r['name']) for r in releases]
+
+
 def windows_for(releases: list[dict], window_days: int | None = None) -> dict[str, list[dt.date]]:
-    return {r['name']: business_days(_start(r), int(window_days or r['rollout_business_days'])) for r in releases}
+    return {r['name']: business_days(release_start(r), int(window_days or r['rollout_business_days'])) for r in releases}
 
 
 def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = 20,

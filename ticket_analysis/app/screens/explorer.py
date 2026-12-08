@@ -32,8 +32,11 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     return out
 
 
+OWN_FILTERS = tuple(k for k in state.EXPLORER_KEYS if k != 'ex_table')
+
+
 def _clear_own_filters() -> None:
-    for k in ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low'):
+    for k in OWN_FILTERS:
         st.session_state.pop(k, None)
 
 
@@ -75,8 +78,7 @@ def render():
     h1, h2 = st.columns([3, 1])
     h1.write(f'**{len(df):,}** tickets. Select a row to read its full text below the table.')
     h2.button('Clear explorer filters', on_click=_clear_own_filters,
-              disabled=not any(st.session_state.get(k) for k in ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag'))
-              and st.session_state.get('ex_low', 'any') == 'any')
+              disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
     st.caption(BASIS_HELP)
     view = df.sort_values('Created', ascending=False)[SHOW].copy()
     view['tags'] = view['tags'].map(', '.join)

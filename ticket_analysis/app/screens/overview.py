@@ -6,6 +6,7 @@ import datetime as dt
 import streamlit as st
 
 from ...pipeline import metrics as M
+from ...pipeline.releases import markers as release_markers
 from .. import charts, state
 
 
@@ -52,8 +53,7 @@ def _mac_charts(mac):
     with right:
         wk = M.trend(mac, 'week', start=st.session_state['window'][0], end=st.session_state['window'][1])
         rel = state.current_rules().releases.get('releases') or []
-        markers = [(r['start'] if isinstance(r['start'], dt.date) else dt.date.fromisoformat(str(r['start'])), r['name'])
-                   for r in rel]
+        markers = release_markers(rel)
         lo, hi = wk['week'].min(), wk['week'].max()
         markers = [m for m in markers if lo.date() - dt.timedelta(days=7) <= m[0] <= hi.date() + dt.timedelta(days=7)]
         st.subheader('Weekly trend (Mac)')
@@ -66,7 +66,6 @@ def _mac_charts(mac):
             state.drill('explorer', week=str(pts[0]['x'])[:10], platform='macOS')
         with st.expander('Weekly data'):
             state.drill_table(wk.assign(week=wk['week'].dt.date), 'ov_week_tbl', 'week', platform='macOS')
-
 
 
 def _platforms(df):

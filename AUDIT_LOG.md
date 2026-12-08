@@ -60,6 +60,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 1 | 7 | 7 | 0 | no |
 | 2 | security | 1 | 8 | 6 | 0 | no |
 | 2 | code quality | 2 | 2 | 2 | 0 | no |
+| 2 | code quality | 3 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -249,6 +250,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #2
 - static_html: local named st (reads as the streamlit module) renamed to subs; th,td white-space rule declared twice in CSS, merged.
 - test_load: unused df binding.
+
+### S2 code quality #3
+- Release start parsing was copied in overview.py and static_html.py; both use pipeline.releases.markers (release_start renamed from _start).
+- explorer kept its own copy of its filter keys (and a second one for the Clear button's disabled check); both derive from state.EXPLORER_KEYS.
+- Two over-long call lines tidied (theme_detail, repeat_devices); stray extra blank line in overview.
 
 ## Plan and milestones
 

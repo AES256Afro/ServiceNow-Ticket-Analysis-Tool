@@ -15,6 +15,7 @@ import pandas as pd
 
 from ..labels import PERCENT, label
 from ..pipeline.privacy import pii_in_text
+from ..pipeline.releases import markers as release_markers
 from .common import ExportContext
 
 ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
@@ -164,8 +165,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     weekly = t['Weekly trend']
     full_weeks = weekly[~weekly['partial']] if 'partial' in weekly else weekly
     rel_cfg = ctx.rules.releases.get('releases') or []
-    markers = [(r['start'] if isinstance(r['start'], dt.date) else dt.date.fromisoformat(str(r['start'])), r['name'])
-               for r in rel_cfg]
+    markers = release_markers(rel_cfg)
 
     sub_sections = []
     for theme in themes['theme']:
