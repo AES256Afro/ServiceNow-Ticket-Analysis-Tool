@@ -18,6 +18,7 @@ from ..pipeline.privacy import pii_in_text
 from ..pipeline.releases import markers as release_markers
 from .common import ExportContext
 
+VERSION_TOKEN, GENERATED_TOKEN = 'RULESVERSIONTOKEN', 'GENERATEDTOKEN'
 ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
 INK, MUTED, BAR, GRID, MARK = '#1f2933', '#52606d', '#2f6f9f', '#d9e2ec', '#b44d12'
 
@@ -156,6 +157,11 @@ a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 def build_snapshot(ctx: ExportContext) -> str:
     t = ctx.aggregate_tables()
     meth = ctx.methodology()
+    # Version and timestamp are identifiers that can look like phone numbers. The page is checked
+    # with placeholders in their place and they go in afterwards, so the check never has to skip
+    # matching text elsewhere in the page.
+    real = {VERSION_TOKEN: esc(meth['rules_version']), GENERATED_TOKEN: esc(str(meth['generated']).replace('T', ' ')[:16])}
+    meth = {**meth, 'rules_version': VERSION_TOKEN, 'generated': GENERATED_TOKEN}
     s = dict(zip(t['Summary']['measure'], t['Summary']['value']))
     devices = ', '.join(f'{k[len("Mobile: "):]} {fmt(v)}' for k, v in s.items() if k.startswith('Mobile: '))
     tiles = ''.join(f'<div class="tile"><b>{f"{v:.1%}" if k.startswith("Share") else fmt(v)}</b>'
@@ -183,7 +189,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     body = f"""<main>
 <h1>Helpdesk ticket analysis: snapshot</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
-{fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {esc(str(meth['generated']).replace('T', ' ')[:16])} · read-only, aggregates only</p>
+{fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {meth['generated']} · read-only, aggregates only</p>
 <section class="tiles" aria-label="Key figures">{tiles}</section>
 
 <h2 id="themes">Mac themes</h2>
@@ -225,20 +231,15 @@ rollout window, skipping other release windows. Ranked by excess tickets.</p>
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<title>Ticket analysis snapshot ({esc(meth["rules_version"])})</title><style>{CSS}</style></head>'
            f'<body>{body}</body></html>')
-    check_snapshot(doc, allow=(meth['rules_version'], meth['generated']))
+    check_snapshot(doc)
+    for token, value in real.items():
+        doc = doc.replace(token, value)
     return doc
 
 
-def check_snapshot(doc: str, allow: tuple = ()) -> None:
-    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs.
-
-    `allow` holds known identifiers (rules version, timestamp) that may look like a phone number.
-    """
-    probe = doc
-    for a in allow:
-        if a:
-            probe = probe.replace(esc(str(a)), '')
-    found = pii_in_text(probe)
-    assets = ASSET_ID.findall(probe)
+def check_snapshot(doc: str) -> None:
+    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs."""
+    found = pii_in_text(doc)
+    assets = ASSET_ID.findall(doc)
     if found or assets:
         raise SnapshotPrivacyError(f'snapshot blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())

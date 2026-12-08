@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: security #3
+Current category / sweep: code quality #6
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -66,6 +66,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 4 | 1 | 1 | 0 | no |
 | 2 | code quality | 5 | 0 | 0 | 0 | yes |
 | 2 | bugs | 3 | 6 | 6 | 0 | no |
+| 2 | security | 3 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -294,6 +295,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Spot-check marks survived a rules save on rows whose theme changed; keys now include the rules version.
 - device_pattern with an optional group could pass None to .lower().
 - 5 tests added (78 total).
+
+### S2 security #3
+- UK and French groupings (07700 900123, +44 7700 900123, +33 1 23 45 67 89) passed the scrub into CSVs, workbook text and evidence snippets. New branch for + or trunk 0 followed by 9-13 grouped digits; dates, versions and counts still untouched.
+- KB_RE crossed blank lines and took the next sentence of the note (names, numbers) as the article title in the workbook. Title is now the same or the next line only.
+- check_snapshot's allow list removed every occurrence of the rules version from the text it checked; a version of 5 hid 555 123 4567. The snapshot is now checked with placeholder tokens for version and timestamp, which are put in after the check.
+- 1 test added (79 total).
 
 ## Plan and milestones
 

@@ -5,7 +5,9 @@ import re
 
 DEFAULT_LOW_INFO = r'(?i)^\W*(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
 SNIPPET_CHARS = 60
-KB_RE = re.compile(r'Knowledge article (KB\d+):?\s*\n?\s*([^\n]*)')
+# The title sits on the same line or the next one; \s* here used to run across blank lines and
+# take the next sentence of the note (names, numbers) as the title.
+KB_RE = re.compile(r'Knowledge article (KB\d+):?[ \t]*(?:\r?\n[ \t]*)?([^\n]*)')
 
 
 class Tagger:
