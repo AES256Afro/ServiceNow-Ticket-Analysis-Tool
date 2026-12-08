@@ -188,13 +188,17 @@ def test_more_phone_forms_scrubbed(text):
                                   '(see https://x.service-now.com/kb_view.do?sysparm_article=KB0012345).',
                                   'https://x/kb_view.do?sysparm_article=KB0012345!',
                                   'https://wiki.example.com/display/MAC/Jamf+Enrollment#Troubleshooting',
-                                  'https://x/page#/route/view', "<a href='https://x/a#top'>"])
+                                  'https://x/page#/route/view', "<a href='https://x/a#top'>",
+                                  'Serial number confirmed. IT installed KB5034441 overnight',
+                                  'Serial number recorded in asset db. MDM profile v20240115 pushed',
+                                  'https://intranet.corp.com/home/dashboard/view'])
 def test_dates_and_versions_not_scrubbed(text):
     assert scrub(text) == text
 
 
 @pytest.mark.parametrize('cell', ['http://' * 4600, 'http://x.com/a,' * 2200, 'serial ' * 4600, '::' * 16000,
-                                  'serial. ' * 4000, 'http://x#' * 3500])
+                                  'serial. ' * 4000, 'http://x#' * 3500, "'a" * 16000, "a'" * 16000,
+                                  'serial ' + 'C02XK1ABJG5H ' * 2400])
 def test_new_scrub_patterns_stay_fast_on_long_cells(cell):
     t = time.perf_counter()
     scrub(cell)
@@ -358,7 +362,11 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     ('https://x/kb_view.do?sysparm_article=KB0012345&token=abc', 'token=abc'),
     ('https://app.example.com/cb#access_token=ya29.a0AfH6&token_type=Bearer', 'ya29'),
     ('https://x/kb_view.do?sysparm_article=KB1#tok', '#tok'),
-    ('Serial number, C02XL0GHJGH5', 'C02XL0GHJGH5'), ('S/N. C02XL0GHJGH5', 'C02XL0GHJGH5'),
+    ('Serial number, C02XL0GHJGH5', 'C02XL0GHJGH5'),
+    ("https://wiki.corp.com/pages/Bob's-guide?token=SECRET123", 'SECRET123'),
+    (r"C:\Users\O'Brien\Desktop", 'Brien'), ("/Users/o'neil/Library", 'neil'),
+    ('Serial numbers: C02XK1ABJG5H, C02XK1ABJG5J', 'C02XK1ABJG5J'), ('Serial: C02XK1ABJG5H C02XK1ABJG5J', 'G5J'),
+    ('S/N C02XK1ABJG5H and FVFXK1ABJG5J', 'FVFXK1ABJG5J'), ('S/N. C02XL0GHJGH5', 'C02XL0GHJGH5'),
     ('Serial number: approx. C02XL0GHJGH5', 'C02XL0GHJGH5'),
     ('Serial number (i.e. on the box): C02XL0GHJGH5', 'C02XL0GHJGH5'),
     ('https://x/kb_view.do?sysparm_article=KB1;jsessionid=ABCDEF123', 'ABCDEF123'),
@@ -381,3 +389,4 @@ def test_scrubbed_url_keeps_its_delimiter_and_quote():
     assert scrub("<a href='https://x/a?t=1'>") == "<a href='https://x/a?[URL_QUERY]'>"
     assert scrub('https://x/cb#access_token=abc&t=1') == 'https://x/cb#[URL_QUERY]'
     assert scrub("path '/Users/jsmith' gone") == "path '/Users/[USER_PATH]' gone"
+    assert scrub("'jsmith@corp.com'") == "'[EMAIL]'" and scrub("o'brien@corp.com") == '[EMAIL]'

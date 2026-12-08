@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #35
+Current category / sweep: code quality #42
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -140,6 +140,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 40 | 1 | 1 | 0 | no |
 | 2 | bugs | 34 | 4 | 4 | 0 | no |
 | 2 | code quality | 41 | 1 | 1 | 0 | no |
+| 2 | bugs | 35 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -737,6 +738,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed 863db65: url_query reads in labelled parts, serial comment matches the pattern.
 - Same class as the eaten href quote: user_path took a closing single quote into the user name ("'/Users/jsmith'" lost its quote). Single quote added to its stop set; test added.
 - 261 pass, check PASS.
+
+### S2 bugs #35
+- 863db65/edb383a let a single quote end a URL or user path, so "Bob's-guide?token=..." leaked its token and "C:\Users\O'Brien" left "'Brien". An apostrophe followed by a word character is now part of the URL or name; one before a space or the end still closes a quote.
+- A list of serials after one label scrubbed only the first ("Serial numbers: A, B", "S/N A and B"), and scrub was not idempotent on it. Further mixed letter-and-digit codes after the first are now part of the match.
+- The serial gap crossed a sentence starting with an all-caps word ("confirmed. IT installed KB5034441"); an all-caps word after ". " now also ends the gap.
+- "/home/" inside a web address (intranet.corp.com/home/dashboard) was scrubbed as a user path; it now counts only where it starts a path.
+- A quoted address lost its opening quote; the email local part can no longer start with an apostrophe. Two lookbehinds keep "'a'a'a..." cells linear (first attempt was 1.08 s per 32k cell; now 7 ms).
+- Export and overview screens: reviewer found builds dropped on filter change, reload, rules save and folder switch; no-Mac windows render.
+- Tests: 12 new cases. 273 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

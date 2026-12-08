@@ -30,17 +30,19 @@ SCRUB_PATTERNS = {
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
     # not once per URL. The delimiter is kept, so a fragment still reads as a fragment.
     'url_query': re.compile(
-        r'(\bhttps?://(?:[^\s?#<>"\':]|:(?!//))++)([?#])'
+        # An apostrophe inside a word (Bob's-guide) is part of the URL; one before a space or the end closes a quote.
+        r'(\bhttps?://(?:[^\s?#<>"\':]|:(?!//)|\'(?=\w))++)([?#])'
         r'(?!\[URL_QUERY\]'
         # a KB article number followed only by closing punctuation or the end of the URL
         r'|(?<=\?)sysparm_article=KB\d+(?=[\s"\'<>]|[).,;:!?]+(?:[\s"\'<>]|$)|$)'
         # a plain page anchor or app route (#Troubleshooting, #/route/view): no "=" or "&", so no token
         r'|(?<=#)[^\s<>"\'=&?]{0,64}(?=[\s<>"\']|$))'
-        r'[^\s<>"\']+', re.IGNORECASE),
+        r'(?:[^\s<>"\']|\'(?=\w))+', re.IGNORECASE),
     # The folder after a home or profile root is the account name; the shared system folders are not.
-    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
+    # /home/ only where it starts a path, not inside a web address (intranet.corp.com/home/dashboard).
+    'user_path': re.compile(r'(/Users/|(?<![\w.-])/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
                            r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"\'<>]|$))'
-                           r'[^\s/\\<>"\']+', re.IGNORECASE),
+                           r'(?:[^\s/\\<>"\']|\'(?=\w))+', re.IGNORECASE),
     # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it.
     'account': re.compile(r'(?<![\w.+-])[\w.+-]+@[A-Z][A-Z0-9-]{1,14}\b(?!\.\w)'),
     # Colon form also without leading zeros, as macOS arp prints it (a4:83:e7:1:2:3).
@@ -52,11 +54,15 @@ SCRUB_PATTERNS = {
     # may not cross a clause or a new sentence ("; ", ", ", ". Error"), so a code there is kept; punctuation
     # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
     'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))'
-                         r'(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]))[^\n]){0,40}?(?:[.;,:]\s*)?)'
-                         r'\b(?=[A-Z]*\d)[A-Z0-9]{8,14}\b', re.IGNORECASE),
+                         r'(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b))[^\n]){0,40}?(?:[.;,:]\s*)?)'
+                         r'\b(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
+                         # more serials in a list after one label: mixed letters and digits, so a date stays
+                         r'(?:(?:\s*[,/]\s*|\s+(?:and\s+|&\s+)?)(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14}\b)*',
+                         re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
-    'email': re.compile(r"(?:mailto:)?(?<![\w.+'%-])[\w.+'%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
+    # An apostrophe may sit inside the local part (o'brien@) but never starts it, so a quoted address keeps its quote.
+    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?<![\w.+%-]')[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
     'phone': re.compile(r"""
         (?<![\w.-])
