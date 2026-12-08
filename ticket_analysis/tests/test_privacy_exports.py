@@ -411,3 +411,33 @@ def test_serial_list_stops_at_codes_that_are_not_serials(text, kept):
 def test_serial_scrub_is_idempotent_with_a_second_unlabelled_serial():
     once = scrub('Serial C02XK1JZJGH5 replaced with 5CD0123ABC by vendor')
     assert scrub(once) == once
+
+
+@pytest.mark.parametrize('text,secret', [
+    ("WHERE mail='''jsmith@corp.com'''", 'jsmith'), ('Device [S/N: 5CG1234XYZ] reimaged', '5CG1234XYZ'),
+    ('[Serial number: C02XK1ABJG5H]', 'C02XK1ABJG5H'), ('Repro: https://wiki.corp/kb12\xa0/home/jsmith/app.log', 'jsmith'),
+    ('logs: https://x.com/a,/Users/jsmith/Library/Logs', 'jsmith'), ('Serials:\nPF3K9X2M\nPF3K9X2N', 'PF3K9X2N'),
+    ('S/N from caller (+44 7700 900123 ext 12) is C02XK1ABJG5H', 'C02XK1ABJG5H'),
+])
+def test_quoted_bracketed_and_listed_identifiers_scrubbed(text, secret):
+    assert secret not in scrub(text)
+
+
+@pytest.mark.parametrize('text', ['(https://intranet.corp/home/dashboard)', '[KB](https://intranet.corp/home/dashboard)',
+                                  'url=https://intranet.corp/home/dashboard', 'Serial: KB5034441 pending',
+                                  'S/N 0x80070005'])
+def test_web_paths_and_codes_next_to_labels_kept(text):
+    assert scrub(text) == text
+
+
+def test_scrub_is_idempotent_on_random_ticket_text():
+    import random
+    tokens = ['Serial', 'S/N:', 'SN:', 'C02XK1ABJG5H', '5CD0123ABC', 'PF3K9X2M', 'KB5034441', '0x80070005', 'and', ',',
+              '/', '.', 'IT', 'Error', 'jsmith@corp.com', "'''a@b.co'''", '+44 7700 900123', 'ext 12', '(555) 012-3456',
+              'https://x.com/home/a?t=1', '/home/jsmith', 'C:\\Users\\jdoe', '10.0.0.1', 'fe80::1', '00:1A:2B:3C:4D:5E',
+              'INC0012345', 'user', 'replaced', 'with', 'by', 'vendor', '[', ']', '\n']
+    rng = random.Random(7)
+    for _ in range(3000):
+        text = ' '.join(rng.choice(tokens) for _ in range(rng.randint(3, 14)))
+        once = scrub(text)
+        assert scrub(once) == once, text

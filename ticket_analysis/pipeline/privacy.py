@@ -54,23 +54,25 @@ SCRUB_PATTERNS = {
     # may sit between label and value ("Serial Number (system): ", "serial number of the device is "). The gap
     # may not cross a clause or a new sentence ("; ", ", ", ". Error"), so a code there is kept; punctuation
     # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
-    'serial': re.compile(r'((?<!\[)\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))'
+    'serial': re.compile(r'(\b(?-i:(?!SERIAL\]))(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))'
                          # the gap never crosses a placeholder, so a second scrub finds nothing new
                          r'(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?)'
-                         r'\b(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
+                         r'\b(?!0x|KB\d)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
                          # More serials listed after one label: upper-case letters and digits mixed, not an error
-                         # code (0x...) or KB number. A bare space separates only 10-12 character codes (Apple,
-                         # HP), so a following model, image or error name stays.
-                         r'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+)'
+                         # code (0x...) or KB number, separated by a comma, slash, line break, "and" or "&". A bare
+                         # space separates only 10-12 character codes (Apple, HP), so a following model, image or
+                         # error name stays.
+                         r'(?:(?:\s*[,/\n]\s*|\s+(?:and|&)\s+)'
                          r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})\b'
                          r'|\s+(?!KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{10,12})\b)*',
                          re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
     # An apostrophe may sit inside the local part (o'brien@) but never starts it, so a quoted address keeps
-    # its quote. A match may start after one quote or an SQL-escaped pair ('') that opens a value, never after
-    # one inside a run (x'y, x''y), which would make each such start rescan the run.
-    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?:(?<![\w.+%'-]')|(?<=(?<![\w.+%'-])''))"
+    # its quote. A match may start after up to three quotes that open a value (', SQL '' and '''), never
+    # after one inside a run (x'y, x''y), which would make each such start rescan the run.
+    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])"
+                        r"(?:(?<![\w.+%'-])|(?<=(?<![\w.+%'-])')|(?<=(?<![\w.+%'-])'')|(?<=(?<![\w.+%'-])'''))"
                         r"[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
     'phone': re.compile(r"""
@@ -88,12 +90,18 @@ SCRUB_PATTERNS = {
         (?![\w-]|:\d)                                    # stop before a time (12:30), not before "number: note"
         """, re.VERBOSE | re.IGNORECASE),
 }
+_URL_END = re.compile(r'[\s,;<>"\'()\[\]]')
+
+
 def _user_path(m: re.Match) -> str:
     # /home/ or /Users/ inside an http(s) address is a page path; smb:// and plain paths stay home folders.
-    # Only the 2 kB before the match are searched for the token start, so a long cell stays linear.
+    # The address is the text after the last http(s):// with no space, comma, quote or bracket since, so
+    # "(https://intranet/home/x)" and "url=https://..." count and "https://a,/Users/x" does not. Only the
+    # 2 kB before the match are searched, so a long cell stays linear.
     before = m.string[max(0, m.start() - 2048):m.start()]
-    start = max(before.rfind(c) for c in ' \t\r\n<>"\'') + 1
-    if before[start:start + 8].lower().startswith(('http://', 'https://')):
+    low = before.lower()
+    scheme = max(low.rfind('http://'), low.rfind('https://'))
+    if scheme >= 0 and not _URL_END.search(before, scheme):
         return m.group(0)
     return m.expand(r'\1[USER_PATH]')
 
@@ -107,8 +115,14 @@ def scrub(text):
     """Replace personal data and ticket numbers with placeholders. Non-strings pass through."""
     if not isinstance(text, str):
         return text
-    for name, pat in SCRUB_PATTERNS.items():
-        text = pat.sub(KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
+    # A later pattern can shorten text an earlier one reads (a phone inside a serial's label gap), so repeat
+    # until nothing changes. Two passes settle every case found so far; the third is a margin.
+    for _ in range(3):
+        before = text
+        for name, pat in SCRUB_PATTERNS.items():
+            text = pat.sub(KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
+        if text == before:
+            break
     return text
 
 

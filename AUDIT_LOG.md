@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #37
+Current category / sweep: code quality #44
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -144,6 +144,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 42 | 1 | 1 | 0 | no |
 | 2 | bugs | 36 | 5 | 5 | 0 | no |
 | 2 | code quality | 43 | 2 | 2 | 0 | no |
+| 2 | bugs | 37 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -767,6 +768,15 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed 05b90e3. scrub() special-cased user_path by name; _user_path now sits in the KEEP_PREFIX table beside the other replacements (re.sub takes a template or a function), so scrub() is one loop again.
 - The email pattern line was 140 characters and the serial continuation 128; both split.
 - 288 pass, check PASS, lint clean.
+
+### S2 bugs #37
+- 05b90e3's email start rule missed an address opened by ''' (SQL escaped quote, docstrings): it came through unscrubbed in workbook and CSV. A match may now start after one, two or three opening quotes, each case a fixed-width lookbehind, so x''x'' runs stay linear.
+- (?<!\[) on the serial label, meant to skip the [SERIAL] placeholder, blocked every bracketed label ("[S/N: 5CG1234XYZ]"). Replaced by a case-sensitive (?!SERIAL\]).
+- _user_path found the token start only at space, tab, CR, LF and <>"': a non-breaking space or comma between a URL and a home path leaked the user name, while "(https://intranet/home/x)", markdown links and url=https://... were over-scrubbed. It now looks for the last http(s):// and keeps the match only if no whitespace (Unicode), comma, semicolon, quote or bracket follows it.
+- Not idempotent when one pattern shortened another's input (a phone inside a serial's 40-character gap; reviewer fuzz: 337 cases). scrub() now repeats until the text stops changing (at most 3 passes), and the first serial slot excludes KB and 0x codes.
+- Serial lists split by line breaks (Lenovo 8-character codes) now continue.
+- Reviewer data check: every match in the synthetic export is a real email, phone or ticket number; nothing left after scrub_frame. pytest, check and the three CLI exports pass.
+- Tests: 13 new incl. a seeded 3000-case idempotence fuzz (fails on the old code). 301 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
