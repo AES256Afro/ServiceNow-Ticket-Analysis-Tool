@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: quality of life #5
+Current category / sweep: function #5
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -35,6 +35,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 4 | 1 | 1 | 0 | no |
 | 1 | usability | 4 | 1 | 1 | 0 | no |
 | 1 | design | 5 | 4 | 4 | 0 | no |
+| 1 | quality of life | 5 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -124,6 +125,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Snapshot tiles gave each mobile device its own tile (10 tiles in all); devices now sit in the Mobile tile's caption (7 tiles).
 - Snapshot weekly chart y-axis read 0, 35, 70, 106, 141; it now uses round steps (0, 50, 100, 150).
 - Snapshot release table overflowed the page by one column; the redundant "Baseline days" column is dropped (the intro sentence states it). The generated time reads "2026-12-07 22:04" instead of ISO with a "T".
+
+### S1 quality of life #5
+- Clean. Walked each screen for repeated steps, lost state and missing shortcuts; nothing new beyond sweeps 1-4.
 
 ## Plan and milestones
 
