@@ -164,10 +164,10 @@ def _read_private(path: Path):
         return pickle.load(fh)
 
 
-def _owned_private(st: os.stat_result, uid: int | None) -> bool:
+def _owned_private(info: os.stat_result, uid: int | None) -> bool:
     if uid is None:  # Windows: no POSIX owner or mode bits to check
         return True
-    return st.st_uid == uid and not st.st_mode & 0o077
+    return info.st_uid == uid and not info.st_mode & 0o077
 
 
 def set_data(df, info, rep, files) -> None:

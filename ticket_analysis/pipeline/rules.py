@@ -313,7 +313,9 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
             current = yaml.safe_load(_read_rule_file(dest / 'themes.yaml'))
         except (yaml.YAMLError, RecursionError):
             current = None
-        old_version = str(current.get('version')) if isinstance(current, dict) else ''
+        if not isinstance(current, dict):
+            raise RulesError('themes.yaml in the rules folder cannot be read; fix or move it first')
+        old_version = str(current.get('version'))
         if not VERSION_RE.fullmatch(old_version):
             raise RulesError(f'current version {old_version!r} cannot name a history folder; fix themes.yaml first')
         if base_version is not None and old_version != str(base_version):

@@ -505,3 +505,12 @@ def test_oversized_rule_file_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(rules, 'MAX_RULE_BYTES', 10)
     with pytest.raises(rules.RulesError, match='larger than'):
         rules.load_rules(d)
+
+
+def test_save_over_unreadable_themes_names_the_file(tmp_path):
+    from ticket_analysis.pipeline.rules import save_rules
+    d = _copy_rules(tmp_path)
+    texts = {p.stem: p.read_text() for p in d.glob('*.yaml')}
+    (d / 'themes.yaml').write_text('- just\n- a list\n')
+    with pytest.raises(RulesError, match='themes.yaml in the rules folder cannot be read'):
+        save_rules(texts, d, 'next-1')

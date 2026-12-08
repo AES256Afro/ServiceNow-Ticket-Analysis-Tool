@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 61
+Current category / sweep: bugs 55
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -179,6 +179,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 53 | 4 | 4 | 0 | no |
 | 2 | code quality | 60 | 0 | 0 | 0 | yes |
 | 2 | bugs | 54 | 3 | 3 | 0 | no |
+| 2 | code quality | 61 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1013,6 +1014,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Cache pickles (last_files.pkl and result caches) were unpickled without checking who owns them. A pickle planted in a shared or group-writable cache folder ran code when Load data opened. `_read_private` now opens with O_NOFOLLOW and reads only a regular file owned by this user, with no group or other bits, inside a folder that is also private and owned. Anything else counts as a miss. Tests plant a payload in a 0777 folder, a 0666 file and through a symlink, and check that it never runs.
 - A rules file that was not UTF-8, or YAML nested deeply enough to raise RecursionError, crashed the app and the CLI with a traceback. Both now raise RulesError with a plain message. Rule files are also written as UTF-8 explicitly, so reads and writes agree on every platform.
 - A FIFO named like a rule file (for example mobile.yaml) blocked load_rules forever. Rule and changelog reads now go through `_read_rule_file`, which requires a regular file and caps it at 2 MB. Loading an archived version in Rule tuning reports a read error on screen instead of crashing.
+
+### S2 code quality #61
+- `_owned_private` named its stat parameter `st`, which shadows the module-level `streamlit as st` in state.py. It is now named `info`.
+- When save_rules found a themes.yaml it could not parse (or one that was not a mapping), the error read "current version '' cannot name a history folder". It now says that themes.yaml in the rules folder cannot be read and should be fixed or moved. A test covers this.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
