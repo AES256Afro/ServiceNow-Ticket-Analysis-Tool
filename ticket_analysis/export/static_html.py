@@ -135,21 +135,17 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
                          f'&#9660; {esc(name)}</text>')
     # Points further apart than max_step_days start a new line: a straight segment would stand in
     # for periods no loaded file covers.
-    runs, run, prev = [], [], None
-    for d, v in zip(dates, values):
-        if run and max_step_days is not None and (d - prev).days > max_step_days:
-            runs.append(run)
-            run = []
-        run.append(f'{X(d):.1f},{Y(v):.1f}')
-        prev = d
-    runs.append(run)
+    runs: list[list[tuple[float, float]]] = [[]]
+    for i, (d, v) in enumerate(zip(dates, values)):
+        if i and max_step_days is not None and (d - dates[i - 1]).days > max_step_days:
+            runs.append([])
+        runs[-1].append((X(d), Y(v)))
     for run in runs:
-        tag = 'polyline' if len(run) > 1 else 'circle'
-        if tag == 'circle':
-            x, y = run[0].split(',')
-            parts.append(f'<circle cx="{x}" cy="{y}" r="2.5" fill="{BAR}"/>')
+        if len(run) == 1:
+            parts.append(f'<circle cx="{run[0][0]:.1f}" cy="{run[0][1]:.1f}" r="2.5" fill="{BAR}"/>')
         else:
-            parts.append(f'<polyline points="{" ".join(run)}" fill="none" stroke="{BAR}" stroke-width="2"/>')
+            pts = ' '.join(f'{x:.1f},{y:.1f}' for x, y in run)
+            parts.append(f'<polyline points="{pts}" fill="none" stroke="{BAR}" stroke-width="2"/>')
     parts.append('</svg>')
     return ''.join(parts)
 
