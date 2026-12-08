@@ -8,6 +8,9 @@ from .common import ExportContext
 def methodology_note(ctx: ExportContext) -> str:
     m = ctx.methodology()
     files = '\n'.join(f'- {escape(f, links_only=True)}' for f in m['source_files']) or '- (none recorded)'
+    n_ignore = len(ctx.rules.themes.get('ignore_patterns') or [])
+    ignore = (f'\n   Before steps 2 and 3, text matching {n_ignore} ignore pattern(s) in themes.yaml (contact details '
+              'such as email addresses) was removed from the description and close notes.' if n_ignore else '')
     return f"""# Methodology
 
 - Rules version: {m['rules_version']}
@@ -21,7 +24,7 @@ def methodology_note(ctx: ExportContext) -> str:
 ## How tickets were classified
 1. Platform: mobile model, mobile category or the "Type of Device" description line gives mobile;
    a Windows model or category gives Windows; everything else is macOS. Mobile and Windows tickets
-   get a fixed out-of-scope theme. Mobile tickets also get a mobile theme from mobile.yaml.
+   get a fixed out-of-scope theme. Mobile tickets also get a mobile theme from mobile.yaml.{ignore}
 2. Theme (macOS): a specific Category 3 value from category_map wins. Generic or blank categories
    fall through to ordered keyword rules on the short description, then on description plus close
    notes. First match wins. The basis (category, keyword-short, keyword-long, none) is kept per ticket.

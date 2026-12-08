@@ -258,3 +258,9 @@ def test_workbook_sheet_without_columns_says_so(ctx):
     wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ExportContext.build(mobile, ctx.info, ctx.rules))))
     for ws in wb.worksheets:
         assert ws['A1'].value, ws.title
+
+
+def test_methodology_mentions_ignore_patterns(ctx, example_rules):
+    from dataclasses import replace
+    assert '2 ignore pattern(s)' in methodology_note(ctx)
+    assert 'ignore pattern' not in methodology_note(replace(ctx, rules=example_rules))

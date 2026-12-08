@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #26
+Current category / sweep: bugs #20
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -109,6 +109,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 18 | 6 | 6 | 0 | no |
 | 2 | code quality | 25 | 2 | 2 | 0 | no |
 | 2 | bugs | 19 | 8 | 8 | 0 | no |
+| 2 | code quality | 26 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -532,6 +533,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Workbook sheets with no columns (Follow-up 30d, Tag matrix with no Mac tickets) were blank; they now hold a "No data for this selection." note. Test test_workbook_sheet_without_columns_says_so.
 - HTML bar labels over about 40 characters were clipped at the left edge; they are cut with an ellipsis and the full name is in a <title> tooltip.
 - Methodology note left * and word-edge _ unescaped, so a file name like a_*x*_.xlsx rendered as emphasis (also in the app's preview). Test test_export_odds_and_ends.
+
+### S2 code quality #26
+- README's order of evaluation did not mention the new themes.yaml ignore_patterns step; added as step 2 with what the active rules remove.
+- The methodology note did not say that contact details were removed before classification, so a reader could not reproduce the themes from the rules described. It now states how many ignore patterns ran (only when the rules have any). Test test_methodology_mentions_ignore_patterns.
+- Rest of 2b40d25 reviewed: run.classify_themes keeps the raw description for device detection, comments say why, mdtext word-edge underscore rule documented; lint clean.
 
 ## Plan and milestones
 

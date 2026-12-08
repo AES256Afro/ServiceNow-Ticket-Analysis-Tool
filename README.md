@@ -71,11 +71,14 @@ server and drives headless Chrome).
 
 Order of evaluation:
 1. Platform (mobile model, mobile category or the "Type of Device" description line; then Windows; else macOS).
-2. Theme for macOS: specific `Category 3` from `category_map`, then ordered `keyword_rules` on the short
+2. Optional `ignore_patterns` in `themes.yaml`: text they match is removed from the description and close
+   notes before steps 3, 4 and the mobile rules read them. The active rules remove email addresses and empty
+   "Email:" contact labels, which otherwise match the email keyword of the Microsoft 365 rules.
+3. Theme for macOS: specific `Category 3` from `category_map`, then ordered `keyword_rules` on the short
    description, then on description plus close notes. The basis is kept per ticket.
-3. Sub-theme: ordered per-theme rules on short description plus the first 400 characters of the description.
-4. Template cleaning of work notes and comments (never close notes), then tags over close notes plus cleaned notes.
-5. Close notes that say nothing ("Resolved.") with no tag are reported as low-information, not guessed.
+4. Sub-theme: ordered per-theme rules on short description plus the first 400 characters of the description.
+5. Template cleaning of work notes and comments (never close notes), then tags over close notes plus cleaned notes.
+6. Close notes that say nothing ("Resolved.") with no tag are reported as low-information, not guessed.
 
 Mobile tickets keep the out-of-scope platform theme in `theme` and get a `mobile_theme` (enrollment,
 compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
