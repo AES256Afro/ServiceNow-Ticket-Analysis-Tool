@@ -5,6 +5,8 @@ import hashlib
 import os
 import pickle
 import shutil
+import tempfile
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -67,7 +69,10 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
         return None, None, rep
     out, info = analyze(df, rules, rep.files)
     out = M.add_repeat_flags(out)
-    _write_private(path, (out, info, rep))
+    try:
+        _write_private(path, (out, info, rep))
+    except OSError:
+        pass  # caching is only a speed-up: a write racing "Clear cached data" must not fail the load
     prune_cache()
     return out, info, rep
 
@@ -78,6 +83,14 @@ def prune_cache(keep: int = CACHE_KEEP) -> None:
                   reverse=True)
     for old in runs[keep:]:
         old.unlink(missing_ok=True)
+    # A process killed mid-write leaves its temp file, which holds full ticket text. An hour is far longer than
+    # any write, so a live write is never removed.
+    for tmp in CACHE_DIR.glob('.*.tmp'):
+        try:
+            if time.time() - tmp.stat().st_mtime > 3600:
+                tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def default_window(df: pd.DataFrame) -> tuple:
@@ -87,7 +100,10 @@ def default_window(df: pd.DataFrame) -> tuple:
 
 def remember_files(files: list[tuple[str, bytes]]) -> None:
     """Keep the last loaded files in the project cache, so a browser refresh does not mean re-uploading."""
-    _write_private(CACHE_DIR / LAST, files)
+    try:
+        _write_private(CACHE_DIR / LAST, files)
+    except OSError:
+        pass  # only a convenience; the loaded data is already in the session
 
 
 def _write_private(path: Path, obj) -> None:
@@ -95,10 +111,10 @@ def _write_private(path: Path, obj) -> None:
     CACHE_DIR.mkdir(mode=0o700, exist_ok=True)
     os.chmod(CACHE_DIR, 0o700)
     # Write a temp file and rename it, so a crash or a second session never leaves a cut-off pickle in place.
-    tmp = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # mkstemp gives each write its own 0600 file: app sessions are threads of one process and share a pid.
+    fd, name = tempfile.mkstemp(dir=CACHE_DIR, prefix=f'.{path.name}.', suffix='.tmp')
+    tmp = Path(name)
     try:
-        os.fchmod(fd, 0o600)  # a leftover temp file keeps its old mode otherwise
         with os.fdopen(fd, 'wb') as fh:
             pickle.dump(obj, fh)
         os.replace(tmp, path)

@@ -57,6 +57,22 @@ def main(argv=None):
         return 2
 
 
+def _overwrites_input(a) -> str | None:
+    """Name the input file the output would replace, if any."""
+    target = getattr(a, 'out', None) or getattr(a, 'json', None)
+    if not target:
+        return None
+    t = Path(target).resolve()
+    inputs = [Path(e) for e in a.export] + [Path(getattr(a, n)) for n in ('truth', 'expected') if hasattr(a, n)]
+    rules = Path(a.rules)
+    if rules.is_dir():
+        inputs += [p for p in rules.rglob('*') if p.is_file()]
+    for p in inputs:
+        if p.resolve() == t:
+            return str(p)
+    return None
+
+
 def _main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m ticket_analysis')
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -81,6 +97,10 @@ def _main(argv=None):
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
 
     a = ap.parse_args(argv)
+    clash = _overwrites_input(a)
+    if clash:
+        print(f'error: the output would overwrite an input file: {clash}', file=sys.stderr)
+        return 2
     if a.cmd == 'check':
         from .acceptance import run_check
         res = run_check(a.export, a.truth, a.expected, a.rules)

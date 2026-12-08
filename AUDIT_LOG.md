@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #28
+Current category / sweep: code quality #35
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -126,6 +126,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 33 | 0 | 0 | 0 | yes |
 | 2 | bugs | 27 | 5 | 5 | 0 | no |
 | 2 | code quality | 34 | 2 | 2 | 0 | no |
+| 2 | bugs | 28 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -635,6 +636,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Test harness: the sample-load block now builds the files list once in both AppTest functions; the damaged-cache test reads the pickle once and merges two imports from ticket_analysis.
 - Tried a shared helper for the two AppTest functions; reverted, since AppTest.from_function runs only the function's own source.
 - 185 pass, check PASS, lint clean.
+
+### S2 bugs #28
+- CLI: `--out` (and `check --json`) could name an input, so `workbook --export in.xlsx --out in.xlsx` destroyed the export and `methodology --out rules/themes.yaml` replaced the active rules. Now refused with exit 2 when the output resolves to an export, the truth or expected file, or any file in the rules folder. README notes it.
+- Cache writes: the temp name used the pid, which every Streamlit session shares (sessions are threads), so two sessions writing one key raced and one got FileNotFoundError. Now tempfile.mkstemp per write. A failed cache write (for example racing "Clear cached data") no longer fails the load; remember_files likewise.
+- prune_cache now removes temp files older than an hour, so one left by a killed process does not keep ticket text around.
+- Tests: 6 new, each failing on the old code. 191 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

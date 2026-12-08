@@ -31,7 +31,8 @@ python -m ticket_analysis methodology --export export.xlsx --out methodology.md
 ```
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
-matches `reference/reference_results.json` exactly.
+matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
+but never one of the command's inputs (an export, the truth or expected file, or a file in the rules folder).
 
 ## Screens
 

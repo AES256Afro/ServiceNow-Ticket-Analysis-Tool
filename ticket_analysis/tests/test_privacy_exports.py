@@ -280,3 +280,27 @@ def test_snapshot_and_workbook_define_repeat_share(ctx):
     assert 'Repeat 30d: ' + REPEAT_DEFINITION.split(';')[0] in build_snapshot(ctx)
     ws = openpyxl.load_workbook(io.BytesIO(build_workbook(ctx)))['Methodology']
     assert any(r[0].value == 'repeat_30d' and r[1].value == REPEAT_DEFINITION for r in ws.iter_rows())
+
+
+@pytest.mark.parametrize('cmd', ['workbook', 'snapshot', 'methodology'])
+def test_cli_refuses_to_overwrite_its_input(tmp_path, capsys, cmd):
+    import shutil
+    src = tmp_path / 'in.xlsx'
+    shutil.copy(EXPORT, src)
+    before = src.read_bytes()
+    assert main([cmd, '--export', str(src), '--out', str(src)]) == 2
+    assert 'overwrite an input' in capsys.readouterr().err
+    assert src.read_bytes() == before
+
+
+def test_cli_refuses_to_write_over_a_rules_file(tmp_path, capsys):
+    import shutil
+
+    from ticket_analysis import DEFAULT_RULES_DIR, PROJECT_DIR
+    rules = tmp_path / 'rules'
+    shutil.copytree(DEFAULT_RULES_DIR, rules)
+    before = (rules / 'themes.yaml').read_text()
+    rc = main(['methodology', '--export', str(EXPORT),
+               '--rules', str(rules), '--out', str(rules / 'themes.yaml')])
+    assert rc == 2 and (rules / 'themes.yaml').read_text() == before
+    assert main(['check', '--json', str(PROJECT_DIR / 'synthetic_data' / 'ground_truth.csv')]) == 2

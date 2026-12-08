@@ -281,6 +281,40 @@ def test_rules_folder_switch_back_takes_the_first_edit(tmp_path):
     assert any('classified again' in s.value for s in at.success)
 
 
+def test_concurrent_cache_writes_of_one_key(tmp_path, monkeypatch):
+    import threading
+
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path)
+    errors = []
+
+    def write():
+        try:
+            state._write_private(tmp_path / 'k.pkl', b'x' * 5_000_000)
+        except Exception as e:  # noqa: BLE001 - collected for the assert
+            errors.append(e)
+    threads = [threading.Thread(target=write) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors
+    assert [p.name for p in tmp_path.iterdir()] == ['k.pkl']
+
+
+def test_prune_removes_stale_temp_files_only(tmp_path, monkeypatch):
+    import os
+
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path)
+    stale, live = tmp_path / '.k.pkl.a.tmp', tmp_path / '.k.pkl.b.tmp'
+    stale.write_bytes(b'x')
+    live.write_bytes(b'x')
+    os.utime(stale, (1000, 1000))
+    state.prune_cache()
+    assert not stale.exists() and live.exists()
+
+
 def test_new_data_drops_built_exports(analyzed):
     import streamlit as st
 
