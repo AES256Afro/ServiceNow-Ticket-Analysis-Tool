@@ -61,7 +61,8 @@ SCRUB_PATTERNS = {
                          # More serials listed after one label: upper-case letters and digits mixed, not an error
                          # code (0x...) or KB number. A bare space separates only 10-12 character codes (Apple,
                          # HP), so a following model, image or error name stays.
-                         r'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+)(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})\b'
+                         r'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+)'
+                         r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})\b'
                          r'|\s+(?!KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{10,12})\b)*',
                          re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
@@ -69,8 +70,8 @@ SCRUB_PATTERNS = {
     # An apostrophe may sit inside the local part (o'brien@) but never starts it, so a quoted address keeps
     # its quote. A match may start after one quote or an SQL-escaped pair ('') that opens a value, never after
     # one inside a run (x'y, x''y), which would make each such start rescan the run.
-    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?:(?<![\w.+%'-]')|(?<=(?<![\w.+%'-])''))[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+",
-                        re.IGNORECASE),
+    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?:(?<![\w.+%'-]')|(?<=(?<![\w.+%'-])''))"
+                        r"[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
     'phone': re.compile(r"""
         (?<![\w.-])
@@ -87,8 +88,18 @@ SCRUB_PATTERNS = {
         (?![\w-]|:\d)                                    # stop before a time (12:30), not before "number: note"
         """, re.VERBOSE | re.IGNORECASE),
 }
+def _user_path(m: re.Match) -> str:
+    # /home/ or /Users/ inside an http(s) address is a page path; smb:// and plain paths stay home folders.
+    # Only the 2 kB before the match are searched for the token start, so a long cell stays linear.
+    before = m.string[max(0, m.start() - 2048):m.start()]
+    start = max(before.rfind(c) for c in ' \t\r\n<>"\'') + 1
+    if before[start:start + 8].lower().startswith(('http://', 'https://')):
+        return m.group(0)
+    return m.expand(r'\1[USER_PATH]')
+
+
 # Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
-KEEP_PREFIX = {'url_query': r'\1\2[URL_QUERY]', 'user_path': r'\1[USER_PATH]', 'serial': r'\1[SERIAL]'}
+KEEP_PREFIX = {'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': r'\1[SERIAL]'}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 
@@ -97,19 +108,8 @@ def scrub(text):
     if not isinstance(text, str):
         return text
     for name, pat in SCRUB_PATTERNS.items():
-        repl = _user_path if name == 'user_path' else KEEP_PREFIX.get(name, f'[{name.upper()}]')
-        text = pat.sub(repl, text)
+        text = pat.sub(KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
     return text
-
-
-def _user_path(m: re.Match) -> str:
-    # /home/ or /Users/ inside an http(s) address is a page path; smb:// and plain paths stay home folders.
-    # Only the 2 kB before the match are searched for the token start, so a long cell stays linear.
-    before = m.string[max(0, m.start() - 2048):m.start()]
-    start = max(before.rfind(c) for c in ' \t\r\n<>"\'') + 1
-    if before[start:start + 8].lower().startswith(('http://', 'https://')):
-        return m.group(0)
-    return m.expand(KEEP_PREFIX['user_path'])
 
 
 def scrub_frame(df: pd.DataFrame) -> pd.DataFrame:

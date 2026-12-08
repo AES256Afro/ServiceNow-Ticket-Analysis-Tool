@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #43
+Current category / sweep: bugs #37
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -143,6 +143,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 35 | 6 | 6 | 0 | no |
 | 2 | code quality | 42 | 1 | 1 | 0 | no |
 | 2 | bugs | 36 | 5 | 5 | 0 | no |
+| 2 | code quality | 43 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -761,6 +762,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Email: "x''" runs were quadratic (1.55 s at 48k) because the second lookbehind let a match start after "''". A match now starts only after one opening quote or an opening SQL-escaped pair; " ''jsmith@corp.com''" is still scrubbed.
 - Data check on the synthetic export: the template line "0000000000000001 - DO NOT DELETE" became [PHONE] in all 6000 Work notes; a run of six zeros is no longer a phone. Everything else that changed was correct; pii_in_text finds nothing after scrubbing; second pass changes nothing.
 - Tests: 15 new cases. 288 pass, check PASS, lint clean.
+
+### S2 code quality #43
+- Reviewed 05b90e3. scrub() special-cased user_path by name; _user_path now sits in the KEEP_PREFIX table beside the other replacements (re.sub takes a template or a function), so scrub() is one loop again.
+- The email pattern line was 140 characters and the serial continuation 128; both split.
+- 288 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
