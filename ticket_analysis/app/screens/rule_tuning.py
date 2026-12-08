@@ -178,8 +178,8 @@ def render():
                 num = idx
                 with st.container(border=True):
                     a, b = st.columns([3, 1])
-                    a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}  \n→ **{r["theme"]}** / {r["subtheme"]} '
-                               f'({r["theme_basis"]})')
+                    a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}'
+                               f'  \n→ **{r["theme"]}** / {r["subtheme"]} ({r["theme_basis"]})')
                     with a.expander('Description and close notes'):
                         st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
                     marks[num] = b.radio('Mark', ['unmarked', 'right', 'wrong'], key=f'spot_{seed}_{num}',

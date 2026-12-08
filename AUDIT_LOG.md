@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #4
+Current category / sweep: bugs #3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -63,6 +63,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 3 | 3 | 3 | 0 | no |
 | 2 | bugs | 2 | 9 | 9 | 0 | no |
 | 2 | security | 2 | 3 | 3 | 0 | no |
+| 2 | code quality | 4 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -275,6 +276,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Spot-check marks CSV carried Number and raw short descriptions with no scrub. Now scrubbed by default; a checkbox keeps them and adds _UNSCRUBBED to the file name.
 - Markdown still rendered raw export text in the explorer caption (site, group, asset, state reason, file name), the drill banner, the no-match list, load report warnings and file names, and spot-check 'Marked wrong'. All through state.md.
 - 1 test added (73 total).
+
+### S2 code quality #4
+- Two lines far past the project's ~120 column width (rule_tuning spot-check heading at 159, explorer meta caption); the explorer caption is now built from a list.
+- Rest of charts.py, export.py, load_data.py, acceptance.py and __main__.py read with nothing to change.
 
 ## Plan and milestones
 

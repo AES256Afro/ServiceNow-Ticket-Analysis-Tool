@@ -93,8 +93,9 @@ def render():
         r = df.loc[df.sort_values('Created', ascending=False).index[rows[0]]]
         st.divider()
         st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
-        st.caption(state.md(f'{r["Created"]} · {r["Location"]} · {r["Assignment Group"]} · {r["Asset"]} · {r["State"]}'
-                            + (f' ({r["State reason"]})' if r['State reason'] else '') + f' · source {r["source_file"]}'))
+        meta = [str(r['Created']), r['Location'], r['Assignment Group'], r['Asset'],
+                r['State'] + (f' ({r["State reason"]})' if r['State reason'] else ''), f'source {r["source_file"]}']
+        st.caption(state.md(' · '.join(meta)))
         st.write(f'**Platform** {r["platform"]} · **Theme** {r["theme"]} ({r["theme_basis"]}) · '
                  f'**Sub-theme** {r["subtheme"]} · **Tags** {", ".join(r["tags"]) or "none"}'
                  + (' · **low-information**' if r['low_info'] else ''))
