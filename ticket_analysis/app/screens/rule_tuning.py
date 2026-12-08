@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from ...pipeline.rules import RulesError, history_versions, rules_from_texts, save_rules
+from ...pipeline.rules import RulesError, history_texts, history_versions, rules_from_texts, save_rules
 from ...pipeline.run import analyze
 from .. import state
 
@@ -153,7 +153,15 @@ def render():
             st.rerun()
         hist = history_versions(state.rules_dir())
         if hist:
-            st.caption('Earlier versions in rules/history: ' + ', '.join(hist))
+            h1, h2 = st.columns([1, 2])
+            old = h1.selectbox('Earlier version', hist, help='Archived in rules/history when a newer version was saved.')
+            h2.write('')
+            if h2.button('Load this version into the draft',
+                         help='Preview it here, then save it under a new version name to roll back.'):
+                st.session_state['draft_texts'] = history_texts(state.rules_dir(), old)
+                _reset_editors()
+                st.session_state['rt_flash'] = f'Version {old} loaded into the draft.'
+                st.rerun()
 
     with t_spot:
         st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '

@@ -76,3 +76,13 @@ def test_save_new_version_keeps_history(tmp_path):
     assert log[-1]['version'] == 'example-1.1' and log[-1]['author'] == 'tester'
     with pytest.raises(RulesError):
         save_rules(texts, d, 'example-1.1')
+
+
+def test_history_texts_round_trip(tmp_path, package_rules):
+    from ticket_analysis.pipeline.rules import history_texts, save_rules
+    dest = tmp_path / 'rules'
+    save_rules(package_rules.texts, dest, 'v1')
+    save_rules(package_rules.texts, dest, 'v2')
+    old = history_texts(dest, 'v1')
+    assert set(old) == set(package_rules.texts)
+    assert 'version: v1' in old['themes']

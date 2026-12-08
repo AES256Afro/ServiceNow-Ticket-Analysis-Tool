@@ -151,6 +151,12 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     return new_rules
 
 
+def history_texts(dest: str | Path, version: str) -> dict[str, str]:
+    """Rule file texts of an archived version, for loading back into a draft."""
+    d = Path(dest) / 'history' / version
+    return {n: (d / f'{n}.yaml').read_text() for n in REQUIRED_FILES + OPTIONAL_FILES if (d / f'{n}.yaml').exists()}
+
+
 def history_versions(dest: str | Path) -> list[str]:
     h = Path(dest) / 'history'
     return sorted(p.name for p in h.iterdir() if p.is_dir()) if h.exists() else []

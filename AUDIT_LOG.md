@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: quality of life #3
+Current category / sweep: function #3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -27,6 +27,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 2 | 4 | 4 | 0 | no |
 | 1 | usability | 2 | 2 | 2 | 0 | no |
 | 1 | design | 3 | 3 | 3 | 0 | no |
+| 1 | quality of life | 3 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -82,6 +83,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Repeat devices "Assets by number of tickets" had one tick per count up to 30, with single assets far out on the tail; labels were unreadable. Counts are now bucketed (1, 2, 3, 4, 5, 6-9, 10+), with exact counts in an expander.
 - "Assets with more than one ticket" showed "↑ 43.0% of assets" as a metric delta: the arrow reads as a rise. Now a plain caption.
 - Rule tuning metrics ("x% of loaded tickets", "N of 30 marked") had the same arrow; `delta_arrow='off'`.
+
+### S1 quality of life #3
+- Theme detail only drilled through by sub-theme or tag; there was no way to open every ticket in the theme. Added "Open all N tickets in the explorer".
+- Rule tuning listed earlier versions in `rules/history` but offered no way back. An earlier version can now be loaded into the draft, previewed, and saved under a new name. `rules.history_texts()`; test `test_history_texts_round_trip`.
 
 ## Plan and milestones
 

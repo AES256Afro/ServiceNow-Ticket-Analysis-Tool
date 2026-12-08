@@ -28,6 +28,8 @@ def render():
                 help='Tickets whose asset had another ticket in the previous 30 days.')
     c[4].metric('Low-information', f'{int(t["low_info"].sum()):,}',
                 help='Close notes say nothing and no tag was found; these are not guessed.')
+    if st.button(f'Open all {len(t):,} tickets in the explorer'):
+        state.drill('explorer', theme=theme)
 
     left, right = st.columns(2, gap='large')
     with left:
