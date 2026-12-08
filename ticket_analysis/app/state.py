@@ -207,12 +207,12 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window') + DERIV
 # - Seed index= or value= from the copy and write the result back after the call (release_impact, repeat_devices'
 #   platform, pair and typed ID, theme_detail's interval).
 # - Set the widget's own key from the copy before drawing it and copy back in on_change (the sidebar filters, the
-#   theme and asset boxes). Needed where code must move the widget (a drill, a newly selected row), since a keyed
+#   theme and asset boxes, Focus's focus_by and focus_top). Needed where code must move the widget (a drill, a newly selected row), since a keyed
 #   widget that has state ignores index=, and where a filter can take the pick away and bring it back: the copy is
 #   only written by the user, so the fallback shown meanwhile does not replace it.
 # Each screen checks its copy against the options it has now, which is what keeps a choice from other data out.
-# These are the copies forget_data drops with the data; the export reads ri_base_value and ri_after_value, so they
-# stay.
+# These are the copies forget_data drops with the data. The ones other screens read stay: ri_base_value and
+# ri_after_value (Focus and the export), focus_by and focus_top (the export).
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_pair_value',
              'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value')
 
@@ -344,15 +344,16 @@ REPEAT_HELP = M.REPEAT_DEFINITION[0].upper() + M.REPEAT_DEFINITION[1:] + '. A on
 EXPLORER_KEYS = ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low', 'ex_table')
 
 
-def drill(page: str, **filters) -> None:
-    """Open another screen (normally the explorer) filtered to what was clicked."""
+def drill(**filters) -> None:
+    """Open the explorer filtered to what was clicked. Other screens are opened without a drill (see
+    theme_detail.open_theme): the explorer applies any stored drill on its next visit."""
     st.session_state['drill'] = {k: v for k, v in filters.items() if v is not None}
     # Screens that preselect from a drill compare this, not the values: the same theme drilled twice is still new.
     st.session_state['drill_seq'] = st.session_state.get('drill_seq', 0) + 1
     # The explorer's own filters from an earlier visit would silently narrow the drilled tickets.
     for k in EXPLORER_KEYS:
         st.session_state.pop(k, None)
-    st.switch_page(st.session_state['pages'][page])
+    st.switch_page(st.session_state['pages']['explorer'])
 
 
 def bar_label(point: dict) -> str:
@@ -401,7 +402,7 @@ def drill_bars(fig, key: str, field: str, **extra) -> None:
     ev = st.plotly_chart(fig, on_select='rerun', selection_mode='points', key=key, width='stretch')
     pts = selected_points(ev)
     if pts:
-        drill('explorer', **{field: bar_label(pts[0])}, **extra)
+        drill(**{field: bar_label(pts[0])}, **extra)
 
 
 def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, row_fields: tuple = (),
@@ -416,8 +417,7 @@ def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = Non
     if rows and rows[0] < len(df):
         row = df.iloc[rows[0]]
         v = row[column or field]
-        drill('explorer', **{**{f: row[f] for f in row_fields}, field: str(v)[:10] if field == 'week' else v},
-              **extra)
+        drill(**{**{f: row[f] for f in row_fields}, field: str(v)[:10] if field == 'week' else v}, **extra)
 
 
 def example_rules() -> bool:
@@ -472,5 +472,5 @@ def unclassified_warning() -> None:
                'fit this data: counts for every theme are then too low. Check the rules version, or read the '
                'unclassified tickets and add rules.')
     if st.button('Open unclassified tickets', key='unclassified_open'):
-        drill('explorer', theme=theme, platform='macOS', start=str(df['Created'].min().date()),
+        drill(theme=theme, platform='macOS', start=str(df['Created'].min().date()),
               end=str(df['Created'].max().date()))

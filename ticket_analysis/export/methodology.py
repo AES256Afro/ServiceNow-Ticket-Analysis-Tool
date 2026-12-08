@@ -12,10 +12,8 @@ def methodology_note(ctx: ExportContext) -> str:
     n_ignore = len(ctx.rules.themes.get('ignore_patterns') or [])
     ignore = (f'\n   Before steps 2 and 3, text matching {n_ignore} ignore pattern(s) in themes.yaml (contact details '
               'such as email addresses) was removed from the short description, description and close notes.' if n_ignore else '')
-    stamp = f' ({EX.MARK})' if ctx.example_rules else ''
-    notice = f'\n> **{EX.NOTICE}** {EX.HOW_TO_CLEAR}\n' if ctx.example_rules else ''
-    return f"""# Methodology{stamp}
-{notice}
+    return f"""# {EX.title('Methodology', ctx.example_rules)}
+{EX.markdown_notice(ctx.example_rules)}
 - Rules version: {m['rules_version']}
 - Data window: {m['data_window']} ({m['rows_in_window']} of {m['rows_loaded']} loaded tickets)
 - Days no loaded file covers (left out of trends and release phases): {'; '.join(m['data_gaps'])}
@@ -56,4 +54,4 @@ All exports pass through a scrub of email addresses, accounts, phone numbers, ti
 addresses, URL log-ins, queries and tokens, passwords, serial numbers and home-folder user names. The HTML
 snapshot holds aggregates only: no ticket text, incident numbers or asset IDs. Classification is
 rules-based and runs locally; no ticket data is sent to any service.
-{notice}"""
+{EX.markdown_notice(ctx.example_rules)}"""

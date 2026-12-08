@@ -116,7 +116,7 @@ def test_workbook_is_stamped_on_every_sheet_and_keeps_its_tables(stamped, plain)
 
 def test_methodology_and_findings_are_stamped(stamped, plain):
     note = methodology_note(stamped)
-    assert note.startswith(f'# Methodology ({EX.MARK})\n\n> **{EX.NOTICE}**')
+    assert note.startswith(f'# {EX.MARK}: Methodology\n\n> **{EX.NOTICE}**')
     assert note.rstrip().endswith(EX.HOW_TO_CLEAR) and note.count(EX.NOTICE) == 2
     report = findings_report(stamped)
     assert report.startswith(f'# {EX.MARK}: Mac helpdesk tickets: the top 10 themes to address\n\n> **{EX.NOTICE}**')
@@ -326,7 +326,7 @@ def test_share_gets_the_decimals_it_needs_to_read_above_the_limit():
     assert _pct_above(0.0301, 0.03) == '3.01%'
 
 
-def test_rules_file_documents_the_threshold_key():
+def test_readme_documents_the_threshold_key_and_the_shipped_themes_leave_it_out():
     # The key is optional and absent from the shipped rules; the README is where a reader finds it.
     assert 'unclassified_warning_share' in (PROJECT_DIR / 'README.md').read_text(encoding='utf-8')
     assert 'unclassified_warning_share' not in yaml.safe_load(

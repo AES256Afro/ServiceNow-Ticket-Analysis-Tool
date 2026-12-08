@@ -120,7 +120,7 @@ def test_a_missing_growth_figure_never_meets_a_growth_condition():
     assert F.suggestions(rows['Printing'], rising) == []
 
 
-def test_ranking_by_theme_pools_suggestions_from_its_largest_subthemes(package_rules):
+def test_ranking_by_theme_pools_suggestions_from_its_largest_subthemes():
     df = pd.concat([_tickets(30, 'Backup', 'Restore', tags=('reimage',)),
                     _tickets(20, 'Backup', 'Schedule', asset_prefix='S'),
                     _tickets(12, 'Printing (Mac side)', 'Printing', asset_prefix='P')], ignore_index=True)
@@ -174,6 +174,19 @@ def test_playbook_problems_are_named(package_rules, play, message):
     text = yaml.safe_dump({'version': package_rules.version, 'plays': [play]})
     with pytest.raises(RulesError, match=message.replace('{', r'\{').replace('}', r'\}')):
         _with_playbook(package_rules, text)
+
+
+def test_playbook_messages_name_the_play(package_rules):
+    text = yaml.safe_dump({'version': package_rules.version, 'plays': [{'name': 'VPN reinstalls', 'suggest': ''}]})
+    with pytest.raises(RulesError, match=r"plays\[0\] \('VPN reinstalls'\): suggest must be non-empty text"):
+        _with_playbook(package_rules, text)
+
+
+def test_snapshot_says_when_no_play_matches(analyzed, package_rules):
+    texts = {k: v for k, v in package_rules.texts.items() if k != 'playbook'}
+    out, info = analyzed
+    html = build_snapshot(ExportContext.build(out, info, rules_from_texts(texts)))
+    assert html.count(F.NO_PLAY) == F.TOP
 
 
 def test_playbook_must_share_the_rules_version(package_rules):
@@ -268,12 +281,12 @@ def test_findings_report_lists_evidence_actions_and_checks(analyzed, package_rul
     assert not any(a in doc for a in out['asset_id'].unique()[:200] if a)
 
 
-def test_findings_report_refuses_personal_data_from_a_playbook_placeholder(analyzed, package_rules):
+def test_findings_report_refuses_personal_data_from_playbook_text(analyzed, package_rules):
+    import dataclasses
     out, info = analyzed
-    ctx = ExportContext.build(out, info, package_rules, asset_ids={'MAC-000001'})
     leaky = dict(package_rules.playbook, plays=[{'name': 'x', 'suggest': 'ask the owner of MAC-000001'}])
-    ctx.rules = type('R', (), {**{k: getattr(package_rules, k) for k in ('themes', 'tags', 'subthemes', 'version',
-                                                                         'release_list')}, 'playbook': leaky})()
+    ctx = ExportContext.build(out, info, dataclasses.replace(package_rules, playbook=leaky),
+                              asset_ids={'MAC-000001'})
     with pytest.raises(SnapshotPrivacyError):
         findings_report(ctx)
 
@@ -350,9 +363,10 @@ def test_focus_screen_uses_the_release_impact_baseline(package_rules):
     at = st_testing.AppTest.from_function(_screen, args=('focus', {'ri_base_value': 5}), default_timeout=60)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
+    from ticket_analysis.export.common import window
     df = at.session_state['data']
     start, end = at.session_state['window']
-    win = df[(df['Created'] >= pd.Timestamp(start)) & (df['Created'] < pd.Timestamp(end) + pd.Timedelta(days=1))]
+    win = window(df, start, end)
     cov = at.session_state['report'].coverage
 
     def reasons(baseline):
@@ -381,8 +395,7 @@ def test_a_subtheme_row_opens_that_theme_only():
 def test_theme_detail_button_leaves_no_drill_for_the_explorer():
     at = st_testing.AppTest.from_function(_screen, args=('focus',), default_timeout=60)
     at.run()
-    first = at.session_state['td_theme_value'] if 'td_theme_value' in at.session_state else None
-    assert first is None
+    assert 'td_theme_value' not in at.session_state
     next(b for b in at.button if b.label == 'Theme detail').click()
     at.run()
     assert _drill_after(at) is None
