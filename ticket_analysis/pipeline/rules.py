@@ -73,6 +73,11 @@ class Rules:
         return self.releases.get('releases') or []
 
     @property
+    def tag_fields(self) -> tuple[str, ...]:
+        """The export fields the tag rules read, in reading order."""
+        return tuple(self.tags.get('tag_fields') or DEFAULT_TAG_FIELDS)
+
+    @property
     def unclassified_warning_share(self) -> float:
         """Share of Mac tickets left unclassified above which the rules probably do not fit the data."""
         return float(self.themes.get('unclassified_warning_share', DEFAULT_UNCLASSIFIED_WARNING_SHARE))
@@ -117,8 +122,11 @@ def _shape(problems: list, where: str, value, kind: type) -> bool:
 DEFAULT_UNCLASSIFIED_WARNING_SHARE = 0.03
 # A year of business days: longer is a typo, and the release screen and phase search are sized for it.
 MAX_ROLLOUT_DAYS = 260
-# The note fields the pipeline cleans; Close notes stay whole, as they decide the low-information flag.
-CLEANABLE_COLUMNS = ('Work notes', 'Additional comments')
+# The export's free-text fields. template_cleaning.applies_to names the ones cleaned before tagging and
+# tags.yaml tag_fields the ones the tag rules read. The low-information flag reads the close note as written,
+# whether or not it is cleaned for tagging.
+TEXT_FIELDS = ('Short description', 'Description', 'Close notes', 'Work notes', 'Additional comments')
+DEFAULT_TAG_FIELDS = ('Close notes', 'Work notes', 'Additional comments')
 
 
 def _structure_problems(r: Rules) -> list[str]:
@@ -161,9 +169,9 @@ def _structure_problems(r: Rules) -> list[str]:
         cols = tc.get('applies_to')
         if cols is not None and _shape(problems, 'themes.yaml template_cleaning.applies_to', cols, list):
             for c in cols:
-                if c not in CLEANABLE_COLUMNS:
+                if c not in TEXT_FIELDS:
                     problems.append(f'themes.yaml template_cleaning.applies_to: {c!r} is not one of '
-                                    + ', '.join(CLEANABLE_COLUMNS))
+                                    + ', '.join(TEXT_FIELDS))
         # A single string would be read character by character, each one a pattern that drops nearly every line.
         drops = tc.get('always_drop_patterns')
         if drops is not None and _shape(problems, 'themes.yaml template_cleaning.always_drop_patterns', drops, list):
@@ -183,11 +191,22 @@ def _structure_problems(r: Rules) -> list[str]:
                 problems.append(f'themes.yaml platform: {p.get("platform")!r} is not one of mobile, windows')
             elif p.get('platform') not in th['platform_theme']:
                 problems.append(f'themes.yaml platform_theme: no theme for platform {p.get("platform")!r}')
+        problems += _platform_theme_problems(th)
     if th.get('ignore_patterns') is not None and _shape(problems, 'themes.yaml ignore_patterns', th['ignore_patterns'], list):
         for i, pat in enumerate(th['ignore_patterns']):
             if not isinstance(pat, str):
                 problems.append(f'themes.yaml ignore_patterns[{i}]: expected a pattern, got {pat!r}')
     _shape(problems, 'tags.yaml tags', r.tags.get('tags') or {}, dict)
+    fields = r.tags.get('tag_fields')
+    if fields is not None and _shape(problems, 'tags.yaml tag_fields', fields, list):
+        # An empty list would fall back to the default fields without a word.
+        if not fields:
+            problems.append('tags.yaml tag_fields: name at least one field, or leave the key out')
+        for f in fields:
+            if f not in TEXT_FIELDS:
+                problems.append(f'tags.yaml tag_fields: {f!r} is not one of ' + ', '.join(TEXT_FIELDS))
+        if len({str(f) for f in fields}) != len(fields):
+            problems.append('tags.yaml tag_fields: a field is listed more than once')
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         if _shape(problems, f'subthemes.yaml subthemes.{theme}', rules, list):
             for s in rules:
@@ -196,6 +215,25 @@ def _structure_problems(r: Rules) -> list[str]:
                     problems.append(f'subthemes.yaml subthemes.{theme}: entry needs name and pattern')
     if not problems:
         problems += _name_problems(r)
+    return problems
+
+
+def _platform_theme_problems(th: dict) -> list[str]:
+    """A rule that names a platform theme moves its tickets to that platform, so the theme must say which."""
+    pt = th['platform_theme']
+    mobile, windows = pt.get('mobile'), pt.get('windows')
+    problems = []
+    if th.get('unclassified_theme') in (mobile, windows) and th.get('unclassified_theme') is not None:
+        problems.append(f'themes.yaml unclassified_theme: {th["unclassified_theme"]!r} is a platform theme, so every '
+                        'ticket no rule matches would leave macOS; give unclassified tickets their own theme')
+    if mobile is None or mobile != windows:
+        return problems
+    used = [f'category_map.{t}' for t in th.get('category_map') or {} if t == mobile]
+    used += [f'keyword_rules[{i}]' for i, kr in enumerate(th.get('keyword_rules') or [])
+             if isinstance(kr, dict) and kr.get('theme') == mobile]
+    if used:
+        problems.append(f'themes.yaml {used[0]}: {mobile!r} is the theme of both mobile and windows, so a rule that '
+                        'names it cannot say which platform the ticket moves to; give each platform its own theme')
     return problems
 
 

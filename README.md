@@ -29,6 +29,8 @@ static snapshot still work. For an offline install, put wheel files in `./wheels
 
 ```bash
 python -m ticket_analysis check [--export a.xlsx b.xlsx] [--rules rules_example] [--json out.json]
+python -m ticket_analysis check --export export.xlsx --rules my_rules --expected local/expected.yaml
+python -m ticket_analysis convert-rules --from onsite_rules --to my_rules [--version org-1] [--overwrite]
 python -m ticket_analysis findings    --export export.xlsx --out findings.md --last-days 180 [--top 10] [--focus-by theme]
 python -m ticket_analysis snapshot    --export export.xlsx --out snapshot.html [--start 2031-07-01 --end 2031-12-31]
 python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
@@ -45,6 +47,9 @@ the app's default window is the last 180 days. `--focus-by subtheme` ranks sub-t
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
 but never one of the command's inputs (an export, the truth or expected file), and they never write
 into the rules folder, which every load reads.
+
+Given a file of pinned counts as `--expected`, `check` compares the run with those counts instead and lists
+every difference; see "Onsite swap". `convert-rules` is described there too.
 
 ## Screens
 
@@ -93,7 +98,14 @@ Order of evaluation:
    description, then on description plus close notes. The basis is kept per ticket.
 4. Sub-theme: ordered per-theme rules on short description plus the first 400 characters of the description.
 5. Template cleaning of work notes and comments (never close notes), then tags over close notes plus cleaned notes.
-6. Close notes that say nothing ("Resolved.") with no tag are reported as low-information, not guessed.
+   Both lists are settings: `template_cleaning.applies_to` in `themes.yaml` names the fields cleaned before
+   tagging and `tag_fields` in `tags.yaml` the fields the tag rules read, each from Short description,
+   Description, Close notes, Work notes and Additional comments. Cleaning changes only what the tag rules read.
+6. Close notes that say nothing ("Resolved.") with no tag are reported as low-information, not guessed. The flag
+   reads the close note as written, cleaned or not.
+
+A category or keyword rule that names the mobile or Windows platform theme moves its tickets to that platform, so
+they leave the Mac counts.
 
 Mobile tickets keep the out-of-scope platform theme in `theme` and get a `mobile_theme` (enrollment,
 compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
@@ -217,7 +229,8 @@ ticket_analysis/
   app/        streamlit_app.py, state.py, charts.py, screens/ (one module per screen)
   export/     findings.py, workbook.py, static_html.py, methodology.py, common.py
   tests/
-  acceptance.py   scoring against ground truth
+  acceptance.py   scoring against ground truth, comparison with pinned counts
+  convert_rules.py   rules from the onsite tool's schema to this one
 synthetic_data/  generator, 6,000-row export (seed 7), ground truth, expected results
 rules_example/   kit rules, version example-1
 reference/       kit reference pipeline and its results
@@ -234,11 +247,52 @@ docs/screenshots/  README images (scripts/screenshots.py regenerates them)
 
 ## Onsite swap
 
-1. Replace `ticket_analysis/rules/*.yaml` with the organization's rules and give them a version string that does
-   not start with `example-` (see "Example rules are not results").
-2. Run the pipeline on the real export and compare counts with the internal reference analysis.
-3. Load real exports from their own location through the app. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
+The organization's rules are in the schema of the onsite tool (a `themes` list with keys, a `tags` list,
+`subthemes` keyed by theme key, a `platform` mapping), which differs from this tool's in every file. They are
+converted, not copied in.
+
+1. Convert them into a folder of their own, under a version that does not start with `example-` (see "Example
+   rules are not results"). Use a folder outside this repository or under `local/`, which is git-ignored:
+
+   ```bash
+   python -m ticket_analysis convert-rules --from <onsite rules folder> --to <new rules folder> --version <version>
+   ```
+
+   The command writes `themes.yaml`, `tags.yaml`, `subthemes.yaml` and `releases.yaml` plus
+   `CONVERSION_NOTES.md`, which lists what had no place in this schema, where the two pipelines still behave
+   differently, and warnings about these rules. It checks the result with this tool's rule check and refuses
+   to replace files in `--to` unless `--overwrite` is given. Rule files can hold wording close to ticket text,
+   so the converted rules stay onsite.
+2. Compare a run with the internal reference analysis. Write the reference counts to `local/expected.yaml`
+   (`local/` is git-ignored):
+
+   ```yaml
+   window: [2031-01-01, 2031-06-29]   # optional: count only tickets created in this range
+   rows: 6000                         # optional: tickets in the window, every platform
+   mac_tickets: 5771                  # optional
+   theme_counts:                      # Mac tickets per theme
+     Backup: 153
+   subtheme_counts:                   # optional: Mac tickets per theme and sub-theme
+     Backup: {Backup: 153}
+   tag_counts:                        # optional: Mac tickets per tag
+     no_response: 139
+   ```
+
+   ```bash
+   python -m ticket_analysis check --export <export.xlsx> --rules <new rules folder> --expected local/expected.yaml
+   ```
+
+   It prints every count that differs (got and expected) and exits 0 only when none does. Every name on either
+   side is compared, so a theme missing from the file counts as expected 0. A blank sub-theme name stands for
+   "Unspecified", which is what the onsite tool leaves blank for a theme with no sub-theme rules. Keys the
+   command does not compare are listed under `not_compared`.
+3. Point the app at the converted rules (Load data, Rules) or pass `--rules` to the commands, and load real
+   exports from their own location. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
 4. Keep `synthetic_data/` and the tests as CI, so CI never needs real data.
+
+The conversion is tested against the source kit's example rules (`ticket_analysis/tests/fixtures/source_kit`):
+converted and run on the bundled export, they reproduce the kit's own ticket totals, all 13 theme counts and all
+19 tag counts.
 
 ## License
 

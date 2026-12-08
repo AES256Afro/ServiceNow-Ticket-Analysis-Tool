@@ -1,0 +1,50 @@
+version: example-1
+description: Example root-cause tags for the SYNTHETIC export. Regex over close notes plus cleaned work notes and comments.
+template_removal:
+  min_tickets: 25
+  min_length: 40
+  keep_close_notes: true     # never strip close notes, even when the same resolution repeats
+  always_drop_substrings:
+  - DO NOT DELETE
+  - Knowledge article
+  always_drop_patterns:
+  - KB\d{7}
+tags:
+- name: exemption_granted
+  pattern: granted exemption|exemption applied
+- name: mdm_policy_wait
+  pattern: waiting on mdm commands|commands (to )?show as pending
+- name: reader_replaced
+  pattern: replaced (the )?card reader
+- name: smartcard_pairing
+  pattern: re-?paired|unpair tool
+- name: local_admin_reset
+  pattern: local (admin|password)
+- name: keychain_reset
+  pattern: keychains?[_ .-]?old|keychain folder|wiped keychains|reset keychain
+- name: badge_update
+  pattern: new badge
+- name: known_problem
+  pattern: prb\d+
+- name: self_service_fix
+  pattern: (from|via|in) self service|ran self service
+- name: compliance_scan_wait
+  pattern: compliance agent
+- name: filevault_recovery
+  pattern: recovery key|filevault (reset|recovery)|changed filevault password
+- name: password_out_of_sync
+  pattern: new password|password sync|reset user password
+- name: account_unlock
+  pattern: unlocked|reinstated
+- name: network_profile_reset
+  pattern: network access (profile|certificate)
+- name: vpn_reinstall
+  pattern: vpn client
+- name: privilege_group_fix
+  pattern: privilege group|elevate button appeared
+- name: reimage
+  pattern: reinstalled macos|reimag
+- name: device_replaced
+  pattern: breakfix|loaner
+- name: no_response
+  pattern: unable to contact you

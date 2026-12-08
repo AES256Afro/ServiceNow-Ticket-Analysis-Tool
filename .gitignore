@@ -12,3 +12,6 @@ reference/out.json
 # Real ticket exports never belong in this repository.
 *.xlsx
 !synthetic_data/synthetic_export.xlsx
+
+# Pinned reference counts from an onsite analysis (check --expected local/expected.yaml).
+/local/

@@ -1,0 +1,139 @@
+version: example-1
+description: >-
+  Example theme rules for the SYNTHETIC export in synthetic_data/. Every category value, theme name and
+  group name here is invented. Replace this file with your organization's rules onsite (HANDOFF.md, section 9).
+platform:
+  # Evaluated first. A ticket matching neither platform is macOS.
+  mobile_theme: MOB
+  mobile_model_prefixes: []
+  mobile_model_pattern: (?i)iPadOS|\biOS\b|iPhone|Android|Tablet
+  mobile_categories: [Mobile MDM, Mobile Enrollment, Mobile Compliance]
+  mobile_description_pattern: Type of Device \(iPad \| iPhone \| Android\)
+  mobile_basis: asset or category is mobile
+  mobile_platform_label: iOS / iPadOS mobile
+  windows_theme: WIN
+  windows_model_prefixes: ['PC ']
+  windows_model_pattern: (?i)\(Windows\)
+  windows_categories: [Windows Update, Windows OS]
+  windows_basis: asset or category is Windows
+  windows_platform_label: Windows / PC
+  # Android is reported on its own. It is detected from the model or from the device line in the description.
+  android_model_pattern: (?i)android
+  android_description_pattern: Type of Device \(iPad \| iPhone \| Android\):\s*Android
+# Removed from the text before matching, so generic phrases about mobile devices do not trigger rules.
+boilerplate_pattern: (?i)Type of Device \(iPad \| iPhone \| Android\)
+# Tickets whose current assignment group starts with this prefix count as escalated.
+escalation:
+  group_prefix: Field Support
+  label: Escalated to field support
+fallback_theme: OTH
+generic_categories: ['', MacOS, Other, Walk-up Visit, Request for Information, Performance Issue]
+themes:
+- key: SC
+  name: Smart card login & exemptions
+  identity_cluster: true
+  out_of_scope: false
+  categories: [Smart Card Reader, Smart Card Exemption, Smart Card Login]
+- key: M365
+  name: Microsoft 365 apps on Mac
+  identity_cluster: false
+  out_of_scope: false
+  categories: [Email Client, Chat and Meetings, Cloud File Sync, Office Apps]
+- key: FV
+  name: FileVault recovery & password sync
+  identity_cluster: true
+  out_of_scope: false
+  categories: [Disk Encryption, Disk Encryption Reset]
+- key: UPD
+  name: macOS updates & compliance
+  identity_cluster: false
+  out_of_scope: false
+  categories: [macOS Update, macOS Patch, Security Compliance, MDM Client]
+- key: EP
+  name: Elevated privileges & software installs
+  identity_cluster: false
+  out_of_scope: false
+  categories: [Admin Rights, Admin Rights Request, Software Installation]
+- key: NET
+  name: 'Network access: Wi-Fi, NAC & VPN'
+  identity_cluster: false
+  out_of_scope: false
+  categories: [Wi-Fi, VPN Client, Network Connectivity]
+- key: HW
+  name: Hardware, peripherals & refresh
+  identity_cluster: false
+  out_of_scope: false
+  categories: [Docking Station, Hardware Damage, Peripherals]
+- key: ACC
+  name: Account lockout & password reset
+  identity_cluster: true
+  out_of_scope: false
+  categories: [Account Unlock, Password Reset, Account Lockout]
+- key: ADM
+  name: Ticket follow-up & admin
+  identity_cluster: false
+  out_of_scope: false
+  categories: [Status Inquiry, Request Status Inquiry]
+- key: KC
+  name: Keychain, SSO & certificates
+  identity_cluster: true
+  out_of_scope: false
+  categories: [Certificates, Keychain]
+- key: APP
+  name: Other applications
+  identity_cluster: false
+  out_of_scope: false
+  categories: [PDF Editor, Web Browser, File Transfer]
+- key: PRN
+  name: Printing (Mac side)
+  identity_cluster: false
+  out_of_scope: false
+  categories: [Printer Connectivity, Print Release]
+- key: BAK
+  name: Backup
+  identity_cluster: false
+  out_of_scope: false
+  categories: [Backup Agent]
+- key: OTH
+  name: Other / unclassified
+  identity_cluster: false
+  out_of_scope: false
+  categories: []
+- key: MOB
+  name: iOS / iPadOS / Android mobile (out of scope)
+  identity_cluster: false
+  out_of_scope: true
+  categories: []
+- key: WIN
+  name: Windows / PC (out of scope)
+  identity_cluster: false
+  out_of_scope: true
+  categories: []
+# Ordered. Matched against the lower-cased short description first, then description and close notes. First match wins.
+keyword_rules:
+- theme: ADM
+  pattern: status (of|update)|\bstatus\b
+- theme: FV
+  pattern: file ?vault|recovery key
+- theme: KC
+  pattern: keychain|kerberos|\bsso\b|certificate
+- theme: SC
+  pattern: smart ?card|card ?reader|badge|\bpin\b|exemption
+- theme: M365
+  pattern: outlook|e-?mail|teams|onedrive|sharepoint|\bword\b|excel|office|chat message|\bbot\b
+- theme: UPD
+  pattern: \bupdate|upgrade|compliant|compliance|macos version|patch
+- theme: EP
+  pattern: elevat|admin rights|install(ing)? software
+- theme: NET
+  pattern: \bvpn\b|wi-?fi|wired|network
+- theme: PRN
+  pattern: print
+- theme: BAK
+  pattern: backup
+- theme: HW
+  pattern: dock|keyboard|screen|battery|refresh|monitor
+- theme: APP
+  pattern: pdf|browser|software
+- theme: ACC
+  pattern: account|password reset|log ?in|log ?on|sign ?in

@@ -1,5 +1,5 @@
-"""Command line: acceptance check, findings report, workbook and static snapshot. Needs only pandas, openpyxl
-and pyyaml."""
+"""Command line: acceptance check, rule conversion, findings report, workbook and static snapshot. Needs only
+pandas, openpyxl and pyyaml."""
 from __future__ import annotations
 
 import argparse
@@ -128,14 +128,27 @@ def _main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m ticket_analysis')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
-    c = sub.add_parser('check', help='score the pipeline against synthetic ground truth')
+    c = sub.add_parser('check', help='score the pipeline against synthetic ground truth, or compare its counts '
+                                     'with pinned reference counts')
     c.add_argument('--export', nargs='+', default=[str(EX.BUNDLED_EXPORT)],
                    help='export(s) to score (default: the bundled synthetic export)')
     c.add_argument('--truth', default=str(SYN / 'ground_truth.csv'), help='ground-truth CSV')
-    c.add_argument('--expected', default=str(SYN / 'expected_results.json'), help='planted values JSON')
-    c.add_argument('--rules', default=str(PROJECT_DIR / 'rules_example'),
-                   help='rules folder (default: rules_example, which the reference results use)')
+    c.add_argument('--expected', default=str(SYN / 'expected_results.json'),
+                   help='planted values JSON for the synthetic check, or a YAML or JSON file of pinned counts '
+                        '(theme_counts, subtheme_counts, optional tag_counts, rows, mac_tickets and window): with '
+                        'pinned counts the run is compared with them and every difference is listed')
+    c.add_argument('--rules',
+                   help='rules folder (default: rules_example, which the reference results use; with pinned counts, '
+                        'the active rules)')
     c.add_argument('--json', help='also write the full result, per-tag scores included, to this file')
+
+    cv = sub.add_parser('convert-rules', help="convert a rule folder from the onsite tool's schema to this tool's")
+    cv.add_argument('--from', dest='src', required=True, metavar='DIR',
+                    help='folder with themes.yaml, tags.yaml, subthemes.yaml and releases.yaml in the onsite schema')
+    cv.add_argument('--to', dest='dst', required=True, metavar='DIR',
+                    help='folder for the converted rules and CONVERSION_NOTES.md')
+    cv.add_argument('--version', help='version of the converted rules (default: <source version>-repo)')
+    cv.add_argument('--overwrite', action='store_true', help='replace converted files already in --to')
 
     for name, hlp in (('findings', 'write the findings report: top problems, proposed actions, settings to check'),
                       ('snapshot', 'write the aggregates-only static HTML snapshot'),
@@ -158,13 +171,30 @@ def _main(argv=None):
                             '"example-" and the export is not the bundled synthetic one')
 
     a = ap.parse_args(argv)
+    if a.cmd == 'convert-rules':
+        from .convert_rules import NOTES_FILE, convert_folder
+        notes, version = convert_folder(a.src, a.dst, a.version, a.overwrite)
+        for w in notes.warnings:
+            print('warning:', w, file=sys.stderr)
+        print(f'wrote the converted rules, version {version}, and {NOTES_FILE} to {a.dst}')
+        print(f'{len(notes.dropped)} fields not carried over, {len(notes.behavior)} behavior differences, '
+              f'{len(notes.warnings)} warnings: see {NOTES_FILE}')
+        return 0
+    if a.cmd == 'check':
+        from .acceptance import pinned_counts
+        pinned = pinned_counts(a.expected)
+        if a.rules is None:
+            a.rules = str(DEFAULT_RULES_DIR if pinned is not None else PROJECT_DIR / 'rules_example')
     clash = _overwrites_input(a)
     if clash:
         print(f'error: {clash}', file=sys.stderr)
         return 2
     if a.cmd == 'check':
-        from .acceptance import run_check
-        res = _json_safe(run_check(a.export, a.truth, a.expected, a.rules))
+        from .acceptance import run_check, run_count_check
+        if pinned is not None:
+            res = run_count_check(a.export, pinned, a.rules, a.expected)
+        else:
+            res = _json_safe(run_check(a.export, a.truth, a.expected, a.rules))
         if a.json:
             Path(a.json).write_text(json.dumps(res, indent=2, default=str, allow_nan=False))
         print(json.dumps({k: v for k, v in res.items() if k not in ('per_tag', 'mac_by_theme')}, indent=2, default=str,

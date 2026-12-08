@@ -1,0 +1,21 @@
+version: example-1
+description: >-
+  Example release events for the SYNTHETIC export (fictional year 2031). The generator plants a ticket surge
+  at each one. List your own advisories here onsite.
+update_sensitive_themes: [FV, UPD, KC]
+defaults:
+  focus_release: Release Bravo     # default on the Release impact screen and in exports
+  rollout_business_days: 8
+  baseline_calendar_days: 60
+  comparison_window_weeks: 3
+releases:
+- name: Release Alpha
+  start: 2031-02-11
+  rollout_business_days: 8
+- name: Release Bravo
+  start: 2031-05-13
+  rollout_business_days: 9
+- name: Configuration Change Charlie
+  short_name: Change Charlie
+  start: 2031-11-04
+  rollout_business_days: 7

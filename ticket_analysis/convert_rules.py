@@ -1,0 +1,328 @@
+"""Convert a rule folder from the onsite tool's schema to this tool's.
+
+The onsite schema is the one the onsite ticket tool and the Ticket Tool Source kit use: a `themes` list with
+keys, a `tags` list, `subthemes` keyed by theme key, and a `platform` mapping. Both its older form (platform by
+model prefix only) and the kit's form (prefixes, model pattern, categories, description pattern) are read.
+
+Writes themes.yaml, tags.yaml, subthemes.yaml and releases.yaml in this tool's schema, plus CONVERSION_NOTES.md,
+which lists every field that could not be carried over and every place where the two pipelines still behave
+differently.
+
+Rule files can hold wording close to ticket text: converting an organization's rules is an onsite step, and the
+converted rules stay onsite.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+from pathlib import Path
+
+import yaml
+
+from .pipeline.rules import (DEFAULT_TAG_FIELDS, REQUIRED_FILES, TEXT_FIELDS, RulesError, _read_rule_file,
+                             rules_from_texts)
+from .pipeline.subthemes import DESCRIPTION_CHARS
+
+CATCH_ALL = {'.*', '.+', '(?s).*', '^.*', '^.*$'}
+DEFAULT_DEVICE_PATTERN = r'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
+FLAGS = re.compile(r'^\(\?([aiLmsux]+)\)')
+NOTES_FILE = 'CONVERSION_NOTES.md'
+COMMAND = 'python -m ticket_analysis convert-rules'
+
+
+class ConversionError(RulesError):
+    """Source rules that cannot be converted, or an output folder that cannot be written."""
+
+
+def ci(pattern: str) -> str:
+    """Case-insensitive version of a pattern. The onsite tool lowercases text (themes, sub-themes) or matches
+    with case=False (tags); this tool matches text as written, so the flag has to be in the pattern."""
+    m = FLAGS.match(pattern)
+    if m:
+        return pattern if 'i' in m.group(1) else f'(?{m.group(1)}i)' + pattern[m.end():]
+    return '(?i)' + pattern
+
+
+def upper_literal(pattern: str) -> bool:
+    """True when a pattern has an upper-case letter outside escapes. Onsite theme and sub-theme text is lowercased,
+    so such a letter never matched there; with the case-insensitive flag it starts to match."""
+    return bool(re.search(r'[A-Z]', re.sub(r'\\.', '', FLAGS.sub('', pattern))))
+
+
+def strip_leading(pattern: str) -> str:
+    """Remove a leading global flag group and a leading ^, to embed a pattern inside a larger one."""
+    p = FLAGS.sub('', pattern)
+    return p[1:] if p.startswith('^') else p
+
+
+class Notes:
+    def __init__(self):
+        self.dropped, self.behavior, self.warnings, self.mapped = [], [], [], []
+
+    def text(self, src_version: str, version: str, src: Path) -> str:
+        def block(title, items, empty='None.'):
+            body = '\n'.join(f'- {i}' for i in items) if items else empty
+            return f'## {title}\n\n{body}\n'
+        return (f'# Rule conversion notes\n\nSource: onsite schema, version `{src_version}` ({src.name}/).\n'
+                f'Output: this tool\'s schema, version `{version}`. '
+                f'Converted {dt.date.today().isoformat()} by `{COMMAND}`.\n\n'
+                + block('What was mapped', self.mapped)
+                + '\n' + block('Not carried over (this tool has no place for it)', self.dropped)
+                + '\n' + block('Where the two pipelines behave differently', self.behavior)
+                + '\n' + block('Warnings about these rules', self.warnings))
+
+
+def load(src: Path) -> dict:
+    if not src.is_dir():
+        raise ConversionError(f'rules folder not found: {src}')
+    docs = {}
+    for name in REQUIRED_FILES:
+        f = src / f'{name}.yaml'
+        if not f.exists():
+            raise ConversionError(f'missing {f}')
+        try:
+            docs[name] = yaml.safe_load(_read_rule_file(f))
+        except (yaml.YAMLError, RecursionError) as e:
+            raise ConversionError(f'{f.name} cannot be read as YAML ({type(e).__name__})') from None
+        if not isinstance(docs[name], dict):
+            raise ConversionError(f'{f.name} is not a mapping of settings')
+    if not isinstance(docs['themes'].get('themes'), list):
+        raise ConversionError('themes.yaml has no `themes` list: this does not look like the onsite schema '
+                              '(rules already in this tool\'s schema need no conversion)')
+    return docs
+
+
+def convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
+    try:
+        return _convert(docs, version, notes)
+    except (KeyError, TypeError, AttributeError, ValueError) as e:
+        # A missing key or a list where a mapping belongs: say so instead of crashing with a traceback.
+        raise ConversionError(f'the source rules do not have the onsite shape ({type(e).__name__}: {e})') from None
+
+
+def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
+    th, tg, st, rl = docs['themes'], docs['tags'], docs['subthemes'], docs['releases']
+    name = {t['key']: t['name'] for t in th['themes']}
+
+    def theme_name(key):
+        if key not in name:
+            raise ConversionError(f'theme key {key!r} is used but not defined in themes.yaml')
+        return name[key]
+
+    plat = th.get('platform') or {}
+    out_of_scope = {t['key'] for t in th['themes'] if t.get('out_of_scope')}
+    fallback = th['fallback_theme']
+    generic = ['' if g is None else str(g) for g in th.get('generic_categories') or []]
+
+    # Platform: mobile first, then Windows, as onsite.
+    platform = []
+    for kind in ('mobile', 'windows'):
+        entry = {'platform': kind}
+        prefixes = plat.get(f'{kind}_model_prefixes') or []
+        model_pat = plat.get(f'{kind}_model_pattern')
+        pre = '|'.join(re.escape(p) for p in prefixes)
+        if model_pat and pre:
+            entry['model_pattern'] = f'{model_pat}|(?-i:^(?:{pre}))'   # prefixes stay case-sensitive, as onsite
+        elif model_pat:
+            entry['model_pattern'] = model_pat
+        elif pre:
+            entry['model_pattern'] = f'^(?:{pre})'
+        # Onsite, a Category 3 value listed under the mobile or Windows theme sends the ticket to that theme, and
+        # the theme decides the platform. Here the platform rule carries those categories itself. Generic
+        # categories are skipped, as the onsite category map skips them.
+        theme_cats = [c for t in th['themes'] if t['key'] == plat.get(f'{kind}_theme')
+                      for c in t.get('categories') or [] if str(c) not in generic]
+        cats = list(dict.fromkeys(list(plat.get(f'{kind}_categories') or []) + theme_cats))
+        if cats:
+            entry['categories'] = cats
+        if plat.get(f'{kind}_description_pattern'):
+            entry['description_pattern'] = plat[f'{kind}_description_pattern']
+        if len(entry) == 1:
+            notes.warnings.append(f'No {kind} detection rule in the source; every ticket that is not mobile or '
+                                  f'Windows by another rule is macOS.')
+        platform.append(entry)
+    notes.mapped.append('Platform: model prefixes, model pattern, categories and description pattern, mobile first, '
+                        'then Windows. Prefixes become an anchored, case-sensitive part of `model_pattern`.')
+    gone = [k for k in ('mobile_basis', 'windows_basis', 'mobile_platform_label', 'windows_platform_label',
+                        'android_model_pattern', 'android_description_pattern') if k in plat]
+    if gone:
+        notes.dropped.append(f'`themes.yaml platform` keys {", ".join(gone)}: this tool uses fixed platform names '
+                             f'and finds Android from the device line and the model.')
+    if 'escalation' in th:
+        notes.dropped.append('`themes.yaml escalation`: this tool reads escalation from the "Time to first '
+                             'escalation" column, not from the assignment group.')
+
+    cats_seen = {}
+    category_map = {}
+    for t in th['themes']:
+        if t['key'] in out_of_scope or t['key'] == fallback or not t.get('categories'):
+            continue
+        for c in t['categories']:
+            if c in cats_seen:
+                notes.warnings.append(f'Category {c!r} is listed under both {cats_seen[c]!r} and {t["name"]!r}. '
+                                      f'Onsite the later theme wins; here the first does.')
+            cats_seen[c] = t['name']
+        category_map[t['name']] = list(t['categories'])
+
+    keyword_rules = []
+    for kr in th['keyword_rules']:
+        if upper_literal(kr['pattern']):
+            notes.warnings.append(f'Keyword pattern for {theme_name(kr["theme"])!r} has an upper-case letter. It never '
+                                  f'matched onsite (text is lowercased) but matches here: {kr["pattern"]!r}')
+        keyword_rules.append({'theme': theme_name(kr['theme']), 'pattern': ci(kr['pattern'])})
+    notes.mapped.append('Themes: the categories of the mobile and Windows themes become platform categories. '
+                        'Other `categories` become `category_map`, keyword rules keep their order with theme keys '
+                        'replaced by names, `fallback_theme` becomes `unclassified_theme`, and the out-of-scope '
+                        'themes become `platform_theme`. Patterns get a case-insensitive flag, because onsite '
+                        'matches lowercased text. A keyword rule that names the mobile or Windows theme moves the '
+                        'ticket to that platform, as onsite.')
+
+    groups = [t['name'] for t in th['themes'] if t.get('identity_cluster')]
+    tr = tg.get('template_removal') or {}
+    drops = [re.escape(s) for s in tr.get('always_drop_substrings') or []] + list(tr.get('always_drop_patterns') or [])
+    keep_close = bool(tr.get('keep_close_notes'))
+    themes_out = {
+        'version': version,
+        'platform': platform,
+        'platform_theme': {'mobile': theme_name(plat['mobile_theme']), 'windows': theme_name(plat['windows_theme'])},
+        'category_map': category_map,
+        'generic_categories': generic,
+        'ignore_patterns': [th['boilerplate_pattern']] if th.get('boilerplate_pattern') else [],
+        'keyword_rules': keyword_rules,
+        'unclassified_theme': theme_name(fallback),
+        'template_cleaning': {
+            # Onsite cleans every text field before tagging, apart from close notes under keep_close_notes.
+            'applies_to': [f for f in TEXT_FIELDS if not (keep_close and f == 'Close notes')],
+            'min_repeat_tickets': int(tr.get('min_tickets', 25)),
+            # Onsite drops lines longer than min_length; this tool drops lines at least min_length long.
+            'min_length': int(tr.get('min_length', 40)) + 1,
+            'always_drop_patterns': drops,
+        },
+    }
+    if groups:
+        themes_out['theme_groups'] = {'Identity cluster': groups}
+        notes.mapped.append('`identity_cluster` becomes `theme_groups` in themes.yaml. Nothing reads this key yet; '
+                            'it is kept for theme groups.')
+    if th.get('boilerplate_pattern'):
+        notes.mapped.append('`boilerplate_pattern` becomes the only entry in `ignore_patterns`.')
+    notes.mapped.append('Template removal moves to `themes.yaml template_cleaning`. Substrings become escaped '
+                        'patterns, `min_length` gains 1 because onsite drops lines longer than it, and '
+                        '`applies_to` lists every text field'
+                        + (' except close notes (`keep_close_notes: true`).' if keep_close else ', close notes '
+                           'included, because the source has no `keep_close_notes: true`.'))
+
+    # Close notes and the note fields first: a tag's evidence is its first match, and the resolution says more
+    # than the request.
+    tag_fields = [*DEFAULT_TAG_FIELDS, *(f for f in TEXT_FIELDS if f not in DEFAULT_TAG_FIELDS)]
+    tags_out = {'version': version, 'tag_fields': tag_fields,
+                'tags': {t['name']: ci(t['pattern']) for t in tg['tags']}}
+    tc = st.get('thin_close')
+    if tc:
+        pre = strip_leading(tc['prefix_pattern'])
+        tags_out['low_information_pattern'] = (f'^(?s:.{{0,{int(tc["max_length"]) - 1}}})$'
+                                               f'|^(?=(?i:{pre}))(?s:.{{0,{int(tc["prefix_max_length"]) - 1}}})$')
+        notes.mapped.append('`subthemes.yaml thin_close` becomes `tags.yaml low_information_pattern`, with the same '
+                            'lengths and prefix.')
+    notes.mapped.append('Tags: the list becomes a mapping of name to pattern, with a case-insensitive flag, because '
+                        'onsite matches tags with case=False. `tag_fields` lists every text field, as onsite tags '
+                        'read the short description, description, close notes, work notes and comments.')
+
+    desc = plat.get('mobile_description_pattern')
+    device = (desc + r':\s*(\w+)') if desc else DEFAULT_DEVICE_PATTERN
+    if not desc:
+        notes.mapped.append('No mobile description pattern in the source, so `device_pattern` uses this tool\'s '
+                            'default for the "Type of Device" line.')
+    default_sub = st.get('default_subtheme', 'Other')
+    subs = {}
+    for block in st['themes']:
+        rules = []
+        for r in block['rules']:
+            if upper_literal(r['pattern']):
+                notes.warnings.append(f'Sub-theme pattern {r["name"]!r} has an upper-case letter. It never matched '
+                                      f'onsite but matches here: {r["pattern"]!r}')
+            rules.append({'name': r['name'], 'pattern': ci(r['pattern'])})
+        if not block['rules'] or block['rules'][-1]['pattern'].strip() not in CATCH_ALL:
+            rules.append({'name': default_sub, 'pattern': '.*'})
+        subs[theme_name(block['theme'])] = rules
+    subthemes_out = {'version': version, 'device_pattern': device, 'subthemes': subs}
+    notes.mapped.append(f'Sub-themes: keyed by theme name, same order. Where a theme has no catch-all rule, '
+                        f'`default_subtheme` ({default_sub!r}) is added as a last `.*` rule, as onsite.')
+    if int(st.get('description_chars', DESCRIPTION_CHARS)) != DESCRIPTION_CHARS:
+        notes.behavior.append(f'Sub-themes read the first {st["description_chars"]} characters of the description '
+                              f'onsite; this tool always reads {DESCRIPTION_CHARS}.')
+    if 'kb_title_pattern' in st:
+        notes.dropped.append('`subthemes.yaml kb_title_pattern`: this tool finds knowledge articles with a fixed '
+                             'pattern ("Knowledge article KB... title").')
+
+    defaults = rl.get('defaults') or {}
+    releases = []
+    for r in rl.get('releases') or []:
+        e = {'name': r['name'], 'start': r['start'],
+             'rollout_business_days': int(r.get('rollout_business_days') or defaults.get('rollout_business_days') or 8)}
+        for k in ('kb', 'note'):
+            if r.get(k):
+                e[k] = r[k]
+        releases.append(e)
+    releases_out = {'version': version, 'releases': releases,
+                    'update_sensitive_themes': [theme_name(k) for k in rl.get('update_sensitive_themes') or []]}
+    notes.mapped.append('Releases: name, start and rollout length (the default length where a release has none). '
+                        '`kb` and `note` are kept as extra keys, which nothing reads yet.')
+    if defaults:
+        notes.dropped.append(f'`releases.yaml defaults` ({", ".join(sorted(defaults))}): this tool sets the focus '
+                             f'release, baseline and comparison window on screen.')
+    if any('short_name' in r for r in rl.get('releases') or []):
+        notes.dropped.append('`releases.yaml releases[].short_name`.')
+    notes.dropped.append('`description` texts in every file.')
+    notes.dropped.append('No `mobile.yaml` is written, because the onsite schema has no mobile rules. Mobile tickets '
+                         'still get the mobile platform theme; add a mobile.yaml to split them further.')
+
+    notes.behavior += [
+        'Low-information close notes: onsite flags them whether or not a tag matched; this tool flags only '
+        'untagged ones.',
+        '`ignore_patterns` (the boilerplate) is removed from the short description and the sub-theme text here. '
+        'Onsite removes it only from the long text used for keywords and tags.',
+        'Sub-theme of a theme with no sub-theme rules: blank onsite, "Unspecified" here. `check --expected` '
+        'reads a blank sub-theme name in the reference counts as "Unspecified".',
+        'Android: onsite marks a ticket Android from the model alone; this tool uses the device line and the '
+        'model, and only for tickets already on the mobile platform.',
+    ]
+    return {'themes': themes_out, 'tags': tags_out, 'subthemes': subthemes_out, 'releases': releases_out}
+
+
+def dump(doc: dict, header: str) -> str:
+    return header + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=200)
+
+
+def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
+                   overwrite: bool = False) -> tuple[Notes, str]:
+    """Convert the rules in src and write them, with the notes, into dst. Returns the notes and the new version.
+
+    The converted rules are checked with this tool's own rule check after they are written, so a set it would
+    refuse to load is reported here and can still be opened and fixed.
+    """
+    src, dst = Path(src), Path(dst)
+    docs = load(src)
+    if dst.exists() and not dst.is_dir():
+        raise ConversionError(f'--to must be a folder: {dst}')
+    if dst.resolve() == src.resolve():
+        raise ConversionError('--to must be a different folder from --from')
+    names = [f'{n}.yaml' for n in REQUIRED_FILES] + [NOTES_FILE]
+    taken = [n for n in names if (dst / n).exists()]
+    if taken and not overwrite:
+        raise ConversionError(f'{dst} already holds {", ".join(taken)}; pick a new folder or pass --overwrite')
+    src_version = str(docs['themes'].get('version'))
+    version = version or re.sub(r'[^A-Za-z0-9._-]', '-', f'{src_version}-repo')
+    notes = Notes()
+    out = convert(docs, version, notes)
+    header = f'# Converted from onsite rules version {src_version} by `{COMMAND}`. See {NOTES_FILE}.\n'
+    texts = {n: dump(doc, header) for n, doc in out.items()}
+    dst.mkdir(parents=True, exist_ok=True)
+    for n, text in texts.items():
+        (dst / f'{n}.yaml').write_text(text, encoding='utf-8')
+    (dst / NOTES_FILE).write_text(notes.text(src_version, version, src), encoding='utf-8')
+    try:
+        rules_from_texts(texts, source=str(dst))
+    except RulesError as e:
+        raise ConversionError(f'the converted rules in {dst} do not pass the rule check; fix the source rules or '
+                              f'the files written there:\n{e}') from None
+    return notes, version

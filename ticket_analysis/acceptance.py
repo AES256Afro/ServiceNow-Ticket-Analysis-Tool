@@ -1,12 +1,14 @@
-"""Score a run against synthetic ground truth (HANDOFF section 10)."""
+"""Score a run against synthetic ground truth (HANDOFF section 10), or compare its counts with pinned ones."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import math
 from collections import Counter
 from pathlib import Path
 
 import pandas as pd
+import yaml
 
 from .pipeline.load import load_exports
 from .pipeline.privacy import FREE_TEXT_COLUMNS, pii_hits, scrub
@@ -128,7 +130,118 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
                        and _number(p.get('extra_tickets_total')) for p in exp['planted_releases'])
             or not _number(exp['android_tickets'])):
         raise CheckInputError(f'{expected}: needs a numeric "android_tickets" and a "planted_releases" list of '
-                              '{"name": text, "extra_tickets_total": number}')
+                              '{"name": text, "extra_tickets_total": number}, or "theme_counts" for a comparison '
+                              'with pinned counts')
     res = score(out, rules, truth_df, exp, info.template_lines)
     res['seconds'] = info.seconds
     return res
+
+
+# Pinned reference counts: what an earlier analysis of the same export produced, kept beside the export and never
+# in the repository. Aliases are the names the source kit's expected-results file uses.
+COUNT_KINDS = ('theme_counts', 'subtheme_counts', 'tag_counts')
+TOTALS = {'rows': 'rows', 'rows_in_window': 'rows', 'mac_tickets': 'mac_tickets', 'mac_in_scope': 'mac_tickets'}
+UNSPECIFIED = 'Unspecified'
+
+
+def pinned_counts(path: str | Path) -> dict | None:
+    """The file's content when it holds pinned counts, None when it is something else (the planted values of
+    the synthetic check). YAML or JSON."""
+    p = Path(path)
+    try:
+        text = p.read_text(encoding='utf-8')
+        try:
+            # JSON first: a JSON file indented with tabs is not valid YAML.
+            doc = json.loads(text)
+        except json.JSONDecodeError:
+            doc = yaml.safe_load(text)
+    except (yaml.YAMLError, UnicodeDecodeError, RecursionError) as e:
+        if p.suffix.lower() in ('.yaml', '.yml'):
+            raise CheckInputError(f'{path}: cannot be read as YAML ({type(e).__name__})') from None
+        return None
+    if isinstance(doc, dict) and 'planted_releases' not in doc and ('theme_counts' in doc or 'subtheme_counts' in doc):
+        return doc
+    if p.suffix.lower() in ('.yaml', '.yml'):
+        raise CheckInputError(f'{path}: needs theme_counts or subtheme_counts (pinned counts to compare a run with)')
+    return None
+
+
+def _whole(where: str, v) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        raise CheckInputError(f'{where}: expected a whole number of 0 or more, got {v!r}')
+    return v
+
+
+def _flat(path, kind: str, doc) -> dict[str, int]:
+    if not isinstance(doc, dict):
+        raise CheckInputError(f'{path} {kind}: expected a mapping of name to count')
+    return {str(k): _whole(f'{path} {kind}.{k}', v) for k, v in doc.items()}
+
+
+def _window(path, value) -> tuple[dt.date, dt.date]:
+    try:
+        start, end = (v if isinstance(v, dt.date) else dt.date.fromisoformat(str(v)) for v in value)
+    except (TypeError, ValueError):
+        raise CheckInputError(f'{path} window: expected [start, end] as YYYY-MM-DD dates, got {value!r}') from None
+    if start > end:
+        raise CheckInputError(f'{path} window: {start} is after {end}')
+    return start, end
+
+
+def compare_counts(df: pd.DataFrame, pinned: dict, path: str | Path = 'expected') -> dict:
+    """Differences between an analyzed frame and pinned counts.
+
+    Theme, sub-theme and tag counts are Mac tickets, as on the Overview. Every name on either side is compared,
+    so a theme the pinned file lacks counts as expected 0. A blank sub-theme name in the pinned file stands for
+    this tool's "Unspecified" (a theme with no sub-theme rules).
+    """
+    window = None
+    if pinned.get('window') is not None:
+        window = _window(path, pinned['window'])
+        day = df['Created'].dt.date
+        df = df[(day >= window[0]) & (day <= window[1])]
+    mac = df[df['platform'] == 'macOS']
+    got: dict[str, dict[str, int]] = {'rows': {'rows': len(df)}, 'mac_tickets': {'mac_tickets': len(mac)}}
+    want: dict[str, dict[str, int]] = {}
+    for key, kind in TOTALS.items():
+        if key in pinned:
+            want[kind] = {kind: _whole(f'{path} {key}', pinned[key])}
+    if 'theme_counts' in pinned:
+        want['theme_counts'] = _flat(path, 'theme_counts', pinned['theme_counts'])
+        got['theme_counts'] = {str(k): int(v) for k, v in mac['theme'].value_counts().items()}
+    if 'subtheme_counts' in pinned:
+        if not isinstance(pinned['subtheme_counts'], dict):
+            raise CheckInputError(f'{path} subtheme_counts: expected a mapping of theme to sub-theme counts')
+        want['subtheme_counts'] = {}
+        for theme, subs in pinned['subtheme_counts'].items():
+            for sub, n in _flat(path, f'subtheme_counts.{theme}', subs).items():
+                name = f'{theme} / {sub.strip() or UNSPECIFIED}'
+                want['subtheme_counts'][name] = want['subtheme_counts'].get(name, 0) + n
+        got['subtheme_counts'] = {f'{t} / {s}': int(n) for (t, s), n in mac.groupby(['theme', 'subtheme']).size().items()}
+    if 'tag_counts' in pinned:
+        want['tag_counts'] = _flat(path, 'tag_counts', pinned['tag_counts'])
+        got['tag_counts'] = dict(Counter(t for tags in mac['tags'] for t in tags))
+    differences = [{'kind': kind, 'name': name, 'got': got[kind].get(name, 0), 'expected': exp.get(name, 0)}
+                   for kind, exp in want.items()
+                   for name in sorted(set(exp) | set(got[kind]))
+                   if got[kind].get(name, 0) != exp.get(name, 0)]
+    used = set(TOTALS) | set(COUNT_KINDS) | {'window'}
+    return {
+        'window': [d.isoformat() for d in window] if window else None,
+        'rows': len(df), 'mac_tickets': len(mac),
+        'compared': {kind: len(set(exp) | set(got[kind])) for kind, exp in want.items()},
+        'differences': differences,
+        'not_compared': sorted(str(k) for k in pinned if k not in used),
+        'passed': not differences,
+    }
+
+
+def run_count_check(export: list[str | Path], pinned: dict, rules_dir: str | Path,
+                    path: str | Path = 'expected') -> dict:
+    rules = load_rules(rules_dir)
+    df, rep = load_exports([str(p) for p in export])
+    if df is None:
+        raise CheckInputError('cannot analyze: ' + '; '.join(rep.problems()))
+    out, info = analyze(df, rules, rep.files)
+    return {'rules_version': rules.version, 'expected_file': str(path), **compare_counts(out, pinned, path),
+            'seconds': info.seconds}
