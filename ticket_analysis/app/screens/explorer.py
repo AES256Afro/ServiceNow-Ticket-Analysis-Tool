@@ -46,7 +46,7 @@ def render():
     # A drill from the release screen targets a window that may lie outside the analysis window.
     df = state.filtered(use_window=not (drill.get('start') or drill.get('asset')))
     if drill:
-        st.info('Opened from another screen: ' + ', '.join(f'{k} = {v}' for k, v in drill.items()))
+        st.info('Opened from another screen: ' + state.md(', '.join(f'{k} = {v}' for k, v in drill.items())))
         if st.button('Clear this filter'):
             st.session_state.pop('drill', None)
             st.rerun()
@@ -93,8 +93,8 @@ def render():
         r = df.loc[df.sort_values('Created', ascending=False).index[rows[0]]]
         st.divider()
         st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
-        st.caption(f'{r["Created"]} · {r["Location"]} · {r["Assignment Group"]} · {r["Asset"]} · '
-                   f'{r["State"]}' + (f' ({r["State reason"]})' if r['State reason'] else '') + f' · source {r["source_file"]}')
+        st.caption(state.md(f'{r["Created"]} · {r["Location"]} · {r["Assignment Group"]} · {r["Asset"]} · {r["State"]}'
+                            + (f' ({r["State reason"]})' if r['State reason'] else '') + f' · source {r["source_file"]}'))
         st.write(f'**Platform** {r["platform"]} · **Theme** {r["theme"]} ({r["theme_basis"]}) · '
                  f'**Sub-theme** {r["subtheme"]} · **Tags** {", ".join(r["tags"]) or "none"}'
                  + (' · **low-information**' if r['low_info'] else ''))

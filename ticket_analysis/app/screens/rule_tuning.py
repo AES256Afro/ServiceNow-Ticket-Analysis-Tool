@@ -8,6 +8,7 @@ import streamlit as st
 import yaml
 
 from ...pipeline.rules import RulesError, history_texts, history_versions, rules_from_texts, save_rules
+from ...pipeline.privacy import scrub_frame
 from ...pipeline.run import analyze
 from .. import state
 
@@ -193,7 +194,10 @@ def render():
                     st.write('Marked wrong: ' + state.md(', '.join(wrong_ids)))
                 res = s[['Number', 'Short description', 'theme', 'subtheme', 'theme_basis']].assign(
                     mark=pd.Series(marks))
+                keep = st.checkbox('Keep ticket numbers and descriptions in the CSV', value=False,
+                                   help='Needed to trace a mark back to its ticket. The file name then says '
+                                        'UNSCRUBBED; keep it on this machine.')
+                res = (res if keep else scrub_frame(res)).map(state.csv_safe)
                 st.download_button('Download marks as CSV', res.to_csv(index=False).encode(),
-                                   f'spot_check_{rules.version}_seed{int(seed)}.csv', 'text/csv',
-                                   help='Ticket numbers are kept so the marks can be traced; keep the file '
-                                        'on this machine.')
+                                   f'spot_check_{rules.version}_seed{int(seed)}{"_UNSCRUBBED" if keep else ""}.csv',
+                                   'text/csv')

@@ -134,7 +134,8 @@ class ExportContext:
         return {
             'rules_version': self.rules.version,
             'data_window': f'{self.start} to {self.end}',
-            'source_files': self.info.source_files,
+            # File names are free text typed by whoever saved the export.
+            'source_files': [scrub(f) for f in self.info.source_files],
             'rows_loaded': self.info.rows,
             'rows_in_window': len(self.df),
             'template_lines': self.info.template_lines,

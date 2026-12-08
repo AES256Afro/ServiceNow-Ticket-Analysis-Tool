@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: security #2
+Current category / sweep: code quality #4
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -62,6 +62,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 2 | 2 | 2 | 0 | no |
 | 2 | code quality | 3 | 3 | 3 | 0 | no |
 | 2 | bugs | 2 | 9 | 9 | 0 | no |
+| 2 | security | 2 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -268,6 +269,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - theme_table counted the blank asset ID as one unique asset.
 - breakdown pct_change computed from rates rounded to 2 places (4900% instead of 5900% for small groups).
 - 1 regression test added (72 total).
+
+### S2 security #2
+- Regression from security #1: the wider phone pattern matched date-style rules versions (20310612) and file names, so the snapshot gate refused to build and the workbook showed rules_version [PHONE]. Methodology values are scrubbed at the source (source file names), not re-scrubbed; check_snapshot ignores the known version and timestamp.
+- Spot-check marks CSV carried Number and raw short descriptions with no scrub. Now scrubbed by default; a checkbox keeps them and adds _UNSCRUBBED to the file name.
+- Markdown still rendered raw export text in the explorer caption (site, group, asset, state reason, file name), the drill banner, the no-match list, load report warnings and file names, and spot-check 'Marked wrong'. All through state.md.
+- 1 test added (73 total).
 
 ## Plan and milestones
 

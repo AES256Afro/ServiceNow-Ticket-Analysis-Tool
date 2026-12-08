@@ -166,7 +166,7 @@ def no_match(what: str = 'tickets', note: str = '') -> None:
     """Say which filters left nothing to show, and offer the reset, instead of a bare warning."""
     win = st.session_state.get('window')
     parts = active_filters() + ([f'Window: {win[0]} to {win[1]}'] if win else [])
-    st.warning(f'No {what} match the current filters. {note}'.strip() + '\n\n' + '\n'.join(f'- {p}' for p in parts))
+    st.warning(f'No {what} match the current filters. {note}'.strip() + '\n\n' + '\n'.join(f'- {md(p)}' for p in parts))
     st.button('Reset filters', on_click=reset_filters, key='no_match_reset')
 
 

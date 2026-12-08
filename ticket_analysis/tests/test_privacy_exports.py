@@ -134,3 +134,15 @@ def test_mobile_device_subtheme_is_a_known_type(package_rules):
     sc = SubthemeClassifier(package_rules.subthemes)
     assert sc.device('Type of Device (iPad | iPhone | Android): JaneDoe iPhone', 'Phone') == 'Unknown'
     assert sc.device('Type of Device (iPad | iPhone | Android): ipad', 'x') == 'iPad'
+
+
+def test_date_like_version_and_file_name_do_not_block_snapshot(analyzed, package_rules):
+    from ticket_analysis.pipeline.rules import rules_from_texts, set_version
+    out, info = analyzed
+    rules = rules_from_texts({k: set_version(v, '20310612') for k, v in package_rules.texts.items()})
+    info = type(info)(**{**info.__dict__, 'source_files': ['incidents 2031-1231 jane@example.com.xlsx']})
+    ctx = ExportContext.build(out, info, rules)
+    html = build_snapshot(ctx)
+    assert '20310612' in html and 'jane@example.com' not in html
+    meth = pd.read_excel(io.BytesIO(build_workbook(ctx)), sheet_name='Methodology')
+    assert '20310612' in meth['value'].astype(str).tolist()

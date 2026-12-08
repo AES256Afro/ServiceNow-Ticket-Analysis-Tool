@@ -180,7 +180,7 @@ def test_clear_cache_forgets_data_in_one_click(tmp_path, monkeypatch):
 def test_no_match_lists_filters_and_offers_reset():
     at = AppTest.from_function(_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=60)
     at.run()
-    assert any('Platform: mobile' in w.value for w in at.warning)
+    assert any('Platform: mobile' in w.value.replace('\\', '') for w in at.warning)  # md() escapes
     assert any(b.label == 'Reset filters' for b in at.button)
 
 

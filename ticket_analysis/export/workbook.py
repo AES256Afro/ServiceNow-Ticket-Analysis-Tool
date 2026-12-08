@@ -21,7 +21,9 @@ def build_workbook(ctx: ExportContext) -> bytes:
                         columns=['item', 'value'])
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine='openpyxl') as xw:
-        scrub_frame(meth).to_excel(xw, sheet_name='Methodology', index=False)
+        # Values here are scrubbed at the source (ExportContext.methodology); scrubbing again would
+        # turn a date-like rules version such as 20310612 into [PHONE].
+        meth.to_excel(xw, sheet_name='Methodology', index=False)
         for name, t in tables.items():
             t = t.copy()
             for c in t.columns:

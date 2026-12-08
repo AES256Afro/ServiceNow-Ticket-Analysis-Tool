@@ -225,13 +225,20 @@ rollout window, skipping other release windows. Ranked by excess tickets.</p>
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<title>Ticket analysis snapshot ({esc(meth["rules_version"])})</title><style>{CSS}</style></head>'
            f'<body>{body}</body></html>')
-    check_snapshot(doc)
+    check_snapshot(doc, allow=(meth['rules_version'], meth['generated']))
     return doc
 
 
-def check_snapshot(doc: str) -> None:
-    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs."""
-    found = pii_in_text(doc)
-    assets = ASSET_ID.findall(doc)
+def check_snapshot(doc: str, allow: tuple = ()) -> None:
+    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs.
+
+    `allow` holds known identifiers (rules version, timestamp) that may look like a phone number.
+    """
+    probe = doc
+    for a in allow:
+        if a:
+            probe = probe.replace(esc(str(a)), '')
+    found = pii_in_text(probe)
+    assets = ASSET_ID.findall(probe)
     if found or assets:
         raise SnapshotPrivacyError(f'snapshot blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())

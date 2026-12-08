@@ -15,15 +15,15 @@ SAMPLE = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
 def _show_report(rep, info=None):
     if rep.problems():
         for p in rep.problems():
-            st.error(f'Analysis blocked. {p}')
+            st.error(f'Analysis blocked. {state.md(p)}')
         return
     c = st.columns(2)
     c[0].metric('Rows', f'{rep.rows:,}')
     c[1].metric('Files', len(rep.files))
     st.write(f'Date range: **{rep.date_min:%Y-%m-%d %H:%M}** to **{rep.date_max:%Y-%m-%d %H:%M}**')
-    st.caption('Rows per file: ' + ', '.join(f'{f} ({n:,})' for f, n in rep.rows_per_file.items()))
+    st.caption('Rows per file: ' + state.md(', '.join(f'{f} ({n:,})' for f, n in rep.rows_per_file.items())))
     for w in rep.warnings():
-        st.warning(w)
+        st.warning(state.md(w))
     if not rep.warnings():
         st.success('No missing columns, duplicate incident numbers or rows without an asset.')
     if info:
