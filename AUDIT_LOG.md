@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #25
+Current category / sweep: bugs #19
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -107,6 +107,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 17 | 5 | 5 | 0 | no |
 | 2 | code quality | 24 | 1 | 1 | 0 | no |
 | 2 | bugs | 18 | 6 | 6 | 0 | no |
+| 2 | code quality | 25 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -515,6 +516,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Missing-column problem now says the header must be row 1 of the first sheet.
 - Email patterns still matched contact labels written as "Email :", "E-mail address:", "Email -", a quoted name, N/A or blank, and matched "Voicemail". New pattern in subthemes, themes and mobile, saved as rules example-5. Tests test_contact_label_forms_are_not_outlook, test_email_subjects_are_outlook.
 - run_check did not check planted_releases entries ([{"foo":1}], ["x"], string totals gave tracebacks). Each entry needs a text name and a numeric total; otherwise CheckInputError, exit 2.
+
+### S2 code quality #25
+- read_export read a whole export from disk (Path.read_bytes) only to look at 8 header bytes. _head opens the file and reads 8 bytes, or reads and rewinds a file-like upload.
+- OLE_MAGIC was defined below the function that used it; moved above with a note on what the signature means.
+- Rest of 145ae90 reviewed (serial conversion, blank-row drop, CheckInputError message, screen warnings): consistent; lint clean.
 
 ## Plan and milestones
 

@@ -54,16 +54,25 @@ class LoadReport:
         return out
 
 
+OLE_MAGIC = bytes.fromhex('D0CF11E0A1B11AE1')  # compound file: encrypted .xlsx or legacy .xls
+
+
+def _head(source, n: int = 8) -> bytes:
+    if hasattr(source, 'read'):
+        head = source.read(n)
+        source.seek(0)
+        return head
+    with open(source, 'rb') as f:
+        return f.read(n)
+
+
 def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
     """Read the first sheet of an xlsx (path, bytes or file-like) with every cell as text."""
     if isinstance(source, (str, Path)):
         name = name or Path(source).name
     elif isinstance(source, bytes):
         source = io.BytesIO(source)
-    head = source.read(8) if hasattr(source, 'read') else Path(source).read_bytes()[:8]
-    if hasattr(source, 'seek'):
-        source.seek(0)
-    if head.startswith(OLE_MAGIC):
+    if _head(source).startswith(OLE_MAGIC):
         raise ValueError('password-protected, or an old .xls file renamed: open it in Excel and save as .xlsx')
     try:
         df = pd.read_excel(source, sheet_name=0, dtype=str)
@@ -75,8 +84,6 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
     # Fully blank rows between blocks of data are layout, not tickets with a bad date.
     return df.dropna(how='all').reset_index(drop=True), name or 'upload.xlsx'
 
-
-OLE_MAGIC = bytes.fromhex('D0CF11E0A1B11AE1')
 OFFSET = r'(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)$'
 
 
