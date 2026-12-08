@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: security #6
+Current category / sweep: code quality #9
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -75,6 +75,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | security | 5 | 4 | 4 | 0 | no |
 | 2 | code quality | 8 | 1 | 1 | 0 | no |
 | 2 | bugs | 6 | 3 | 3 | 0 | no |
+| 2 | security | 6 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -347,6 +348,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - A failed load kept info, report, files and window from the previous data, so the sidebar still described the old export and 'Use this rules folder' reanalyzed it. All dropped on failure.
 - (Also carries the test_rules import re-wrap left over from code quality #8.)
 - 1 test added (102 total).
+
+### S2 security #6
+- Regression from security #5: the optional country prefix in the US branch could run into the digits with no separator, so Windows builds and app versions (19045.3803, 22631.3155) became [PHONE], and a release named after a build made the snapshot gate refuse to build. The prefix now needs a separator.
+- The methodology note (downloaded .md and the in-app preview) carried filter values and file names from the export as raw Markdown; an image link there would be fetched. Link, image, HTML and code-span characters are escaped; other punctuation is left so file names stay readable.
+- Left as low and deferred: numbers glued to a word by . or - (tel.555-012-3456) and en-dash separators; no version of the pattern has caught them.
+- 4 tests added (106 total).
 
 ## Plan and milestones
 

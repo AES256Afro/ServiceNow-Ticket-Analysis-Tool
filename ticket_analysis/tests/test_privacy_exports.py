@@ -173,7 +173,8 @@ def test_more_phone_forms_scrubbed(text):
 
 
 @pytest.mark.parametrize('text', ['01.02.2031 12:30', '01-02-2031 12:30', '12-31-2031 20:46:39 - Tech 32',
-                                  'macOS 14.4.1 build 23E224', 'IP 10.20.30.40'])
+                                  'macOS 14.4.1 build 23E224', 'IP 10.20.30.40', 'Win 10 22H2 19045.3803',
+                                  'build 22631.3155', 'Teams 24004.1309.2689.2246'])
 def test_dates_and_versions_not_scrubbed(text):
     assert scrub(text) == text
 
@@ -182,3 +183,11 @@ def test_scrub_is_linear_on_long_unbroken_cells():
     t = time.perf_counter()
     scrub('a' * 32767)
     assert time.perf_counter() - t < 0.5
+
+
+def test_methodology_note_escapes_export_text(analyzed, package_rules):
+    out, info = analyzed
+    info = type(info)(**{**info.__dict__, 'source_files': ['![y](https:e.example).xlsx']})
+    ctx = ExportContext.build(out, info, package_rules, filters=['Site: ![x](https://e.example/p.png)'])
+    note = methodology_note(ctx)
+    assert '![' not in note and '\\!\\[' in note

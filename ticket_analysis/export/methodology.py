@@ -1,17 +1,28 @@
 """Methodology note recorded with every export."""
 from __future__ import annotations
 
+import re
+
 from .common import ExportContext
+
+# Only what builds a link, image, HTML or code span, so file names stay readable in the .md file.
+_MD_SPECIAL = re.compile(r'([\\`\[\]()!<>])')
+
+
+def _md(text) -> str:
+    # Filter values and file names come from the export; in a Markdown note an image link in one
+    # would make the viewer fetch it.
+    return _MD_SPECIAL.sub(r'\\\1', str(text))
 
 
 def methodology_note(ctx: ExportContext) -> str:
     m = ctx.methodology()
-    files = '\n'.join(f'- {f}' for f in m['source_files']) or '- (none recorded)'
+    files = '\n'.join(f'- {_md(f)}' for f in m['source_files']) or '- (none recorded)'
     return f"""# Methodology
 
 - Rules version: {m['rules_version']}
 - Data window: {m['data_window']} ({m['rows_in_window']} of {m['rows_loaded']} loaded tickets)
-- Filters applied: {'; '.join(m['filters'])}
+- Filters applied: {_md('; '.join(m['filters']))}
 - Generated: {m['generated']}
 
 ## Source files
