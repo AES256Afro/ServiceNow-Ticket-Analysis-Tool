@@ -46,7 +46,7 @@ def render():
         st.success(st.session_state.pop('ld_flash'))
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
     # Button states are known before the buttons render, so the guide hides in the run that loads data.
-    loading = st.session_state.get('ld_upload') or st.session_state.get('ld_sample')
+    loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last'))
     if state.data() is None and not loading:
         with st.expander('How this works', expanded=True):
             st.markdown(GUIDE)
@@ -78,12 +78,17 @@ def render():
     c1, c2 = st.columns([1, 3])
     go_upload = c1.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload')
     go_sample = c2.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
+    last = state.last_files() if state.data() is None else None
+    go_last = st.button(f'Reopen last files: {", ".join(n for n, _ in last)}', key='ld_last',
+                        help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
 
     files = None
     if go_upload and ups:
         files = [(u.name, u.getvalue()) for u in ups]
     elif go_sample:
         files = [(SAMPLE.name, SAMPLE.read_bytes())]
+    elif go_last:
+        files = last
     if files:
         with st.spinner('Loading and classifying…'):
             df, info, rep = state.load_and_analyze(files, rules)
@@ -94,6 +99,7 @@ def render():
         if [n for n, _ in files] != [n for n, _ in st.session_state.get('files') or []]:
             state.reset_filters()  # sites, groups and models from other files may not exist here
         state.set_data(df, info, rep, files)
+        state.remember_files(files)
 
     if state.data() is not None:
         st.subheader('Validation summary')

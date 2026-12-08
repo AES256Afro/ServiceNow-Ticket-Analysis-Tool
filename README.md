@@ -87,7 +87,8 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 
 - The app binds to `127.0.0.1`, usage statistics are off (`.streamlit/config.toml`), and nothing loads from a CDN.
 - No ticket data is sent anywhere. Classification is regex rules on purpose.
-- Working data is cached in `.cache/` in the project folder; **Clear cached data** on the Load screen deletes it.
+- Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
+  refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
 - Every CSV, workbook and HTML export passes through `privacy.scrub()` (emails, phone numbers, ticket numbers).
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
   phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.

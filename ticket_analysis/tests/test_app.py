@@ -182,3 +182,21 @@ def test_no_match_lists_filters_and_offers_reset():
     at.run()
     assert any('Platform: mobile' in w.value for w in at.warning)
     assert any(b.label == 'Reset filters' for b in at.button)
+
+
+def test_reopen_last_files_after_refresh(tmp_path, monkeypatch):
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / '.cache')
+    at = AppTest.from_function(_load_screen, default_timeout=60)
+    at.run()
+    assert not any(b.label.startswith('Reopen last files') for b in at.button)
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    fresh = AppTest.from_function(_load_screen, default_timeout=60)  # a new browser session
+    fresh.run()
+    reopen = next(b for b in fresh.button if b.label.startswith('Reopen last files'))
+    assert 'synthetic_export.xlsx' in reopen.label
+    reopen.click()
+    fresh.run()
+    assert not fresh.exception, [e.value for e in fresh.exception]
+    assert fresh.metric[0].value == '6,000'

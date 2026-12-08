@@ -65,6 +65,27 @@ def default_window(df: pd.DataFrame) -> tuple:
     return max(df['Created'].min().date(), end - pd.Timedelta(days=DEFAULT_WINDOW_DAYS - 1)), end
 
 
+LAST = 'last_files.pkl'
+
+
+def remember_files(files: list[tuple[str, bytes]]) -> None:
+    """Keep the last loaded files in the project cache, so a browser refresh does not mean re-uploading."""
+    CACHE_DIR.mkdir(exist_ok=True)
+    with open(CACHE_DIR / LAST, 'wb') as fh:
+        pickle.dump(files, fh)
+
+
+def last_files() -> list[tuple[str, bytes]] | None:
+    path = CACHE_DIR / LAST
+    if not path.exists():
+        return None
+    try:
+        with open(path, 'rb') as fh:
+            return pickle.load(fh)
+    except (OSError, pickle.UnpicklingError, EOFError):
+        return None
+
+
 def set_data(df, info, rep, files) -> None:
     st.session_state['data'] = df
     st.session_state['info'] = info

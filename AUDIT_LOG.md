@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: quality of life #6
+Current category / sweep: function #6
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -39,6 +39,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 5 | 0 | 0 | 0 | yes |
 | 1 | usability | 5 | 2 | 2 | 0 | no |
 | 1 | design | 6 | 1 | 1 | 0 | no |
+| 1 | quality of life | 6 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -142,6 +143,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 design #6
 - Rule tuning showed the full filter sidebar with no sign that its previews and spot-check ignore it (they count all loaded tickets). The sidebar now says so, as Release impact already does for the window. The filters stay drawn: a Streamlit widget that is not rendered loses its value, so hiding them would clear the user's filters.
 - Checked Explorer ticket view and Rule tuning layout at 1024 px; no other layout issues.
+
+### S1 quality of life #6
+- A browser refresh starts a new Streamlit session, so the loaded data was gone and the files had to be found and uploaded again. The Load screen now offers "Reopen last files: <names>", read from the project `.cache` folder (which already held the classified data); "Clear cached data" removes it. README privacy section updated. Test: `test_reopen_last_files_after_refresh`.
 
 ## Plan and milestones
 
