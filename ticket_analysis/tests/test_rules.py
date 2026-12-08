@@ -6,8 +6,9 @@ import yaml
 
 from ticket_analysis.acceptance import score
 from ticket_analysis.app.screens.rule_tuning import preview
+from ticket_analysis.pipeline.classify import ThemeClassifier
 from ticket_analysis.pipeline.metrics import add_repeat_flags
-from ticket_analysis.pipeline.rules import RulesError, history_versions, load_rules, rules_from_texts, save_rules
+from ticket_analysis.pipeline.rules import (RulesError, history_texts, history_versions, load_rules, rules_from_texts, save_rules)
 from ticket_analysis.pipeline.run import analyze
 
 from .conftest import RULES_EXAMPLE
@@ -39,7 +40,6 @@ def test_rule_order_matters(raw, example_rules, truth):
 
 
 def test_status_update_goes_to_admin(example_rules):
-    from ticket_analysis.pipeline.classify import ThemeClassifier
     tc = ThemeClassifier.from_rules(example_rules.themes)
     assert tc('MacOS', 'Ticket status update', '') == ('Ticket follow-up & admin', 'keyword-short')
     assert tc('Disk Encryption', 'anything', '') == ('FileVault recovery & password sync', 'category')
@@ -79,7 +79,6 @@ def test_save_new_version_keeps_history(tmp_path):
 
 
 def test_history_texts_round_trip(tmp_path, package_rules):
-    from ticket_analysis.pipeline.rules import history_texts, save_rules
     dest = tmp_path / 'rules'
     save_rules(package_rules.texts, dest, 'v1')
     save_rules(package_rules.texts, dest, 'v2')
@@ -89,7 +88,6 @@ def test_history_texts_round_trip(tmp_path, package_rules):
 
 
 def test_version_quoted_and_optional_file_removed(tmp_path, package_rules):
-    from ticket_analysis.pipeline.rules import load_rules, save_rules
     dest = tmp_path / 'rules'
     save_rules(package_rules.texts, dest, '1.1')
     no_mobile = {k: v for k, v in package_rules.texts.items() if k != 'mobile'}

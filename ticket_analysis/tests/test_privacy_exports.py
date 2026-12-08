@@ -1,15 +1,24 @@
 """Privacy: scrubbing, aggregates-only snapshot, scrubbed workbook (HANDOFF section 8)."""
 import io
+import subprocess
+import sys
+import time
 
+import openpyxl
 import pandas as pd
 import pytest
+from openpyxl import load_workbook
 
-from ticket_analysis.export.common import ExportContext
-from ticket_analysis.tests.conftest import EXPORT
+from ticket_analysis.__main__ import main
+from ticket_analysis.app.state import csv_safe, md
+from ticket_analysis.export.common import ExportContext, safe_filters
 from ticket_analysis.export.methodology import methodology_note
 from ticket_analysis.export.static_html import ASSET_ID, SnapshotPrivacyError, build_snapshot, check_snapshot
 from ticket_analysis.export.workbook import build_workbook
 from ticket_analysis.pipeline.privacy import FREE_TEXT_COLUMNS, PII_PATTERNS, pii_hits, pii_in_text, scrub, scrub_frame
+from ticket_analysis.pipeline.rules import rules_from_texts, set_version
+from ticket_analysis.pipeline.subthemes import SubthemeClassifier
+from ticket_analysis.tests.conftest import EXPORT
 
 
 def test_scrub_patterns():
@@ -79,7 +88,6 @@ def test_methodology_records_version_window_sources(ctx):
 
 
 def test_cli_reports_operator_errors_without_traceback(tmp_path, capsys):
-    from ticket_analysis.__main__ import main
     assert main(['check', '--rules', str(tmp_path / 'missing')]) == 2
     assert 'rules folder not found' in capsys.readouterr().err
     assert main(['snapshot', '--export', str(EXPORT), '--out', str(tmp_path / 'no' / 'dir' / 'x.html')]) == 2
@@ -87,7 +95,6 @@ def test_cli_reports_operator_errors_without_traceback(tmp_path, capsys):
 
 
 def test_workbook_headers_frozen_and_sized(analyzed, package_rules):
-    import openpyxl
     out, info = analyzed
     wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ExportContext.build(out, info, package_rules))))
     ws = wb['Themes']
@@ -106,10 +113,6 @@ def test_exports_record_filters(analyzed, package_rules):
 
 
 def test_wider_scrub_and_formula_cells(analyzed, package_rules):
-    import io
-    from openpyxl import load_workbook
-    from ticket_analysis.app.state import csv_safe, md
-    from ticket_analysis.export.common import safe_filters
     for s in ('+44 20 7946 0958', '5550123456', 'mailto:user%40example.com', 'inc0012345', 'INC 0012345',
               "john.o'neil@example.com", '+1-555-012-3456', 'SCTASK0012345'):
         assert scrub(s).startswith('['), s
@@ -130,14 +133,12 @@ def test_wider_scrub_and_formula_cells(analyzed, package_rules):
 
 
 def test_mobile_device_subtheme_is_a_known_type(package_rules):
-    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
     sc = SubthemeClassifier(package_rules.subthemes)
     assert sc.device('Type of Device (iPad | iPhone | Android): JaneDoe iPhone', 'Phone') == 'Unknown'
     assert sc.device('Type of Device (iPad | iPhone | Android): ipad', 'x') == 'iPad'
 
 
 def test_date_like_version_and_file_name_do_not_block_snapshot(analyzed, package_rules):
-    from ticket_analysis.pipeline.rules import rules_from_texts, set_version
     out, info = analyzed
     rules = rules_from_texts({k: set_version(v, '20310612') for k, v in package_rules.texts.items()})
     info = type(info)(**{**info.__dict__, 'source_files': ['incidents 2031-1231 jane@example.com.xlsx']})
@@ -149,7 +150,6 @@ def test_date_like_version_and_file_name_do_not_block_snapshot(analyzed, package
 
 
 def test_cli_rejects_reversed_or_empty_window(tmp_path):
-    import subprocess, sys
     base = [sys.executable, '-m', 'ticket_analysis', 'methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md')]
     r = subprocess.run(base + ['--start', '2031-03-01', '--end', '2031-01-01'], capture_output=True, text=True)
     assert r.returncode != 0 and 'after --end' in r.stderr
@@ -179,7 +179,6 @@ def test_dates_and_versions_not_scrubbed(text):
 
 
 def test_scrub_is_linear_on_long_unbroken_cells():
-    import time
     t = time.perf_counter()
     scrub('a' * 32767)
     assert time.perf_counter() - t < 0.5

@@ -4,7 +4,7 @@ import io
 import pandas as pd
 
 from ticket_analysis.acceptance import score
-from ticket_analysis.pipeline.load import load_exports
+from ticket_analysis.pipeline.load import load_exports, parse_created
 from ticket_analysis.pipeline.run import analyze
 
 from .conftest import EXPORT
@@ -62,7 +62,6 @@ def test_asset_split(raw):
 
 
 def test_unreadable_file_is_reported_not_raised():
-    from ticket_analysis.pipeline.load import load_exports
     df, rep = load_exports([('notes.xlsx', b'this is a text file renamed to xlsx')])
     assert df is None
     assert not rep.ok
@@ -87,7 +86,6 @@ def test_mixed_and_offset_dates_and_blank_numbers():
 
 
 def test_other_offset_notations_keep_wall_time():
-    from ticket_analysis.pipeline.load import parse_created
     s = pd.Series(['2031-01-06 9:15 PM +01:00', '01/06/2031 21:15 GMT+0100', '2031-01-06 21:15 UTC+1',
                    '2031-01-06 21:15:00', ''])
     out = parse_created(s)

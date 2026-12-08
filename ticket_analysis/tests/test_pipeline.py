@@ -6,7 +6,7 @@ import pandas as pd
 from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.classify import PlatformClassifier
 from ticket_analysis.pipeline.clean import Cleaner, find_template_lines
-from ticket_analysis.pipeline.releases import business_days, phase_days, release_impact, windows_for
+from ticket_analysis.pipeline.releases import breakdown, business_days, phase_days, release_impact, windows_for
 from ticket_analysis.pipeline.tags import Tagger, knowledge_articles
 
 
@@ -116,7 +116,6 @@ def test_followup_and_repeats():
 
 
 def test_trend_fills_empty_weeks_and_flags_partial_edges():
-    from ticket_analysis.pipeline import metrics as M
     created = pd.to_datetime(['2031-07-05', '2031-07-08', '2031-07-30', '2031-08-20'])
     df = pd.DataFrame({'Created': created, 'week': created.to_period('W-SUN').start_time})
     wk = M.trend(df, 'week', start='2031-07-05', end='2031-08-20')
@@ -153,7 +152,6 @@ def test_release_window_past_the_data_end_is_trimmed(analyzed):
 
 
 def test_breakdown_after_the_data_is_empty_and_blank_assets_not_counted(analyzed):
-    from ticket_analysis.pipeline.releases import breakdown
     out, _ = analyzed
     mac = out[out['platform'] == 'macOS']
     late = {'name': 'late', 'start': str(mac['Created'].max().date() + dt.timedelta(days=30)),

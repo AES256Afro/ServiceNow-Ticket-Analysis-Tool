@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #8
+Current category / sweep: bugs #6
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -73,6 +73,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 7 | 2 | 2 | 0 | no |
 | 2 | bugs | 5 | 1 | 1 | 0 | no |
 | 2 | security | 5 | 4 | 4 | 0 | no |
+| 2 | code quality | 8 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -335,6 +336,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Forms the old pattern also missed: 1-555-012-3456, 1.555.012.3456, +7 (495) 123-45-67, +33 (1) 23 45 67 89, 98765 43210. Branches extended.
 - Email pattern retried from every position of a long unbroken cell (2.6 s on 32k characters); a lookbehind limits starts to the beginning of a run (1 ms).
 - 9 tests added (101 total).
+
+### S2 code quality #8
+- Stage 2 tests had picked up function-local imports, some duplicating the module's own (metrics as M in test_pipeline, load_exports in test_load, save_rules in test_rules) and one comma import (import subprocess, sys). Hoisted to module level and sorted; test_app keeps its local imports because AppTest serialises only the function source.
 
 ## Plan and milestones
 
