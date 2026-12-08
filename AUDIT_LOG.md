@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 59
+Current category / sweep: bugs 53
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -175,6 +175,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 51 | 3 | 3 | 0 | no |
 | 2 | code quality | 58 | 1 | 1 | 0 | no |
 | 2 | bugs | 52 | 2 | 2 | 0 | no |
+| 2 | code quality | 59 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -990,6 +991,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - The ranking caption, docstring and comment said a release without a rank had no days in the data; it can also have a window but no baseline days. The wording names both.
 - Also: fmt printed "-0" for tiny negatives; it prints 0.
 - 420 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #59
+- Reviewed 39b2ef1. esc() is now the one place that blanks missing values for the snapshot; fmt reaches it for non-numbers. Caption, docstring and test read cleanly. Nothing to change.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
