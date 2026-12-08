@@ -339,6 +339,20 @@ def test_new_data_drops_built_exports(analyzed):
     assert 'xlsx' not in st.session_state and 'html' not in st.session_state
 
 
+def test_an_all_loaded_drill_skips_the_window_and_sidebar_filters():
+    import datetime as dt
+    drill = {'theme': 'Printing (Mac side)', 'platform': 'macOS', 'all_loaded': True}
+    at = AppTest.from_function(_screen, args=('explorer', {'f_Location': ['Site A'], 'drill': drill,
+                                                         'window': (dt.date(2031, 12, 1), dt.date(2031, 12, 1))}),
+                               default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    df = at.session_state['data']
+    want = int(((df['theme'] == drill['theme']) & (df['platform'] == 'macOS')).sum())
+    assert any(m.value.startswith(f'**{want:,}** tickets') for m in at.markdown)
+    assert any('the window and sidebar filters are not applied' in i.value for i in at.info)
+
+
 def test_sidebar_filter_survives_lost_widget_state():
     """A drill's first run has no widget values; the filter must come back from its kept copy."""
     at = AppTest.from_function(_screen, args=('overview',), default_timeout=60)

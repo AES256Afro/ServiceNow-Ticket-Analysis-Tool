@@ -319,6 +319,21 @@ def test_unclassified_warning_shows_the_limit_as_written():
     assert '**3.8% of all loaded Mac tickets' in warning and 'above the 3.5% these rules expect' in warning
 
 
+def test_unclassified_button_opens_every_loaded_ticket_it_counts():
+    at = _run(screen='overview', break_printing=True)
+    next(b for b in at.button if b.label == 'Open unclassified tickets').click()
+    at.run()  # the harness has no pages, so the switch to the explorer fails after the drill is stored
+    assert at.session_state['drill'] == {'theme': 'Other / unclassified', 'platform': 'macOS', 'all_loaded': True}
+
+
+def test_methodology_escapes_markdown_in_the_rules_version(analyzed, package_rules):
+    import dataclasses
+    out, info = analyzed
+    rules = dataclasses.replace(package_rules, themes=dict(package_rules.themes, version='_org_1_'))
+    # Unescaped, Markdown would show the version in italics as "org_1".
+    assert '- Rules version: \\_org_1\\_\n' in methodology_note(ExportContext.build(out, info, rules))
+
+
 def test_share_gets_the_decimals_it_needs_to_read_above_the_limit():
     from ticket_analysis.app.state import _pct_above
     assert _pct_above(0.038, 0.03) == '3.8%'

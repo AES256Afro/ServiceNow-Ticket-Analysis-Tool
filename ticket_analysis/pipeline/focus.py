@@ -211,13 +211,17 @@ def signed_pct(x: float | None) -> str:
 
 
 def drivers_text(drivers: list[dict]) -> str:
-    """A theme's largest sub-themes as "Restore 30 (60%), Schedule 12 (24%)"."""
-    return ', '.join(f'{d["subtheme"]} {d["tickets"]} ({_pct(d["share"])})' for d in drivers)
+    """A theme's largest sub-themes as "Restore 1,230 (60%), Schedule 12 (24%)".
+
+    Counts carry a thousands separator: "Microsoft 365 1296" reads to the export privacy check as a phone number
+    and the snapshot and findings report would be refused.
+    """
+    return ', '.join(f'{d["subtheme"]} {d["tickets"]:,} ({_pct(d["share"])})' for d in drivers)
 
 
 def why(r: dict) -> str:
     """The reasons behind a problem's rank, in plain words."""
-    parts = [f'{r["tickets"]} tickets ({_pct(r["share"])} of Mac tickets)']
+    parts = [f'{r["tickets"]:,} tickets ({_pct(r["share"])} of Mac tickets)']
     if r['growth'] is not None and abs(r['growth']) >= 0.15:
         parts.append(f'{"up" if r["growth"] > 0 else "down"} {_pct(abs(r["growth"]))} in the last {RECENT_DAYS} days')
     if r['escalation_rate'] >= 0.5:
@@ -263,7 +267,7 @@ def fill(text: str, r: dict, tag: str) -> str:
     would let a rules file reach object attributes through a field like {tickets.__class__}."""
     tag = tag or r['top_tag']
     values = {
-        'tickets': str(r['tickets']), 'item': item(r), 'theme': r['theme'], 'subtheme': r['subtheme'], 'tag': tag,
+        'tickets': f'{r["tickets"]:,}', 'item': item(r), 'theme': r['theme'], 'subtheme': r['subtheme'], 'tag': tag,
         'tag_rate': _pct(r['tag_rates'].get(tag, 0.0)),
         'escalation_rate': _pct(r['escalation_rate']), 'repeat_share': _pct(r['repeat_share']),
         'reopen_rate': _pct(r['reopen_rate']), 'low_info_share': _pct(r['low_info_share']),

@@ -14,7 +14,7 @@ def methodology_note(ctx: ExportContext) -> str:
               'such as email addresses) was removed from the short description, description and close notes.' if n_ignore else '')
     return f"""# {EX.title('Methodology', ctx.example_rules)}
 {EX.markdown_notice(ctx.example_rules)}
-- Rules version: {m['rules_version']}
+- Rules version: {escape(m['rules_version'], links_only=True)}
 - Data window: {m['data_window']} ({m['rows_in_window']} of {m['rows_loaded']} loaded tickets)
 - Days no loaded file covers (left out of trends and release phases): {'; '.join(m['data_gaps'])}
 - Filters applied: {escape('; '.join(m['filters']), links_only=True)}
