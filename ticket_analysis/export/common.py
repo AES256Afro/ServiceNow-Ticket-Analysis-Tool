@@ -9,7 +9,7 @@ import pandas as pd
 
 from ..pipeline import metrics as M
 from ..pipeline.privacy import scrub
-from ..pipeline.releases import as_ranges, breakdown, gaps, rank_releases, release_impact
+from ..pipeline.releases import DEFAULT_BASELINE_DAYS, as_ranges, breakdown, gaps, rank_releases, release_impact
 from ..pipeline.rules import Rules
 from ..pipeline.run import RunInfo
 
@@ -90,7 +90,7 @@ class ExportContext:
     rules: Rules
     start: dt.date | None
     end: dt.date | None
-    baseline_days: int = 20
+    baseline_days: int = DEFAULT_BASELINE_DAYS
     window_days: int | None = None
     after_days: int | None = None     # None: the same length as the baseline
     filters: list[str] = field(default_factory=list)
@@ -100,7 +100,7 @@ class ExportContext:
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
-              baseline_days: int = 20, window_days: int | None = None, after_days: int | None = None,
+              baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None, after_days: int | None = None,
               filters: list[str] | None = None, data_range: list | None = None,
               asset_ids: set[str] | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full

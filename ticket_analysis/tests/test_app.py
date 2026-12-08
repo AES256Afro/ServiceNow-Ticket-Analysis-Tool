@@ -25,6 +25,8 @@ def _screen(name, filters=None):
         st.session_state.update(filters)
     st.session_state['pages'] = {}
     state.sidebar_filters(st.session_state['data'])
+    # A test can switch screens within one session by setting _screen.
+    name = st.session_state.get('_screen', name)
     importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
 
 
@@ -524,26 +526,8 @@ def test_hand_written_version_line_is_not_a_draft_change():
     assert _changed(dict(live.texts), rules) == []
 
 
-def _screen_from_state():
-    import importlib
-
-    import streamlit as st
-
-    from ticket_analysis.app import state
-    if 'data' not in st.session_state:
-        from ticket_analysis import PROJECT_DIR
-        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
-        files = [(p.name, p.read_bytes())]
-        df, info, rep = state.load_and_analyze(files, state.current_rules())
-        state.set_data(df, info, rep, files)
-    st.session_state['pages'] = {}
-    state.sidebar_filters(st.session_state['data'])
-    name = st.session_state.get('_screen', 'release_impact')
-    importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
-
-
 def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
-    at = AppTest.from_function(_screen_from_state, default_timeout=60)
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
     at.run()
     second = at.selectbox(key='ri_pick').options[1]
     at.selectbox(key='ri_pick').select(second).run()
@@ -560,9 +544,20 @@ def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
     assert at.number_input(key=f'ri_win_{second}').value == 4
     visit('repeat_devices')
     at.radio(key='rd_plat').set_value('All').run()
+    asset_box = next(s for s in at.selectbox if s.label.startswith('Asset'))
+    second_asset = asset_box.options[1]
+    asset_box.select(second_asset).run()
+    at.text_input(key='rd_typed').input('mac-00001').run()
     visit('explorer')
     visit('repeat_devices')
     assert at.radio(key='rd_plat').value == 'All'
+    assert next(s for s in at.selectbox if s.label.startswith('Asset')).value == second_asset
+    assert at.text_input(key='rd_typed').value == 'mac-00001'
+    visit('theme_detail')
+    at.radio(key='td_freq').set_value('month').run()
+    visit('explorer')
+    visit('theme_detail')
+    assert at.radio(key='td_freq').value == 'month'
 
 
 def test_sidebar_describes_the_data_loaded_in_this_run():

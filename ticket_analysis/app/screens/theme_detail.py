@@ -70,7 +70,11 @@ def render():
                 state.drill_table(tr, 'td_tag_tbl', 'tag', theme=theme)
 
     st.subheader('Trend')
-    freq = st.radio('Interval', ['week', 'month'], horizontal=True, key='td_freq')
+    # A copy outside the widget, so a drill to the explorer and back keeps the interval.
+    intervals = ['week', 'month']
+    freq = st.radio('Interval', intervals, horizontal=True, key='td_freq',
+                    index=intervals.index(st.session_state.get('td_freq_value', 'week')))
+    st.session_state['td_freq_value'] = freq
     tr2 = M.trend(t, freq, start=st.session_state['window'][0], end=st.session_state['window'][1],
                   ranges=state.coverage())
     st.plotly_chart(charts.trend(tr2, freq), width='stretch')

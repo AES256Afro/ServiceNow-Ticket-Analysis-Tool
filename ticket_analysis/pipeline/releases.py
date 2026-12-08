@@ -9,6 +9,8 @@ import pandas as pd
 # How far a phase may reach past other releases' windows to find its free business days (about a year), so
 # back-to-back rollouts still get a full baseline when the data has one.
 PHASE_SEARCH_LIMIT = 260
+# The Release impact screen, the exports and the CLI all start from this, so their figures agree.
+DEFAULT_BASELINE_DAYS = 20
 
 
 def round1(x: float) -> float:
@@ -80,7 +82,7 @@ def windows_for(releases: list[dict], window_days: int | None = None) -> dict[st
     return {r['name']: business_days(release_start(r), int(window_days or r['rollout_business_days'])) for r in releases}
 
 
-def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = 20,
+def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = DEFAULT_BASELINE_DAYS,
                after_days: int | None = None, ranges: list | None = None) -> dict[str, list[dt.date]]:
     """Baseline skips days inside any release window, so one rollout never inflates another's baseline.
 
@@ -110,7 +112,7 @@ def _rate(daily: pd.Series, days: list[dt.date]) -> float:
     return sum(int(daily.get(d, 0)) for d in days) / len(days) if days else float('nan')
 
 
-def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 20,
+def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = DEFAULT_BASELINE_DAYS,
                    window_days: int | None = None, after_days: int | None = None,
                    data_range=None) -> pd.DataFrame:
     """One row per release: per-day rates per phase, percent change and excess tickets.
@@ -155,7 +157,7 @@ def rank_releases(impact: pd.DataFrame) -> pd.DataFrame:
 
 
 def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | list[str] = 'theme',
-              baseline_days: int = 20, window_days: int | None = None,
+              baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None,
               data_range=None) -> pd.DataFrame:
     """Per-group baseline and window rates for one release, sorted by excess.
 

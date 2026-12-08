@@ -1,4 +1,4 @@
-"""Screen 1: load one or more exports, validate, pick the window and rules."""
+"""Screen 1: load one or more exports, validate, pick the rules folder."""
 from __future__ import annotations
 
 from pathlib import Path
