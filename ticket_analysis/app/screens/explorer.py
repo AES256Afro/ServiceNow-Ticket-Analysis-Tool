@@ -32,6 +32,11 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     return out
 
 
+def _clear_own_filters() -> None:
+    for k in ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low'):
+        st.session_state.pop(k, None)
+
+
 def render():
     st.title('Ticket explorer')
     drill = st.session_state.get('drill') or {}
@@ -67,26 +72,17 @@ def render():
                + ' ' + df['Work notes'] + ' ' + df['Additional comments'])
         df = df[hay.str.contains(q, case=False, regex=False)]
 
-    st.write(f'**{len(df):,}** tickets. Select a row to read its full text.')
+    h1, h2 = st.columns([3, 1])
+    h1.write(f'**{len(df):,}** tickets. Select a row to read its full text below the table.')
+    h2.button('Clear explorer filters', on_click=_clear_own_filters,
+              disabled=not any(st.session_state.get(k) for k in ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag'))
+              and st.session_state.get('ex_low', 'any') == 'any')
     st.caption(BASIS_HELP)
     view = df.sort_values('Created', ascending=False)[SHOW].copy()
     view['tags'] = view['tags'].map(', '.join)
     ev = st.dataframe(view, hide_index=True, width='stretch', height=420, on_select='rerun',
                       selection_mode='single-row', key='ex_table',
                       column_config=state.column_config(view))
-
-    scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
-                           help='Replaces emails, phone numbers and ticket numbers with placeholders.')
-    full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
-    out = df.sort_values('Created', ascending=False)[full_cols].copy()
-    out['tags'] = out['tags'].map(';'.join)
-    if scrub_on:
-        out = scrub_frame(out)
-    else:
-        st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
-    stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}'
-    st.download_button('Download filtered rows as CSV', out.to_csv(index=False).encode(),
-                       f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', 'text/csv')
 
     rows = ev.selection.rows if ev and ev.selection else []
     # The selection survives a filter change, so its row number can point past the new table.
@@ -105,5 +101,21 @@ def render():
         for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
             with st.expander(col, expanded=col in ('Description', 'Close notes')):
                 st.text(r[col] or '(empty)')
-        with st.expander('Work notes after template cleaning'):
-            st.text(r['clean_work_notes'] or '(empty)')
+        with st.expander('Notes after template cleaning (what the tag rules read)'):
+            st.text(f"Work notes:\n{r['clean_work_notes'] or '(empty)'}\n\n"
+                    f"Additional comments:\n{r['clean_comments'] or '(empty)'}")
+
+    st.divider()
+    st.subheader('Export these tickets')
+    scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
+                           help='Replaces emails, phone numbers and ticket numbers with placeholders.')
+    full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
+    out = df.sort_values('Created', ascending=False)[full_cols].copy()
+    out['tags'] = out['tags'].map(';'.join)
+    if scrub_on:
+        out = scrub_frame(out)
+    else:
+        st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
+    stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}'
+    st.download_button('Download filtered rows as CSV', out.to_csv(index=False).encode(),
+                       f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', 'text/csv')

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: quality of life #4
+Current category / sweep: function #4
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -31,6 +31,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 3 | 2 | 2 | 0 | no |
 | 1 | usability | 3 | 2 | 2 | 0 | no |
 | 1 | design | 4 | 3 | 3 | 0 | no |
+| 1 | quality of life | 4 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -103,6 +104,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - At a 1024 px window the five tiles truncated their labels ("Share of filtere…", "Repeat sha…", "Low-infor…"). Labels are now short ("Share", "Escalated", "Repeat 30d", "Low-info"; "Mac", "Mac assets", "Mobile") with the full meaning in help text.
 - Long theme and sub-theme names were clipped on the left in half-width bar charts ("nked to badge / smart card"). Labels now wrap at about 22 characters; clicks drill by the full name kept in `customdata` (`state.bar_label`). Browser check: wrapped "Elevated privileges & software installs" opened 259 tickets, its bar value.
 - Bar-chart x-axis numbers rotated to vertical in narrow columns and repeated the values already printed on each bar; the axis numbers are gone, a zero line remains.
+
+### S1 quality of life #4
+- Explorer: the selected ticket's full text appeared below the CSV controls, so reading a ticket meant scrolling past the export block. Order is now table, ticket detail, then "Export these tickets".
+- Explorer had no one-step way to clear its own search and filters; added "Clear explorer filters".
+- Explorer showed cleaned work notes but not cleaned additional comments, though tags read both. One expander now shows both, labelled as what the tag rules read.
 
 ## Plan and milestones
 
