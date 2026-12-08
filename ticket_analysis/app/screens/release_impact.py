@@ -16,6 +16,9 @@ def render():
     # All loaded data, not only the analysis window: baselines reach back before the window.
     mac = state.filtered(df, use_window=False)
     mac = mac[mac['platform'] == 'macOS']
+    if mac.empty:
+        st.warning('No Mac tickets match the current filters. Release impact counts Mac tickets only.')
+        st.stop()
     st.caption('Mac tickets per business day. Uses all loaded dates; site, group, model and tag filters apply.')
     rules = state.current_rules()
     configured = list(rules.releases.get('releases') or [])
@@ -24,7 +27,9 @@ def render():
     names = [r['name'] for r in configured] + ['Custom date…']
     pick = c1.selectbox('Release', names)
     if pick == 'Custom date…':
-        d = c1.date_input('Release or change date', value=mac['Created'].max().date() - dt.timedelta(days=60))
+        lo, hi = mac['Created'].min().date(), mac['Created'].max().date()
+        d = c1.date_input('Release or change date', value=max(lo, hi - dt.timedelta(days=60)), min_value=lo,
+                          max_value=hi)
         cname = c1.text_input('Label', value='Custom change')
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:

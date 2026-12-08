@@ -28,6 +28,14 @@ def render():
         st.caption('Mobile by device: ' + ' · '.join(f'{k} {v}' for k, v in sorted(dev.items())))
 
     mac = df[df['platform'] == 'macOS']
+    if mac.empty:
+        st.info('No Mac tickets match the current filters, so the theme chart and weekly trend are hidden.')
+    else:
+        _mac_charts(mac)
+    _platforms(df)
+
+
+def _mac_charts(mac):
     left, right = st.columns(2, gap='large')
     with left:
         st.subheader('Mac themes')
@@ -60,6 +68,9 @@ def render():
         with st.expander('Weekly data'):
             st.dataframe(wk.assign(week=wk['week'].dt.date), hide_index=True, width='stretch')
 
+
+
+def _platforms(df):
     st.subheader('Platforms')
     plat = df['platform'].value_counts().rename_axis('platform').rename('tickets').reset_index()
     ev3 = st.plotly_chart(charts.hbar(plat, 'platform', 'tickets'), on_select='rerun', selection_mode='points',

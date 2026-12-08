@@ -56,14 +56,18 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
     return out, info, rep
 
 
+def default_window(df: pd.DataFrame) -> tuple:
+    end = df['Created'].max().date()
+    return max(df['Created'].min().date(), end - pd.Timedelta(days=DEFAULT_WINDOW_DAYS - 1)), end
+
+
 def set_data(df, info, rep, files) -> None:
     st.session_state['data'] = df
     st.session_state['info'] = info
     st.session_state['report'] = rep
     st.session_state['files'] = files
-    end = df['Created'].max().date()
-    start = max(df['Created'].min().date(), end - pd.Timedelta(days=DEFAULT_WINDOW_DAYS - 1))
-    st.session_state['window'] = (start, end)
+    st.session_state['window'] = default_window(df)
+    st.session_state.pop('window_input', None)
     st.session_state.pop('drill', None)
 
 
@@ -103,6 +107,25 @@ FILTER_FIELDS = [('Location', 'Site'), ('Assignment Group', 'Assignment group'),
                  ('platform', 'Platform')]
 
 
+def reset_filters() -> None:
+    for col, _ in FILTER_FIELDS:
+        st.session_state.pop(f'f_{col}', None)
+    st.session_state.pop('f_tag', None)
+    st.session_state.pop('window_input', None)
+    df = data()
+    if df is not None:
+        st.session_state['window'] = default_window(df)
+
+
+def active_filters() -> list[str]:
+    out = []
+    for col, label in FILTER_FIELDS + [('tag', 'Root-cause tag')]:
+        sel = st.session_state.get(f'f_{col}')
+        if sel:
+            out.append(f'{label}: {", ".join(map(str, sel))}')
+    return out
+
+
 def sidebar_filters(df: pd.DataFrame) -> None:
     st.sidebar.markdown('### Filters')
     lo, hi = df['Created'].min().date(), df['Created'].max().date()
@@ -115,6 +138,10 @@ def sidebar_filters(df: pd.DataFrame) -> None:
         st.sidebar.multiselect(label, opts, key=f'f_{col}')
     tags = sorted({t for ts in df['tags'] for t in ts})
     st.sidebar.multiselect('Root-cause tag', tags, key='f_tag')
+    n = len(filtered(df))
+    st.sidebar.caption(f'{n:,} of {len(df):,} loaded tickets match the window and filters.')
+    st.sidebar.button('Reset filters', on_click=reset_filters, disabled=not active_filters()
+                      and st.session_state.get('window') == default_window(df))
 
 
 def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.DataFrame:

@@ -8,7 +8,7 @@ SCREENS = ['load_data', 'overview', 'theme_detail', 'release_impact', 'repeat_de
            'export']
 
 
-def _screen(name):
+def _screen(name, filters=None):
     import importlib
 
     import pandas as pd
@@ -20,6 +20,9 @@ def _screen(name):
         p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
         df, info, rep = state.load_and_analyze([(p.name, p.read_bytes())], state.current_rules())
         state.set_data(df, info, rep, [(p.name, p.read_bytes())])
+    if filters and not st.session_state.get('_test_filters_set'):
+        st.session_state['_test_filters_set'] = True
+        st.session_state.update(filters)
     st.session_state['pages'] = {}
     state.sidebar_filters(st.session_state['data'])
     importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
@@ -51,3 +54,22 @@ def test_rule_preview_shows_moves():
     assert not at.exception, [e.value for e in at.exception]
     vals = {m.label: m.value for m in at.metric}
     assert int(vals['Tickets that change theme'].replace(',', '')) > 0
+
+
+@pytest.mark.parametrize('name', SCREENS)
+def test_screen_renders_with_mobile_only_filter(name):
+    """Screens that chart Mac tickets must not crash when the filters leave none."""
+    at = AppTest.from_function(_screen, args=(name, {'f_platform': ['mobile']}), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_reset_filters_clears_selection():
+    at = AppTest.from_function(_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=60)
+    at.run()
+    assert 'match the window and filters' in ' '.join(c.value for c in at.sidebar.caption)
+    reset = next(b for b in at.sidebar.button if b.label == 'Reset filters')
+    assert not reset.disabled
+    reset.click()
+    at.run()
+    assert not at.session_state['f_platform']

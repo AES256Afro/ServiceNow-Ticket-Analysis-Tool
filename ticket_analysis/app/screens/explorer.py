@@ -77,7 +77,9 @@ def render():
         out = scrub_frame(out)
     else:
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
-    st.download_button('Download filtered rows as CSV', out.to_csv(index=False).encode(), 'tickets.csv', 'text/csv')
+    stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}'
+    st.download_button('Download filtered rows as CSV', out.to_csv(index=False).encode(),
+                       f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', 'text/csv')
 
     rows = ev.selection.rows if ev and ev.selection else []
     if rows:
