@@ -175,8 +175,9 @@ def test_more_phone_forms_scrubbed(text):
 
 
 @pytest.mark.parametrize('text', ['01.02.2031 12:30', '01-02-2031 12:30', '12-31-2031 20:46:39 - Tech 32',
-                                  'macOS 14.4.1 build 23E224', 'IP 10.20.30.40', 'Win 10 22H2 19045.3803',
-                                  'build 22631.3155', 'Teams 24004.1309.2689.2246'])
+                                  'macOS 14.4.1 build 23E224', 'Win 10 22H2 19045.3803',
+                                  'build 22631.3155', 'Teams 24004.1309.2689.2246', 'at 10:30:45, std::string',
+                                  'Serial number unknown', 'see https://kb.example.com/article/KB0012345'])
 def test_dates_and_versions_not_scrubbed(text):
     assert scrub(text) == text
 
@@ -325,3 +326,22 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     full = pd.DataFrame({'asset_id': [aid]})
     assert safe_filters([f'Device model: {model}'], full) == ['Device model: [ASSET]']
     assert safe_filters(['Device model: mac-012345'], full) == ['Device model: [ASSET]']
+
+
+@pytest.mark.parametrize('text,secret', [
+    ('IP 10.20.30.40', '10.20.30.40'), ('gw 192.168.1.100.', '192.168.1.100'), ('link fe80::1 down', 'fe80::1'),
+    ('mac 00:1A:2B:3C:4D:5E', '00:1A:2B:3C:4D:5E'), ('mac 00-1a-2b-3c-4d-5e', '00-1a-2b-3c-4d-5e'),
+    ('https://x.example.com/reset?token=abc123SECRET', 'abc123SECRET'), ('Serial C02XK1ABJG5H', 'C02XK1ABJG5H'),
+    ('S/N: C02XK1ABJG5H', 'C02XK1ABJG5H'), (r'\\fileserver\home$\jsmith\docs', 'jsmith'),
+    ('/Users/jsmith/Library/Logs', 'jsmith'), (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
+])
+def test_network_ids_paths_and_serials_scrubbed(text, secret):
+    out = scrub(text)
+    assert secret not in out and scrub(out) == out
+
+
+def test_lower_case_export_file_name_does_not_block_the_snapshot(analyzed, package_rules):
+    import dataclasses
+    out, info = analyzed
+    info = dataclasses.replace(info, source_files=['snow-20261201.xlsx'])
+    assert 'snow-20261201' in build_snapshot(ExportContext.build(out, info, package_rules))

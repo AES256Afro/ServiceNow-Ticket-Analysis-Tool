@@ -268,3 +268,8 @@ def test_daily_chart_breaks_on_missing_weekday_not_weekend():
 def test_split_asset_placeholders_and_case(raw, want):
     from ticket_analysis.pipeline.load import split_asset
     assert split_asset(raw) == want
+
+
+def test_bare_model_name_keeps_its_case():
+    from ticket_analysis.pipeline.load import split_asset
+    assert split_asset('MacBook Pro') == ('MACBOOK PRO', 'MacBook Pro')

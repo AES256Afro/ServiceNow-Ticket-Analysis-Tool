@@ -16,6 +16,21 @@ PII_PATTERNS = {
 # international and unseparated numbers, URL-encoded or apostrophe addresses, lower-case or
 # spaced ticket numbers and more record prefixes. It over-redacts some plain numbers on purpose.
 SCRUB_PATTERNS = {
+    # A query string can carry a reset token or session id; the host and path stay, they name the service.
+    'url_query': re.compile(r'(\bhttps?://[^\s?#<>"]+)\?(?!\[URL_QUERY\])[^\s#<>"]+', re.IGNORECASE),
+    # The folder after a home or profile root is the account name.
+    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)(?!\[USER_PATH\])'
+                           r'[^\s/\\<>"]+', re.IGNORECASE),
+    # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it.
+    'account': re.compile(r'(?<![\w.+-])[\w.+-]+@[A-Z][A-Z0-9-]{1,14}\b(?!\.\w)'),
+    'mac_address': re.compile(r'(?<![\w:-])[0-9a-f]{2}([:-])[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}(?![\w:-])', re.IGNORECASE),
+    'ip': re.compile(r'(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\d)'
+                     # IPv6 needs "::" or eight groups, so a clock time (10:30:45) never matches.
+                     r'|(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?![\w:])',
+                     re.IGNORECASE),
+    # Only a labelled serial: a bare 12-character code is as likely a model or error code.
+    'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n)\s*[:#]?\s*)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b',
+                         re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
     'email': re.compile(r"(?:mailto:)?(?<![\w.+'%-])[\w.+'%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
@@ -34,6 +49,8 @@ SCRUB_PATTERNS = {
         (?![\w-]|:\d)                                    # stop before a time (12:30), not before "number: note"
         """, re.VERBOSE | re.IGNORECASE),
 }
+# Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
+KEEP_PREFIX = {'url_query': r'\1?[URL_QUERY]', 'user_path': r'\1[USER_PATH]', 'serial': r'\1[SERIAL]'}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 
@@ -42,7 +59,7 @@ def scrub(text):
     if not isinstance(text, str):
         return text
     for name, pat in SCRUB_PATTERNS.items():
-        text = pat.sub(f'[{name.upper()}]', text)
+        text = pat.sub(KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
     return text
 
 
@@ -66,4 +83,5 @@ def pii_hits(df: pd.DataFrame, cols=None) -> Counter:
 
 
 def pii_in_text(text: str, patterns: dict = SCRUB_PATTERNS) -> dict[str, list[str]]:
-    return {name: pat.findall(text)[:5] for name, pat in patterns.items() if pat.search(text)}
+    # finditer, not findall: findall returns the capture group of patterns that have one, not the match.
+    return {name: [m.group(0) for m in pat.finditer(text)][:5] for name, pat in patterns.items() if pat.search(text)}

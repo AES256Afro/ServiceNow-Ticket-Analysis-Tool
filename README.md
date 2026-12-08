@@ -94,7 +94,9 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 - No ticket data is sent anywhere. Classification is regex rules on purpose.
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
-- Every CSV, workbook and HTML export passes through `privacy.scrub()` (emails, phone numbers, ticket numbers).
+- Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and DOMAIN accounts, phone numbers,
+  ticket numbers, IP and MAC addresses, URL query strings, labelled serial numbers, and the user name in home or
+  profile paths (/Users/name, C:\Users\name, \\server\home\name).
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
   phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.
 

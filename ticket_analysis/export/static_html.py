@@ -19,7 +19,9 @@ from ..pipeline.releases import markers as release_markers
 from .common import ExportContext
 
 VERSION_TOKEN, GENERATED_TOKEN = 'RULESVERSIONTOKEN', 'GENERATEDTOKEN'
-ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b', re.IGNORECASE)
+# Upper case only: split_asset upper-cases every ID, and a lower-case export file name such as
+# snow-20261201.xlsx in the methodology section must not block the snapshot.
+ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
 INK, MUTED, BAR, GRID, MARK = '#1f2933', '#52606d', '#2f6f9f', '#d9e2ec', '#b44d12'
 
 

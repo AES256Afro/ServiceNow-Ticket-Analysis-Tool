@@ -112,7 +112,9 @@ def render():
     st.divider()
     st.subheader('Export these tickets')
     scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
-                           help='Replaces emails, phone numbers and ticket numbers with placeholders.')
+                           help='Replaces emails, phone numbers, ticket numbers, IP and MAC addresses, URL query strings, '
+                                'serial numbers and user names in file paths with placeholders. Names in '
+                                'free text are not caught.')
     full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
     out = df.sort_values('Created', ascending=False)[full_cols].copy()
     out['tags'] = out['tags'].map(';'.join)

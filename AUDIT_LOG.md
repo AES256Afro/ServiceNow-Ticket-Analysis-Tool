@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #31
+Current category / sweep: code quality #38
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -132,6 +132,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 36 | 2 | 2 | 0 | no |
 | 2 | bugs | 30 | 4 | 4 | 0 | no |
 | 2 | code quality | 37 | 1 | 1 | 0 | no |
+| 2 | bugs | 31 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -676,6 +677,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed fc83bd2. Logic fine; the version sort key compares (kind, number, text) tuples so mixed parts never compare int to str.
 - The stale-save error said "reload the rules folder" with no hint where; it now points at Load data, Rules.
 - 205 pass, check PASS.
+
+### S2 bugs #31
+- Snapshot: fc83bd2 made the asset-ID backstop case-insensitive, so a normal export name like snow-20261201.xlsx in the methodology section blocked the snapshot. Back to upper case only (split_asset upper-cases every real ID).
+- split_asset upper-cased a bare model name ("MacBook Pro" showed as "MACBOOK PRO"). Reverted; safe_filters already compares upper-cased.
+- Scrub: added IPv4/IPv6 (IPv6 needs "::" or eight groups so clock times never match), MAC addresses, URL query strings (host and path kept), labelled serial numbers, user names after /Users/, /home/, C:\Users\ and \\server\home\, and NETBIOS accounts (jsmith@CORP). An earlier test asserted "IP 10.20.30.40" stays; reversed on purpose, an internal address identifies a user's machine. Scrub stays idempotent and linear (long-cell timings under 10 ms).
+- pii_in_text used findall, which returns capture groups; now finditer.
+- README privacy list and the explorer checkbox help name what is scrubbed and that names in free text are not.
+- Tests: 16 new. 221 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
