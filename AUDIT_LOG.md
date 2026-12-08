@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #39
+Current category / sweep: bugs #33
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -135,6 +135,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 31 | 3 | 3 | 0 | no |
 | 2 | code quality | 38 | 1 | 1 | 0 | no |
 | 2 | bugs | 32 | 6 | 6 | 0 | no |
+| 2 | code quality | 39 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -700,6 +701,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - /Users/Shared, C:\Users\Public, Default, All Users and Guest are no longer treated as user names; a ServiceNow sysparm_article=KB link keeps its article number unless more query follows.
 - macOS arp MACs without leading zeros (a4:83:e7:1:2:3) now scrubbed.
 - Tests: 17 new cases incl. timing on four adversarial 32k cells. 238 pass, check PASS, lint clean. Reviewer found no problems in export/ (sheet names, formula cells, column widths).
+
+### S2 code quality #39
+- Reviewed 60f1f53. The 'ip' entry packed three alternatives and two comments into one compile; split into _IPV4_MAPPED, _IPV4 and _IPV6 with the why-comments beside each, joined in order.
+- A parametrize line in the new privacy test ran to 150 characters; wrapped.
+- 238 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -18,6 +18,13 @@ PII_PATTERNS = {
 # below. It over-redacts some plain numbers on purpose (a four-part version reads as an IP).
 # Order matters: a URL query or path is cut before the email and phone patterns see its parts. The
 # (?!\[...\]) guards let check_snapshot rescan scrubbed text without matching a placeholder.
+# IPv4-mapped IPv6 goes first (::ffff:192.0.2.1), or the IPv6 branch would stop at the first octet.
+_IPV4_MAPPED = r'(?<![\w:])(?=[0-9a-f:]*::)[0-9a-f:]*:(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)'
+_IPV4 = r'(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\d)'
+# IPv6 needs "::" or eight groups, so a clock time (10:30:45) never matches; it needs a digit and cannot end
+# on ":", so "Status :: Closed", "cafe::" and "12:00::" stay text.
+_IPV6 = (r'(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)'
+         r'[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?<!:)(?![\w:])')
 SCRUB_PATTERNS = {
     # A query string can carry a reset token or session id; the host and path stay, they name the service.
     # The path stops before another "://", so a cell of pasted URLs is scanned once, not once per URL.
@@ -33,14 +40,7 @@ SCRUB_PATTERNS = {
     # Colon form also without leading zeros, as macOS arp prints it (a4:83:e7:1:2:3).
     'mac_address': re.compile(r'(?<![\w:-])(?:[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5})'
                               r'(?![\w:-])', re.IGNORECASE),
-    'ip': re.compile(
-        # IPv4-mapped IPv6 first (::ffff:192.0.2.1), or the IPv6 branch would stop at the first octet.
-        r'(?<![\w:])(?=[0-9a-f:]*::)[0-9a-f:]*:(?:\d{1,3}\.){3}\d{1,3}(?!\w|\.\d)'
-        r'|(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?!\w|\.\d)'
-        # IPv6 needs "::" or eight groups, so a clock time (10:30:45) never matches; it needs a digit and cannot
-        # end on ":", so "Status :: Closed", "cafe::" and "12:00::" stay text.
-        r'|(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?<!:)'
-        r'(?![\w:])', re.IGNORECASE),
+    'ip': re.compile('|'.join((_IPV4_MAPPED, _IPV4, _IPV6)), re.IGNORECASE),
     # Only a labelled serial: a bare 12-character code is as likely a model or error code. Up to 40 characters
     # may sit between label and value ("Serial Number (system): ", "serial number of the device is ").
     'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))[^\n]{0,40}?)'

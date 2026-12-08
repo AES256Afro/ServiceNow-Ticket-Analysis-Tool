@@ -346,7 +346,8 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     ('/Users/jsmith/Library/Logs', 'jsmith'), ('::ffff:192.168.5.20', '168.5.20'),
     ('Serial Number (system): C02XL0GHJGH5', 'C02XL0GHJGH5'), ('SN: C02XL0GHJGH5', 'C02XL0GHJGH5'),
     ('Serial number of the device is C02XL0GHJGH5', 'C02XL0GHJGH5'), ('arp a4:83:e7:1:2:3', 'e7:1:2'),
-    ('https://x/kb_view.do?sysparm_article=KB0012345&token=abc', 'token=abc'), (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
+    ('https://x/kb_view.do?sysparm_article=KB0012345&token=abc', 'token=abc'),
+    (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
 ])
 def test_network_ids_paths_and_serials_scrubbed(text, secret):
     out = scrub(text)
