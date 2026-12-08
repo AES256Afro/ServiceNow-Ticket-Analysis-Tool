@@ -28,6 +28,14 @@ _IPV6 = (r'(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)'
 # A serial listed after the first: upper-case letters and digits mixed, not an error code (0x...) or KB number.
 _LISTED_CODE = r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{{{},{}}})'
 _LIST_MARK = r'[ \t]*+(?:[-*•]|\d{1,2}[.)])?[ \t]*+'
+# Folders under a home root that belong to no one.
+_SHARED_FOLDERS = r'Shared|Public|Default|All Users|Guest'
+# Words after "password:" that report the ticket's status rather than give the password.
+_PASSWORD_STATUS = (r'reset|expired|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|provided|same|'
+                    r'unknown|none|done|n/?a|not|locked|synced|accepted|rejected')
+# Endings that make a dotted name a domain (corp.example.com\user), not a package or provider name.
+_DOMAIN_SUFFIX = r'com|net|org|local|lan|corp|internal|intra|ad|edu|gov|mil|int|io|[a-z]{2}'
+_SECRET_NAMES = r'token|apikey|api_key|password|passwd|pwd|secret'
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
     # a dotless host is never an email, and the email pattern would keep the user name. As in a browser, the
@@ -53,14 +61,12 @@ SCRUB_PATTERNS = {
     # (www.example.com/reset?token=...), a "password:" line, a bearer token and a bare JWT. The label stays.
     # Names that only ever hold a secret count anywhere; generic ones (code, key, session) only as a URL
     # parameter, since "exited with code=127" or "plist key=CFBundleVersion" is the ticket's diagnostic content.
-    'secret_param': re.compile(r'((?<![\w-])(?:access_|refresh_|id_)?(?:token|apikey|api_key|password|passwd|pwd|secret)='
+    'secret_param': re.compile(rf'((?<![\w-])(?:access_|refresh_|id_)?(?:{_SECRET_NAMES})='
                                r'|(?<=[?&])(?:code|key|sig|signature|sas|session|sid)=)(?!\[SECRET\])[^&\s#"\'<>]+',
                                re.IGNORECASE),
     # The word after "password:" is often the ticket's status, not the password ("Password: reset via portal").
     'password': re.compile(r'(\b(?:password|passwd|passcode)[ \t]*[:=][ \t]*+)(?!\[SECRET\])'
-                           r'(?!(?:reset|expired|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|provided|'
-                           r'same|unknown|none|done|n/?a|not|locked|synced|accepted|rejected)\b)[^\s,;"\'<>]+',
-                           re.IGNORECASE),
+                           rf'(?!(?:{_PASSWORD_STATUS})\b)[^\s,;"\'<>]+', re.IGNORECASE),
     # After "Authorization:" the value is always the token; elsewhere it must look like one (long, or with a
     # digit), so "Bearer token expired" keeps its words.
     'bearer': re.compile(r'(\bAuthorization:[ \t]*+Bearer[ \t]++|\bBearer[ \t]++(?=[\w.~+/-]{16}|[\w.~+/-]*\d))'
@@ -68,11 +74,12 @@ SCRUB_PATTERNS = {
     'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
-    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\\\?(?:Users|Documents and Settings)\\\\?|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
-                           r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"\'<>]|$))'
+    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\\\?(?:Users|Documents and Settings)\\\\?'
+                           r'|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
+                           rf'(?!\[USER_PATH\]|(?:{_SHARED_FOLDERS})(?:[/\\\s"\'<>]|$))'
                            r'(?:[^\s/\\<>"\']|\'(?=\w))+', re.IGNORECASE),
     # The same in a URL-encoded path (%2FUsers%2Fjsmith).
-    'user_path_encoded': re.compile(r'(%2F(?:Users|home)%2F)(?!\[USER_PATH\]|(?:Shared|Public|Default|Guest)(?![\w.$-]))'
+    'user_path_encoded': re.compile(rf'(%2F(?:Users|home)%2F)(?!\[USER_PATH\]|(?:{_SHARED_FOLDERS})(?![\w.$-]))'
                                     r'[\w.$-]+', re.IGNORECASE),
     # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it. And the
     # Windows sign-in form, DOMAIN\user or corp.example.com\user. The domain is upper case or dotted, so a path
@@ -83,8 +90,8 @@ SCRUB_PATTERNS = {
         r'SERVICE|APPPOOL|WORKGROUP)\\)'
         # A dotted domain ends in a domain suffix, so a package or provider name (com.microsoft.teams\Cache,
         # Microsoft.PowerShell.Core\FileSystem) is not read as one.
-        r'(?:[A-Z][A-Z0-9-]{1,14}|(?i:[a-z][\w-]*(?:\.[\w-]+)*\.(?:com|net|org|local|lan|corp|internal|intra|ad|edu|gov|'
-        r'mil|int|io|[a-z]{2})))\\(?!\[)[\w.$-]*[A-Za-z][\w.$-]*'),
+        rf'(?:[A-Z][A-Z0-9-]{{1,14}}|(?i:[a-z][\w-]*(?:\.[\w-]+)*\.(?:{_DOMAIN_SUFFIX})))'
+        r'\\(?!\[)[\w.$-]*[A-Za-z][\w.$-]*'),
     # Colon form also without leading zeros, as macOS arp prints it (a4:83:e7:1:2:3).
     # Cisco writes it dotted (a483.e79a.bc03).
     'mac_address': re.compile(r'(?<![\w:.-])(?:[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}'

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 69
+Current category / sweep: bugs 62
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -194,6 +194,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 60 | 5 | 5 | 0 | no |
 | 2 | code quality | 68 | 3 | 3 | 0 | no |
 | 2 | bugs | 61 | 5 | 5 | 0 | no |
+| 2 | code quality | 69 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1114,6 +1115,10 @@ Review of the bugs 60 patterns for over-redaction and gaps.
 - bearer took the next word ("Bearer token expired"). After "Authorization:" the value is always redacted; elsewhere it must look like a token (16 or more characters, or containing a digit).
 - %2FUsers%2FShared now keeps the shared folder, as the plain path already did.
 - Clean per the reviewer: 200,000 random mixes for idempotence and _replay agreement, linear time for every new pattern, no new snapshot false positives with model-like asset IDs.
+
+### S2 code quality #69
+- The shared-folder names (Shared, Public, Default, All Users, Guest) were written out twice, in user_path and user_path_encoded, and the encoded copy lacked "All Users". Both now use _SHARED_FOLDERS.
+- The password status words, domain suffixes and secret parameter names sat inline in their patterns, pushing five lines past 120 characters. They are now _PASSWORD_STATUS, _DOMAIN_SUFFIX and _SECRET_NAMES. Every other compiled pattern is byte-for-byte the same as before (checked against a copy of the old module).
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
