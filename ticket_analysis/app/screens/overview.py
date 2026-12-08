@@ -58,7 +58,8 @@ def _mac_charts(mac):
         lo, hi = wk['week'].min(), wk['week'].max()
         markers = [m for m in markers if lo.date() - dt.timedelta(days=7) <= m[0] <= hi.date() + dt.timedelta(days=7)]
         st.subheader('Weekly trend (Mac)')
-        st.caption('Dashed lines mark releases. Open circles are weeks the window only partly covers. '
+        st.caption('Dashed lines mark releases. Open circles are weeks the window or the loaded files only '
+                   'partly cover; the line breaks where no file covers a week. '
                    'Click a point to open that week\'s tickets.')
         ev2 = st.plotly_chart(charts.trend(wk, 'week', markers=markers),
                               on_select='rerun', selection_mode='points', key='ov_trend', width='stretch')

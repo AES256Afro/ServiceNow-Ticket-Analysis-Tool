@@ -25,7 +25,7 @@ def _load(args):
         print('error: cannot analyze: ' + '; '.join(rep.problems()), file=sys.stderr)
         sys.exit(2)
     out, info = analyze(df, rules, rep.files)
-    return out, info, rules
+    return out, info, rules, rep.coverage
 
 
 
@@ -92,11 +92,11 @@ def _main(argv=None):
         return 0 if res['passed'] else 1
 
     from .export.common import ExportContext
-    out, info, rules = _load(a)
+    out, info, rules, cov = _load(a)
     if a.start and a.end and a.start > a.end:
         print(f'error: --start {a.start} is after --end {a.end}', file=sys.stderr)
         return 2
-    ctx = ExportContext.build(out, info, rules, a.start, a.end)
+    ctx = ExportContext.build(out, info, rules, a.start, a.end, data_range=cov)
     if ctx.start > ctx.end:
         print(f'error: the window {ctx.start} to {ctx.end} is reversed (data covers '
               f'{out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d})', file=sys.stderr)

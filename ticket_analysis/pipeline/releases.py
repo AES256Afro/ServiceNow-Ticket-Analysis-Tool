@@ -41,7 +41,10 @@ def coverage(df: pd.DataFrame) -> list[tuple[dt.date, dt.date]]:
     """Day ranges the loaded exports cover: each file's first to last day, merged where they touch.
 
     Two exports with months between them leave a gap that no file describes; counting those days
-    as zero tickets would invent a drop and inflate any release measured across it.
+    as zero tickets would invent a drop and inflate any release measured across it. Ranges with only
+    a weekend between them count as touching. Pass the rows before duplicates across files are
+    dropped (load_exports keeps that result in LoadReport.coverage): after the drop an overlapping
+    file seems to start at its first ticket the other file did not have.
     """
     if df.empty:
         return []
@@ -50,7 +53,8 @@ def coverage(df: pd.DataFrame) -> list[tuple[dt.date, dt.date]]:
              if 'source_file' in df else [(day.min(), day.max())])
     out: list[list[dt.date]] = []
     for lo, hi in sorted(spans):
-        if out and lo <= out[-1][1] + dt.timedelta(days=1):
+        if out and (lo <= out[-1][1] + dt.timedelta(days=1)
+                    or np.busday_count(out[-1][1] + dt.timedelta(days=1), lo) == 0):
             out[-1][1] = max(out[-1][1], hi)
         else:
             out.append([lo, hi])

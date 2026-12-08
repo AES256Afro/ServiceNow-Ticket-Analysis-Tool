@@ -155,7 +155,11 @@ def data() -> pd.DataFrame | None:
 def coverage() -> list:
     """Day ranges the loaded exports cover (all platforms, no filters); see releases.coverage."""
     df = data()
-    return coverage_of(df) if df is not None else []
+    if df is None:
+        return []
+    # The load report's ranges are taken before duplicates are dropped; a report cached by an
+    # older version has none, and the loaded rows are the next best thing.
+    return getattr(st.session_state.get('report'), 'coverage', None) or coverage_of(df)
 
 
 def require_data() -> pd.DataFrame:

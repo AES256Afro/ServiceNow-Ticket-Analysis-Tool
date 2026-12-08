@@ -31,7 +31,8 @@ class LoadReport:
     unparsed_dates: int = 0
     duplicate_numbers: list[str] = field(default_factory=list)
     rows_without_asset: int = 0
-    gaps: list = field(default_factory=list)   # (first, last) missing day between files' date ranges
+    coverage: list = field(default_factory=list)   # (first, last) day ranges the files cover, see releases.coverage
+    gaps: list = field(default_factory=list)       # (first, last) missing day between those ranges
 
     @property
     def ok(self) -> bool:
@@ -192,6 +193,9 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     df = normalize(pd.concat(frames, ignore_index=True))
     rep.unparsed_dates = int(df['Created'].isna().sum())
     df = df[df['Created'].notna()]
+    rep.coverage = coverage(df)
+    rep.gaps = [(hi + dt.timedelta(days=1), lo - dt.timedelta(days=1))
+                for (_, hi), (lo, _) in zip(rep.coverage, rep.coverage[1:])]
     # Blank numbers are not one ticket repeated; keep them all.
     dup_mask = df['Number'].duplicated(keep='first') & (df['Number'] != '')
     rep.duplicate_numbers = sorted(df.loc[dup_mask, 'Number'].unique().tolist())
@@ -201,6 +205,4 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     if not len(df):
         return None, rep  # rep.problems() says "no rows loaded"
     rep.date_min, rep.date_max = df['Created'].min(), df['Created'].max()
-    cov = coverage(df)
-    rep.gaps = [(hi + dt.timedelta(days=1), lo - dt.timedelta(days=1)) for (_, hi), (lo, _) in zip(cov, cov[1:])]
     return df, rep

@@ -56,6 +56,15 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
     else:
         part = df['partial'] if 'partial' in df else pd.Series(False, index=df.index)
         full = df[~part]
+        step = {'week': pd.Timedelta(days=7), 'month': pd.Timedelta(days=31)}.get(x)
+        if step is not None and len(full) > 1:
+            # Break the line where periods are missing (no file covers them, or only partly), so a
+            # straight segment never stands in for weeks that were not measured.
+            jump = pd.to_datetime(full[x]).diff() > step
+            if jump.any():
+                gaps = full.loc[jump, [x]].assign(**{y: None})
+                gaps[x] = pd.to_datetime(gaps[x]) - pd.Timedelta(days=1)
+                full = pd.concat([full[[x, y]], gaps[[x, y]]]).sort_values(x)
         fig = go.Figure(go.Scatter(x=full[x], y=full[y], mode='lines+markers', line_color=BAR, name='full period',
                                    hovertemplate='%{x|%d %b %Y}: %{y}<extra></extra>'))
         if part.any():

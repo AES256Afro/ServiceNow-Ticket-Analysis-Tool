@@ -15,6 +15,7 @@ def methodology_note(ctx: ExportContext) -> str:
 
 - Rules version: {m['rules_version']}
 - Data window: {m['data_window']} ({m['rows_in_window']} of {m['rows_loaded']} loaded tickets)
+- Days no loaded file covers (left out of trends and release phases): {'; '.join(m['data_gaps'])}
 - Filters applied: {escape('; '.join(m['filters']), links_only=True)}
 - Generated: {m['generated']}
 

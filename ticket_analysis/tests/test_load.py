@@ -205,3 +205,48 @@ def test_gap_between_files_is_not_zero_tickets(example_rules):
     weekly = ExportContext.build(out, info, example_rules).aggregate_tables()['Weekly trend']
     weeks = pd.to_datetime(weekly['week'])
     assert not ((weeks > '2031-04-07') & (weeks < '2031-09-22')).any()
+
+
+def _split_load(raw, before, after_from, rules):
+    created = pd.to_datetime(raw['Created'], format='mixed')
+    a, b = raw[created < before], raw[created >= after_from]
+    df, rep = load_exports([('a.xlsx', _xlsx(a)), ('b.xlsx', _xlsx(b))])
+    out, info = analyze(df, rules, rep.files)
+    return out, info, rep
+
+
+def test_overlapping_files_have_no_false_gap(example_rules):
+    from ticket_analysis.pipeline.releases import release_impact
+    raw = pd.read_excel(EXPORT, dtype=str)
+    created = pd.to_datetime(raw['Created'], format='mixed')
+    raw = raw[created.dt.date != pd.Timestamp('2031-07-04').date()]
+    one, rep1 = load_exports([('all.xlsx', _xlsx(raw))])
+    out1, _ = analyze(one, example_rules)
+    out2, _, rep2 = _split_load(raw, '2031-07-05', '2031-06-15', example_rules)
+    assert rep2.gaps == [] and rep2.coverage == rep1.coverage
+    rel = [{'name': 'R', 'start': '2031-07-14', 'rollout_business_days': 5}]
+    mac1, mac2 = out1[out1['platform'] == 'macOS'], out2[out2['platform'] == 'macOS']
+    assert release_impact(mac1, rel, data_range=rep1.coverage).equals(
+        release_impact(mac2, rel, data_range=rep2.coverage))
+
+
+def test_weekend_only_gap_is_not_a_gap(example_rules):
+    raw = pd.read_excel(EXPORT, dtype=str)
+    _, _, rep = _split_load(raw, '2031-06-07', '2031-06-09', example_rules)
+    assert rep.gaps == [] and len(rep.coverage) == 1
+    assert not any('no file covers' in w for w in rep.warnings())
+
+
+def test_exports_name_the_gap(example_rules):
+    from ticket_analysis.app.charts import trend as chart
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.methodology import methodology_note
+    from ticket_analysis.export.static_html import build_snapshot
+    from ticket_analysis.pipeline import metrics as M
+    raw = pd.read_excel(EXPORT, dtype=str)
+    out, info, rep = _split_load(raw, '2031-04-01', '2031-10-01', example_rules)
+    ctx = ExportContext.build(out, info, example_rules, data_range=rep.coverage)
+    gap = f'{rep.gaps[0][0]} to {rep.gaps[0][1]}'
+    assert gap in methodology_note(ctx) and gap in build_snapshot(ctx)
+    wk = M.trend(ctx.mac, 'week', start=ctx.start, end=ctx.end, ranges=rep.coverage)
+    assert any(v is None for v in chart(wk, 'week').data[0].y)

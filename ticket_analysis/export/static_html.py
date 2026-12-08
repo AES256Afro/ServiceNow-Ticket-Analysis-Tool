@@ -197,6 +197,7 @@ def build_snapshot(ctx: ExportContext) -> str:
 <h1>Helpdesk ticket analysis: snapshot</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
 {fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {meth['generated']} · read-only, aggregates only</p>
+{'' if meth['data_gaps'] == ['none'] else '<p class="meta">No loaded file covers ' + esc('; '.join(meth['data_gaps'])) + ': those days are left out of trends and release phases.</p>'}
 <section class="tiles" aria-label="Key figures">{tiles}</section>
 
 <h2 id="themes">Mac themes</h2>

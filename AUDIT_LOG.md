@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #24
+Current category / sweep: code quality #31
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -118,6 +118,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 29 | 2 | 2 | 0 | no |
 | 2 | bugs | 23 | 2 | 2 | 0 | no |
 | 2 | code quality | 30 | 2 | 2 | 0 | no |
+| 2 | bugs | 24 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -584,6 +585,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - phase_days kept data_start/data_end after ec38f9a moved every caller to ranges=; two ways to trim the same phases. Removed the unused pair; ranges is the one input, documented with what happens without it.
 - The rewritten docstring line ran past 120 characters; rewrapped.
 - Rest of ec38f9a reviewed (coverage merge of touching ranges, as_ranges accepting one pair or a list, trend coverage, load-report gaps); lint clean. Correction: 17 older lines across 8 files run to 121-130 characters; the project sets no line length (no pyproject or ruff config), so they are left as they are.
+
+### S2 bugs #24
+- Coverage was computed after duplicates across files were dropped, so an overlapping second file seemed to start at its first ticket the first file lacked; a quiet day between could read as uncovered (release R baseline 19 days, +0.6%/1 instead of +5.9%/6). load_exports now computes LoadReport.coverage and gaps before the duplicate drop; the app (state.coverage reads the report) and the CLI (_load returns it) pass that coverage on. Test test_overlapping_files_have_no_false_gap.
+- A gap of only a weekend warned and made the week and month partial. coverage() treats ranges with no business day between them as touching. Test test_weekend_only_gap_is_not_a_gap.
+- The trend chart's full-period line ran straight across a gap. charts.trend breaks the line where consecutive full periods are more than a week (or month) apart; the Overview caption says open circles can also mean the files only partly cover a week.
+- The workbook, snapshot and methodology note did not say which days no file covers. ExportContext.methodology has data_gaps (workbook Methodology sheet); the note lists them and the snapshot shows a line when there are any. Test test_exports_name_the_gap.
 
 ## Plan and milestones
 
