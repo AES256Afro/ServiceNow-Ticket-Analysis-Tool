@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 54
+Current category / sweep: code quality 61
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -178,6 +178,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 59 | 0 | 0 | 0 | yes |
 | 2 | bugs | 53 | 4 | 4 | 0 | no |
 | 2 | code quality | 60 | 0 | 0 | 0 | yes |
+| 2 | bugs | 54 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1007,6 +1008,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #60
 - Reviewed 95e1aee. The tests that still set state.CACHE_DIR to their own tmp_path keep doing so on purpose: they count or prune entries and need an empty folder, while the autouse fixture only keeps everything else off the real cache. Wording, README line and generator change read cleanly. Nothing to change.
+
+### S2 bugs #54
+- Cache pickles (last_files.pkl and result caches) were unpickled without checking who owns them. A pickle planted in a shared or group-writable cache folder ran code when Load data opened. `_read_private` now opens with O_NOFOLLOW and reads only a regular file owned by this user, with no group or other bits, inside a folder that is also private and owned. Anything else counts as a miss. Tests plant a payload in a 0777 folder, a 0666 file and through a symlink, and check that it never runs.
+- A rules file that was not UTF-8, or YAML nested deeply enough to raise RecursionError, crashed the app and the CLI with a traceback. Both now raise RulesError with a plain message. Rule files are also written as UTF-8 explicitly, so reads and writes agree on every platform.
+- A FIFO named like a rule file (for example mobile.yaml) blocked load_rules forever. Rule and changelog reads now go through `_read_rule_file`, which requires a regular file and caps it at 2 MB. Loading an archived version in Rule tuning reports a read error on screen instead of crashing.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

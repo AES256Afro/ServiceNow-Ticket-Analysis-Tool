@@ -5,6 +5,7 @@ import hashlib
 import os
 import pickle
 import shutil
+import stat
 import tempfile
 import time
 from pathlib import Path
@@ -60,14 +61,16 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
     key = _cache_key(files, rules)
     path = CACHE_DIR / f'{key}.pkl'
     if path.exists():
-        path.touch()  # recently used entries survive pruning
         try:
-            with open(path, 'rb') as fh:
-                return pickle.load(fh)
+            hit = _read_private(path)
         # A cut-off, foreign, outdated or bit-flipped pickle can fail inside pandas' own unpickling with almost
         # any exception (KeyError, AssertionError, NotImplementedError among them); it is a cache, so recompute.
         except Exception:
+            hit = None
             path.unlink(missing_ok=True)  # damaged entry: compute again rather than fail on every load
+        if hit is not None:
+            path.touch()  # recently used entries survive pruning
+            return hit
     df, rep = load_exports(files)
     if df is None:
         return None, None, rep
@@ -137,10 +140,34 @@ def last_files() -> list[tuple[str, bytes]] | None:
     if not path.exists():
         return None
     try:
-        with open(path, 'rb') as fh:
-            return pickle.load(fh)
+        return _read_private(path)
     except Exception:  # damaged like a cache entry above; the user just picks the files again
         return None
+
+
+def _read_private(path: Path):
+    """Unpickle a cache file, or None when it may not be the app's own.
+
+    Unpickling runs code, so only a regular file in a folder that both belong to this user and that no one else
+    can write is read: a project folder that is shared, synced or copied from someone else could otherwise
+    plant a file that runs on opening Load data.
+    """
+    uid = os.geteuid() if hasattr(os, 'geteuid') else None
+    folder = os.lstat(CACHE_DIR)
+    if not stat.S_ISDIR(folder.st_mode) or not _owned_private(folder, uid):
+        return None
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+    with os.fdopen(fd, 'rb') as fh:
+        info = os.fstat(fh.fileno())
+        if not stat.S_ISREG(info.st_mode) or not _owned_private(info, uid):
+            return None
+        return pickle.load(fh)
+
+
+def _owned_private(st: os.stat_result, uid: int | None) -> bool:
+    if uid is None:  # Windows: no POSIX owner or mode bits to check
+        return True
+    return st.st_uid == uid and not st.st_mode & 0o077
 
 
 def set_data(df, info, rep, files) -> None:

@@ -165,10 +165,14 @@ def render():
             h2.write('')
             if h2.button('Load this version into the draft',
                          help='Preview it here, then save it under a new version name to roll back.'):
-                st.session_state['draft_texts'] = history_texts(state.rules_dir(), old)
-                _reset_editors()
-                st.session_state['rt_flash'] = f'Version {old} loaded into the draft.'
-                st.rerun()
+                try:
+                    st.session_state['draft_texts'] = history_texts(state.rules_dir(), old)
+                except (RulesError, OSError) as e:
+                    st.error(f'Version {old} could not be read: {e}')
+                else:
+                    _reset_editors()
+                    st.session_state['rt_flash'] = f'Version {old} loaded into the draft.'
+                    st.rerun()
 
     with t_spot:
         st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '

@@ -83,6 +83,7 @@ def test_save_new_version_keeps_history(tmp_path):
 
 
 def test_history_texts_round_trip(tmp_path, package_rules):
+    from ticket_analysis import DEFAULT_RULES_DIR
     dest = tmp_path / 'rules'
     save_rules(package_rules.texts, dest, 'v1')
     save_rules(package_rules.texts, dest, 'v2')
@@ -92,6 +93,7 @@ def test_history_texts_round_trip(tmp_path, package_rules):
 
 
 def test_version_quoted_and_optional_file_removed(tmp_path, package_rules):
+    from ticket_analysis import DEFAULT_RULES_DIR
     dest = tmp_path / 'rules'
     save_rules(package_rules.texts, dest, '1.1')
     no_mobile = {k: v for k, v in package_rules.texts.items() if k != 'mobile'}
@@ -462,3 +464,44 @@ def test_rollout_length_must_be_a_whole_number(package_rules, value):
     texts['releases'] = yaml.safe_dump(rel, sort_keys=False)
     with pytest.raises(RulesError, match='rollout_business_days'):
         rules_from_texts(texts)
+
+
+def _copy_rules(tmp_path):
+    from ticket_analysis import DEFAULT_RULES_DIR
+    dest = tmp_path / 'rules'
+    shutil.copytree(DEFAULT_RULES_DIR, dest, ignore=shutil.ignore_patterns('history', 'changelog.yaml'))
+    return dest
+
+
+def test_non_utf8_rule_file_is_a_rules_error(tmp_path):
+    from ticket_analysis.pipeline.rules import RulesError, load_rules
+    d = _copy_rules(tmp_path)
+    (d / 'tags.yaml').write_bytes((d / 'tags.yaml').read_bytes() + '# caf\xe9\n'.encode('latin-1'))
+    with pytest.raises(RulesError, match='UTF-8'):
+        load_rules(d)
+
+
+def test_deeply_nested_rule_file_is_a_rules_error(tmp_path):
+    from ticket_analysis.pipeline.rules import RulesError, rules_from_texts
+    texts = {n: 'version: x\n' for n in ('themes', 'tags', 'subthemes', 'releases')}
+    texts['tags'] = '[' * 20000 + ']' * 20000
+    with pytest.raises(RulesError):
+        rules_from_texts(texts)
+
+
+def test_fifo_rule_file_is_refused_without_blocking(tmp_path):
+    import os
+    from ticket_analysis.pipeline.rules import RulesError, load_rules
+    d = _copy_rules(tmp_path)
+    (d / 'mobile.yaml').unlink(missing_ok=True)
+    os.mkfifo(d / 'mobile.yaml')
+    with pytest.raises(RulesError, match='not a regular file'):
+        load_rules(d)
+
+
+def test_oversized_rule_file_is_refused(tmp_path, monkeypatch):
+    from ticket_analysis.pipeline import rules
+    d = _copy_rules(tmp_path)
+    monkeypatch.setattr(rules, 'MAX_RULE_BYTES', 10)
+    with pytest.raises(rules.RulesError, match='larger than'):
+        rules.load_rules(d)

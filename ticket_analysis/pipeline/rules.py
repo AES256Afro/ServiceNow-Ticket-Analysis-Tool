@@ -17,6 +17,8 @@ OPTIONAL_FILES = ('mobile',)
 VERSION_LINE = re.compile(r'^version:.*$', re.MULTILINE)
 # Starts with a letter or digit: '.' or '..' would name history/ itself or its parent.
 VERSION_RE = re.compile(r'\w[\w.\-]*')
+# The shipped rule files are a few kilobytes; a cap keeps a stray export or log in the folder from filling memory.
+MAX_RULE_BYTES = 2_000_000
 
 
 class RulesError(ValueError):
@@ -219,6 +221,8 @@ def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
             docs[name] = yaml.safe_load(texts[name]) or {}
         except yaml.YAMLError as e:
             raise RulesError(f'{name}.yaml: {e}') from e
+        except RecursionError:
+            raise RulesError(f'{name}.yaml is nested too deeply to read') from None
     r = Rules(**docs, texts=dict(texts), source=source)
     problems = validate(r) or _trial_run(r)
     if problems:
@@ -251,8 +255,24 @@ def load_rules(path: str | Path) -> Rules:
     d = Path(path)
     if not d.is_dir():
         raise RulesError(f'rules folder not found: {d}')
-    texts = {n: (d / f'{n}.yaml').read_text() for n in REQUIRED_FILES + OPTIONAL_FILES if (d / f'{n}.yaml').exists()}
-    return rules_from_texts(texts, source=str(d))
+    return rules_from_texts(_read_folder(d), source=str(d))
+
+
+def _read_folder(d: Path) -> dict[str, str]:
+    return {n: _read_rule_file(d / f'{n}.yaml') for n in REQUIRED_FILES + OPTIONAL_FILES if (d / f'{n}.yaml').exists()}
+
+
+def _read_rule_file(path: Path) -> str:
+    """Text of one rule or changelog file, refusing what is not a small UTF-8 regular file."""
+    # Checked before opening: a FIFO or device named like a rule file would block the read forever.
+    if not path.is_file():
+        raise RulesError(f'{path.name} is not a regular file')
+    if path.stat().st_size > MAX_RULE_BYTES:
+        raise RulesError(f'{path.name} is larger than {MAX_RULE_BYTES:,} bytes')
+    try:
+        return path.read_text(encoding='utf-8')
+    except UnicodeDecodeError:
+        raise RulesError(f'{path.name} is not UTF-8 text; save it as UTF-8') from None
 
 
 def set_version(text: str, version: str) -> str:
@@ -280,16 +300,20 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     # Read before anything is written: a changelog that cannot take the entry must not leave the folder saved
     # at a version the log never mentions.
     log_path = dest / 'changelog.yaml'
-    old_log = log_path.read_text() if log_path.exists() else None
+    old_log = _read_rule_file(log_path) if log_path.exists() else None
     try:
         log = (yaml.safe_load(old_log) if old_log is not None else None) or []
-    except yaml.YAMLError as e:
+    except (yaml.YAMLError, RecursionError) as e:
         raise RulesError(f'changelog.yaml cannot be read ({type(e).__name__}); fix or move it first') from None
     if not isinstance(log, list):
         raise RulesError('changelog.yaml is not a list of entries; fix or move it first')
     old_version = None
     if (dest / 'themes.yaml').exists():
-        old_version = str(yaml.safe_load((dest / 'themes.yaml').read_text()).get('version'))
+        try:
+            current = yaml.safe_load(_read_rule_file(dest / 'themes.yaml'))
+        except (yaml.YAMLError, RecursionError):
+            current = None
+        old_version = str(current.get('version')) if isinstance(current, dict) else ''
         if not VERSION_RE.fullmatch(old_version):
             raise RulesError(f'current version {old_version!r} cannot name a history folder; fix themes.yaml first')
         if base_version is not None and old_version != str(base_version):
@@ -334,7 +358,7 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
             target = _write_target(dest / name)
             fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f'.{target.name}.', suffix='.tmp')
             temps.append((Path(tmp), target, name))
-            with os.fdopen(fd, 'w') as f:
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 f.write(text)
             # mkstemp makes the file 0600; a rules folder shared with other accounts must stay readable to them.
             os.chmod(tmp, _mode_for(target))
@@ -419,8 +443,7 @@ def _restore(dest: Path, backup: Path | None, changed: list[str], old_log: str |
 
 def history_texts(dest: str | Path, version: str) -> dict[str, str]:
     """Rule file texts of an archived version, for loading back into a draft."""
-    d = Path(dest) / 'history' / version
-    return {n: (d / f'{n}.yaml').read_text() for n in REQUIRED_FILES + OPTIONAL_FILES if (d / f'{n}.yaml').exists()}
+    return _read_folder(Path(dest) / 'history' / version)
 
 
 def history_versions(dest: str | Path) -> list[str]:

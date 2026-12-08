@@ -447,3 +447,41 @@ def test_export_with_no_tickets_offers_nothing_to_build():
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert not [b for b in at.button if b.label.startswith('Build')]
+
+
+class _Plant:
+    def __reduce__(self):
+        import os
+        return (os.system, ('touch "$PLANT_MARK"',))
+
+
+@pytest.mark.parametrize('how', ['open_folder', 'open_file', 'link'])
+def test_cache_pickles_are_read_only_when_private(tmp_path, monkeypatch, how):
+    import os
+    import pickle
+    from ticket_analysis.app import state
+    cache, mark = tmp_path / 'cache', tmp_path / 'PWNED'
+    cache.mkdir(mode=0o700)
+    monkeypatch.setattr(state, 'CACHE_DIR', cache)
+    monkeypatch.setenv('PLANT_MARK', str(mark))
+    target = cache / state.LAST
+    if how == 'link':
+        real = tmp_path / 'elsewhere.pkl'
+        real.write_bytes(pickle.dumps(_Plant()))
+        real.chmod(0o600)
+        target.symlink_to(real)
+    else:
+        target.write_bytes(pickle.dumps(_Plant()))
+        target.chmod(0o666 if how == 'open_file' else 0o600)
+        if how == 'open_folder':
+            cache.chmod(0o777)
+    assert state.last_files() is None
+    assert not mark.exists()
+    cache.chmod(0o700)
+
+
+def test_private_cache_pickle_still_reads(tmp_path, monkeypatch):
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / 'cache')
+    state.remember_files([('a.xlsx', b'x')])
+    assert state.last_files() == [('a.xlsx', b'x')]
