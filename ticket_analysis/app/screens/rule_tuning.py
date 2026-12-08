@@ -8,7 +8,8 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from ...pipeline.rules import RulesError, history_texts, history_versions, rules_from_texts, save_rules
+from ...pipeline.rules import (RulesError, history_texts, history_versions, rules_from_texts, save_rules,
+                               set_version)
 from ...pipeline.privacy import scrub_frame
 from ...pipeline.run import analyze
 from .. import state
@@ -67,7 +68,9 @@ def render():
     rules = state.current_rules()
     draft = _draft()
     gen = st.session_state.get('editor_gen', 0)
-    changed = [n for n in FILES if draft.get(n) != rules.texts.get(n)]
+    # A version loaded from history differs from the live files in its version line alone; that is not a change.
+    changed = [n for n in FILES
+               if (set_version(draft[n], rules.version) if n in draft else None) != rules.texts.get(n)]
     st.write(f'Current rules version **{rules.version}** in `{rules.source}`. '
              + (f'Draft changes in: **{", ".join(changed)}**.' if changed else 'No draft changes.'))
 

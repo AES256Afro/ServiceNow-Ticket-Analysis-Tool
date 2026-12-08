@@ -505,3 +505,22 @@ def test_one_day_window_keeps_the_next_day_out_of_its_baseline():
     assert ph['baseline'] == [dt.date(2031, 3, 5), dt.date(2031, 3, 6), dt.date(2031, 3, 7)]
     row = release_impact(df, [rel], baseline_days=3, after_days=3).iloc[0]
     assert row['excess_tickets'] == 0
+
+
+@pytest.mark.parametrize('notes, want', [
+    ('Followed Knowledge article KB0012345.', (('KB0012345', ''),)),
+    ('(Knowledge article KB0012345)', (('KB0012345', ''),)),
+    ('Knowledge article KB0012345, then reset keychain', (('KB0012345', ''),)),
+    ('Used Knowledge article KB1.\nKnowledge article KB1: Real Title', (('KB1', 'Real Title'),)),
+    ('Knowledge article KB3:\n  Next line title', (('KB3', 'Next line title'),)),
+    ('Knowledge article KB4\nNext line title', (('KB4', 'Next line title'),)),
+    ('Knowledge article KB5: Title\rnext note line', (('KB5', 'Title'),)),
+])
+def test_kb_title_follows_a_colon_or_a_line_break(notes, want):
+    assert knowledge_articles(notes) == want
+
+
+def test_long_word_at_either_end_of_the_text_is_kept_whole():
+    t = Tagger({'tags': {'k': 'keychain'}})
+    assert t('keychain ' + 'z' * 70)[1]['k'] == 'keychain ' + 'z' * 70
+    assert t('w' * 70 + ' keychain')[1]['k'] == 'w' * 70 + ' keychain'

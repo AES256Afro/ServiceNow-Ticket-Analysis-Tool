@@ -494,3 +494,20 @@ def test_cache_folder_can_be_moved_by_environment(tmp_path):
                          env={'TICKET_ANALYSIS_CACHE': str(tmp_path), 'PYTHONPATH': '.'},
                          capture_output=True, text=True, check=True)
     assert out.stdout.strip() == str(tmp_path)
+
+
+def test_repeat_devices_says_no_mac_tickets_when_others_match():
+    at = AppTest.from_function(_screen, args=('repeat_devices', {'f_platform': ['mobile']}), default_timeout=60)
+    at.run()
+    assert any('No Mac tickets match' in w.value for w in at.warning)
+
+
+def test_old_version_in_draft_lists_only_files_that_differ():
+    from ticket_analysis.app.state import current_rules
+    from ticket_analysis.pipeline.rules import set_version
+    texts = {n: set_version(t, 'older-1') for n, t in current_rules().texts.items()}
+    texts['themes'] += '\n# changed\n'
+    at = AppTest.from_function(_screen, args=('rule_tuning', {'draft_texts': texts}), default_timeout=60)
+    at.run()
+    line = next(m.value for m in at.markdown if 'Draft changes in' in m.value)
+    assert '**themes**' in line

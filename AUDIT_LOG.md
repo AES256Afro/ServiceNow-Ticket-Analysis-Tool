@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 73
+Current category / sweep: code quality 81
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -217,6 +217,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 79 | 8 | 8 | 0 | no |
 | 2 | bugs | 72 | 2 | 2 | 0 | no |
 | 2 | code quality | 80 | 12 | 10 | 0 | no |
+| 2 | bugs | 73 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1366,6 +1367,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - tag_rates names its group column once; add_repeat_flags docstring says the column name stays repeat_30d
 - Not changed: _free_days double reverse (correct, optional); window count kept beside _rate because excess uses the integer count
 - 861 tests pass; check PASS
+
+### S2 bugs #73
+- KB titles: KB_RE took the rest of the sentence or punctuation as the title ('KB0012345.' gave '.', 'KB0012345, then reset keychain' gave ', then reset keychain'), splitting one article into several rows in kb_table and the workbook, and a junk title blocked the real one cited later. A title now needs a colon or a line break; lone CR counts as a line break. Tests added
+- Rule tuning: loading an old version listed every file as a draft change because the version line differs; the version line is now ignored in that comparison (a file missing from the draft still counts). App test added
+- Repeat devices: with a non-Mac platform filter and the default macOS radio, the screen said no tickets match while the sidebar showed matches; it now says no Mac tickets match and points to All. App test added
+- Evidence snippets: a long word at the start of a text was dropped while one at the end was kept; both ends now keep the word when the text edge is within reach. Test added
+- Checked clean via AppTest: all 8 screens under every platform filter, single-day windows, window days 1 and 260, cross-screen numbers, zero-ticket themes, rule tuning save and load; template-only notes, NaN close notes, 200k-char cells, CRLF, non-string cells
+- 872 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
