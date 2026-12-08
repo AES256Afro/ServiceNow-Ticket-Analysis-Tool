@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 60
+Current category / sweep: bugs 54
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -177,6 +177,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 52 | 2 | 2 | 0 | no |
 | 2 | code quality | 59 | 0 | 0 | 0 | yes |
 | 2 | bugs | 53 | 4 | 4 | 0 | no |
+| 2 | code quality | 60 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1003,6 +1004,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - README timing said 6,000 rows classify in 0.3 s; it is about 0.8 s since evidence context is scrubbed, and 12,000 rows about 2.5 s.
 - synthetic_data generator crashed when --out did not exist; it creates the folder.
 - 420 tests pass, check passes.
+
+### S2 code quality #60
+- Reviewed 95e1aee. The tests that still set state.CACHE_DIR to their own tmp_path keep doing so on purpose: they count or prune entries and need an empty folder, while the autouse fixture only keeps everything else off the real cache. Wording, README line and generator change read cleanly. Nothing to change.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
