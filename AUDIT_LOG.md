@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 70
+Current category / sweep: bugs 63
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -196,6 +196,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 61 | 5 | 5 | 0 | no |
 | 2 | code quality | 69 | 2 | 2 | 0 | no |
 | 2 | bugs | 62 | 5 | 4 | 0 | no |
+| 2 | code quality | 70 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1131,6 +1132,11 @@ Review of the bugs 61 narrowing for holes it opened.
 - Not fixed, low risk: deny-listed words used as a real domain (SAM\jsmith, WORKGROUP\jsmith) and dotted internal domains without a public suffix (corp.contoso\jsmith). Lower- and mixed-case NetBIOS domains (contoso\jsmith) were never caught; covering them would bring back path false positives. These stay with plan M2 (names).
 - All new patterns are linear on 32k-character cells (under 0.02 s). Every over-redaction case fixed in bugs 61 still passes.
 
+### S2 code quality #70
+- The README's scrub list stopped at the bugs 60 patterns. It now names Basic authorization values, "secret:" values and user names after /user:, and the paragraph is re-wrapped.
+- Bugs 62 left three account forms to name scrubbing, but plan M2 did not say so. M2's tasks now list lower- and mixed-case NetBIOS domains, deny-listed words used as a domain, and dotted internal domains without a public suffix.
+- Markdown only. Tests were not re-run; the code is unchanged since bugs 62 (536 passed, check passes).
+
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
 
@@ -1141,6 +1147,8 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
 - [ ] M2 Person-name scrubbing in exports
   - Goal: names in descriptions and close notes ("Thanks, Jane Smith") do not reach exports.
   - Tasks: scrub signature and greeting lines and "Caller:"/"Contact:" fields in evidence text; tests on synthetic rows.
+    Also the account forms bugs 62 left: lower- or mixed-case NetBIOS domains (contoso\jsmith), deny-listed words used
+    as a domain (SAM\jsmith), dotted internal domains without a public suffix (corp.contoso\jsmith).
   - Done when: the privacy export test covers names, and `check` still equals the reference.
 - [ ] M3 Day-first date detection per file
   - Goal: a file written dd/mm/yyyy loads with the right dates.
