@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: quality of life #9
+Current category / sweep: function #9
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -51,6 +51,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 8 | 1 | 1 | 0 | no |
 | 1 | usability | 8 | 0 | 0 | 0 | yes |
 | 1 | design | 9 | 1 | 1 | 0 | no |
+| 1 | quality of life | 9 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -195,6 +196,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 design #9
 - Export: three side-by-side columns wrapped the headings ("Static / snapshot", "Methodology / note") and left the buttons at different heights at 1024 px. Each output is now a full-width bordered card (heading, one-line caption, button).
 - Reopen-last-files checked in the browser after a page reload: data back in one click.
+
+### S1 quality of life #9
+- Clean (third clean in a row: QoL retired). Walked the Export cards, reopen path and explorer once more.
 
 ## Plan and milestones
 
