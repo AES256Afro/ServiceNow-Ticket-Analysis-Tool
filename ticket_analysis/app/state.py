@@ -58,7 +58,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
     df, rep = load_exports(files)
     if df is None:
         return None, None, rep
-    out, info = analyze(df, rules)
+    out, info = analyze(df, rules, rep.files)
     out = M.add_repeat_flags(out)
     _write_private(path, (out, info, rep))
     prune_cache()

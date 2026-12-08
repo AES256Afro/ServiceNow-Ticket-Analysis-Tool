@@ -51,7 +51,10 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
                          'subtheme': subs, 'mobile_theme': mthemes}, index=df.index)
 
 
-def analyze(df: pd.DataFrame, rules: Rules) -> tuple[pd.DataFrame, RunInfo]:
+def analyze(df: pd.DataFrame, rules: Rules,
+            source_files: list[str] | None = None) -> tuple[pd.DataFrame, RunInfo]:
+    """source_files: every loaded file (the load report's list). Taken from the surviving rows when not
+    given, which leaves out a file whose rows were all duplicates of another's."""
     t0 = time.perf_counter()
     out = df.copy()
     out[['platform', 'theme', 'theme_basis', 'subtheme', 'mobile_theme']] = classify_themes(out, rules)
@@ -73,5 +76,6 @@ def analyze(df: pd.DataFrame, rules: Rules) -> tuple[pd.DataFrame, RunInfo]:
     out['month'] = out['Created'].dt.to_period('M').dt.start_time
     info = RunInfo(rules_version=rules.version, rows=len(out), template_lines=len(tmpl),
                    template_lines_removed=cleaner.lines_removed, seconds=round(time.perf_counter() - t0, 2),
-                   source_files=sorted(out['source_file'].unique().tolist()) if 'source_file' in out else [])
+                   source_files=list(source_files) if source_files is not None else
+                   sorted(out['source_file'].unique().tolist()) if 'source_file' in out else [])
     return out, info

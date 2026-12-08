@@ -23,7 +23,7 @@ def _load(args):
         sys.exit('cannot analyze: ' + '; '.join(rep.problems()))
     for w in rep.warnings():
         print('warning:', w, file=sys.stderr)
-    out, info = analyze(df, rules)
+    out, info = analyze(df, rules, rep.files)
     return out, info, rules
 
 

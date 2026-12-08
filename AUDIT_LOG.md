@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #12
+Current category / sweep: code quality #19
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -94,6 +94,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 17 | 2 | 2 | 0 | no |
 | 2 | bugs | 11 | 2 | 2 | 0 | no |
 | 2 | code quality | 18 | 0 | 0 | 0 | yes |
+| 2 | bugs | 12 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -438,6 +439,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #18
 - Reviewed the bugs #11 changes (cache key order, same-name renaming) and the AST lint: nothing to change. Clean (1 of 3).
+
+### S2 bugs #12
+- RunInfo.source_files came from the rows left after de-duplication, so a file wholly covered by another (overlapping monthly exports) vanished from the methodology note, workbook, snapshot and Export caption while the Load screen listed it. analyze() takes the load report's file list; the app, CLI and check pass it.
+- Round 12 also ran seed 1234 (9,000 rows) and seed 11 (12,000 rows, the HANDOFF 10 regenerate test): all thresholds pass, release excess within tolerance, 1.3 s load and classify; a split into two same-name halves gives the single-file counts; HANDOFF 4-10 read against the code with nothing else unmet.
+- 1 test added (115 total).
 
 ## Plan and milestones
 

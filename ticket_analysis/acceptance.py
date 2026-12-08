@@ -92,7 +92,7 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
     df, rep = load_exports([str(p) for p in export])
     if df is None:
         raise SystemExit('cannot analyze: ' + '; '.join(rep.problems()))
-    out, info = analyze(df, rules)
+    out, info = analyze(df, rules, rep.files)
     truth_df = pd.read_csv(truth, dtype=str).fillna('')
     res = score(out, rules, truth_df, json.loads(Path(expected).read_text()), info.template_lines)
     res['seconds'] = info.seconds

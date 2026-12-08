@@ -114,3 +114,10 @@ def test_same_name_uploads_are_kept_apart():
     df, rep = load_exports([('a.xlsx', _xlsx(a)), ('a.xlsx', _xlsx(b))])
     assert rep.rows_per_file == {'a.xlsx': 10, 'a.xlsx (2)': 15}
     assert sorted(df['source_file'].unique()) == ['a.xlsx', 'a.xlsx (2)']
+
+
+def test_fully_duplicated_file_still_listed_as_a_source(package_rules):
+    raw = pd.read_excel(EXPORT, dtype=str).head(20)
+    df, rep = load_exports([('a.xlsx', _xlsx(raw)), ('b.xlsx', _xlsx(raw))])
+    _, info = analyze(df, package_rules, rep.files)
+    assert info.source_files == ['a.xlsx', 'b.xlsx']
