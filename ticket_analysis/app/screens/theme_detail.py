@@ -22,7 +22,7 @@ def render():
     row = M.theme_table(t).iloc[0]
     c = st.columns(5)
     c[0].metric('Tickets', f'{len(t):,}')
-    c[1].metric('Share of all filtered', f'{len(t) / len(df):.1%}')
+    c[1].metric('Share of filtered tickets', f'{len(t) / len(df):.1%}')
     c[2].metric('Escalation rate', f'{row["escalation_rate"]:.1%}')
     c[3].metric('Repeat share (30 days)', f'{row["repeat_share"]:.1%}',
                 help='Tickets whose asset had another ticket in the previous 30 days.')

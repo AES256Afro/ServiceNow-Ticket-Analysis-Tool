@@ -7,6 +7,12 @@ import streamlit as st
 from ...pipeline.privacy import scrub_frame
 from .. import state
 
+BASIS_HELP = ('Basis: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
+              'description; **keyword-long** = keyword rule on description + close notes; **none** = nothing '
+              'matched; **platform** = mobile or Windows, fixed theme.')
+LABELS = {'platform': 'Platform', 'theme': 'Theme', 'subtheme': 'Sub-theme', 'mobile_theme': 'Mobile theme',
+          'theme_basis': 'Basis', 'tags': 'Tags', 'low_info': 'Low-info', 'model': 'Model', 'asset_id': 'Asset',
+          'source_file': 'Source file'}
 SHOW = ['Number', 'Created', 'platform', 'theme', 'subtheme', 'mobile_theme', 'theme_basis', 'tags', 'low_info',
         'Short description', 'Category 3', 'Location', 'Assignment Group', 'model', 'asset_id', 'source_file']
 
@@ -62,11 +68,13 @@ def render():
                + ' ' + df['Work notes'] + ' ' + df['Additional comments'])
         df = df[hay.str.contains(q, case=False, regex=False)]
 
-    st.write(f'**{len(df):,}** tickets')
+    st.write(f'**{len(df):,}** tickets. Select a row to read its full text.')
+    st.caption(BASIS_HELP)
     view = df.sort_values('Created', ascending=False)[SHOW].copy()
     view['tags'] = view['tags'].map(', '.join)
     ev = st.dataframe(view, hide_index=True, width='stretch', height=420, on_select='rerun',
-                      selection_mode='single-row', key='ex_table')
+                      selection_mode='single-row', key='ex_table',
+                      column_config={k: st.column_config.Column(v) for k, v in LABELS.items()})
 
     scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
                            help='Replaces emails, phone numbers and ticket numbers with placeholders.')

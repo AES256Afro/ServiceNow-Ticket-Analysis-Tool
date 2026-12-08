@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: usability #1
+Current category / sweep: design #2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -21,6 +21,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | design | 1 | 4 | 4 | 0 | no |
 | 1 | quality of life | 1 | 5 | 5 | 0 | no |
 | 1 | function | 1 | 6 | 6 | 0 | no |
+| 1 | usability | 1 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -43,6 +44,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Rule tuning: the "Saved version ..." message was shown and then immediately lost to `st.rerun()`. Messages now survive the rerun.
 - Rule tuning: the keyword table and raw YAML editors kept their own edits after Apply, Save or Discard, so Discard left edited text on screen and a re-apply could add a new row twice. Editors now start again from the draft. Test: `test_discard_draft_resets_raw_editor`.
 - Cache: the `.cache` key covered the files and rules but not the code, so after an update the app could load a pickle missing new columns. The key now includes a hash of `pipeline/*.py`.
+
+### S1 usability #1
+- Load data had no orientation for a first-time user; a "How this works" panel (open until data is loaded) lists the five steps.
+- Screens opened without data showed only a sentence; they now carry a **Go to Load data** link.
+- Explorer showed basis codes (`keyword-short`, `platform`) with no key; a one-line legend now explains each.
+- Explorer columns mixed raw field names (`theme_basis`, `asset_id`, `source_file`) with export headers; they now have readable labels. The CSV keeps the raw names for scripts.
+- "Share escalated" did not say what counts as escalated; help text names the field.
+- Theme detail tile "Share of all filtered" read as a fragment; now "Share of filtered tickets".
 
 ## Plan and milestones
 

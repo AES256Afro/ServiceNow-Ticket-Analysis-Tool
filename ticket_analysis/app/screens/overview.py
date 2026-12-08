@@ -23,7 +23,8 @@ def render():
     c[2].metric('Unique Mac assets', f'{s["unique_mac_assets"]:,}')
     c[3].metric('Mobile tickets', f'{s["mobile_tickets"]:,}',
                 help=', '.join(f'{k}: {v}' for k, v in sorted(dev.items())) or None)
-    c[4].metric('Share escalated', f'{s["escalated_share"]:.1%}')
+    c[4].metric('Share escalated', f'{s["escalated_share"]:.1%}',
+                help='Tickets with a value in "Time to first escalation".')
     if dev:
         st.caption('Mobile by device: ' + ' · '.join(f'{k} {v}' for k, v in sorted(dev.items())))
 

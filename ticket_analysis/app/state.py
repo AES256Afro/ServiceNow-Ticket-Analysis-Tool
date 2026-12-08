@@ -101,7 +101,10 @@ def data() -> pd.DataFrame | None:
 def require_data() -> pd.DataFrame:
     df = data()
     if df is None:
-        st.info('Load an export on the **Load data** screen first.')
+        st.info('No data loaded yet. Load an export, or the bundled synthetic one, first.')
+        page = (st.session_state.get('pages') or {}).get('load')
+        if page is not None:
+            st.page_link(page, label='Go to Load data', icon=':material/upload_file:')
         st.stop()
     return df
 
