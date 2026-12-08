@@ -222,3 +222,16 @@ def table(df: pd.DataFrame, **kw):
     kw.setdefault('hide_index', True)
     kw.setdefault('width', 'stretch')
     return st.dataframe(df, column_config=column_config(df), **kw)
+
+
+def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, **extra) -> None:
+    """Table whose rows open the explorer: the keyboard route to the same drill a chart click gives.
+
+    Selecting a row drills with {field: row[column]} plus `extra`.
+    """
+    st.caption('Select a row to open its tickets.')
+    ev = table(df, on_select='rerun', selection_mode='single-row', key=key)
+    rows = ev.selection.rows if ev and ev.selection else []
+    if rows and rows[0] < len(df):
+        v = df.iloc[rows[0]][column or field]
+        drill('explorer', **{field: str(v)[:10] if field == 'week' else v}, **extra)

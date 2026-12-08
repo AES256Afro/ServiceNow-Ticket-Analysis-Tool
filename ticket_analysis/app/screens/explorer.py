@@ -38,8 +38,8 @@ def render():
     # A drill from the release screen targets a window that may lie outside the analysis window.
     df = state.filtered(use_window=not (drill.get('start') or drill.get('asset')))
     if drill:
-        st.info('Opened from a chart: ' + ', '.join(f'{k} = {v}' for k, v in drill.items()))
-        if st.button('Clear chart filter'):
+        st.info('Opened from another screen: ' + ', '.join(f'{k} = {v}' for k, v in drill.items()))
+        if st.button('Clear this filter'):
             st.session_state.pop('drill', None)
             st.rerun()
         df = apply_drill(df, drill)

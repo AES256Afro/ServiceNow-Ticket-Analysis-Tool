@@ -48,7 +48,7 @@ def _mac_charts(mac):
         if pts:
             state.drill('explorer', theme=pts[0]['y'])
         with st.expander('Theme table'):
-            state.table(tt)
+            state.drill_table(tt, 'ov_theme_tbl', 'theme')
     with right:
         wk = M.trend(mac, 'week', start=st.session_state['window'][0], end=st.session_state['window'][1])
         rel = state.current_rules().releases.get('releases') or []
@@ -65,7 +65,7 @@ def _mac_charts(mac):
         if pts:
             state.drill('explorer', week=str(pts[0]['x'])[:10], platform='macOS')
         with st.expander('Weekly data'):
-            state.table(wk.assign(week=wk['week'].dt.date))
+            state.drill_table(wk.assign(week=wk['week'].dt.date), 'ov_week_tbl', 'week', platform='macOS')
 
 
 
@@ -77,3 +77,5 @@ def _platforms(df):
     pts = state.selected_points(ev3)
     if pts:
         state.drill('explorer', platform=pts[0]['y'])
+    with st.expander('Platform table'):
+        state.drill_table(plat, 'ov_plat_tbl', 'platform')

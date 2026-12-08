@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: usability #3
+Current category / sweep: design #4
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -29,6 +29,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | design | 3 | 3 | 3 | 0 | no |
 | 1 | quality of life | 3 | 2 | 2 | 0 | no |
 | 1 | function | 3 | 2 | 2 | 0 | no |
+| 1 | usability | 3 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -92,6 +93,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 function #3
 - Weekly and monthly trends dropped periods with no tickets, so the line jumped across quiet weeks as if they did not exist. `metrics.trend` now fills them with 0.
 - The first and last weeks of the analysis window are partial (the default window starts on a Saturday), which showed as steep false drops at both ends of every trend. Partial periods are flagged: open circles in the app, left out of the snapshot chart, and a `partial` column in the tables and workbook. Test: `test_trend_fills_empty_weeks_and_flags_partial_edges`.
+
+### S1 usability #3
+- Chart drill-through needed a mouse click on a Plotly mark; there was no keyboard or table route to the tickets behind a bar (HANDOFF section 9 asks for keyboard navigation). Each drillable chart on Overview (themes, weekly trend, platforms) and Theme detail (sub-themes, tags) now has a table whose rows open the same explorer view (`state.drill_table`). Checked in the browser: selecting "FileVault recovery & password sync" opened 289 tickets, the bar's value.
+- The explorer banner said "Opened from a chart" for drills that come from tables and buttons too; now "Opened from another screen", with a "Clear this filter" button.
 
 ## Plan and milestones
 

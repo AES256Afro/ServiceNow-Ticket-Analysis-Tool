@@ -41,6 +41,8 @@ def render():
         pts = state.selected_points(ev)
         if pts:
             state.drill('explorer', theme=theme, subtheme=pts[0]['y'])
+        with st.expander('Sub-theme table'):
+            state.drill_table(sub, 'td_sub_tbl', 'subtheme', theme=theme)
     with right:
         st.subheader('Tag rates')
         st.caption('Share of the theme\'s tickets carrying each tag. Click a bar to open its tickets.')
@@ -53,6 +55,8 @@ def render():
             pts = state.selected_points(ev2)
             if pts:
                 state.drill('explorer', theme=theme, tag=pts[0]['y'])
+            with st.expander('Tag table'):
+                state.drill_table(tr, 'td_tag_tbl', 'tag', theme=theme)
 
     st.subheader('Trend')
     freq = st.radio('Interval', ['week', 'month'], horizontal=True, key='td_freq')
