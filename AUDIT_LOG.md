@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #23
+Current category / sweep: bugs #17
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -103,6 +103,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 15 | 6 | 6 | 0 | no |
 | 2 | code quality | 22 | 1 | 1 | 0 | no |
 | 2 | bugs | 16 | 3 | 3 | 0 | no |
+| 2 | code quality | 23 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -489,6 +490,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Release breakdown rounded each group's excess on its own, so the theme rows missed the release total (Charlie 43 vs 45, Alpha 46 vs 47, Bravo 146 vs 145). releases._round_to_total uses largest-remainder rounding to the total. Test test_breakdown_excess_adds_up_to_release_total.
 - Tag evidence replaced only \n, leaving \r from CRLF notes in the snippet. Now any line break becomes the marker. Test test_tag_evidence_has_no_carriage_return.
 - Not changed (design choice): a last data day cut mid-day counts as a full business day in release phases.
+
+### S2 code quality #23
+- Reviewed ba2072c: _round_to_total keeps `short` in 0..n (floor sum is at most the raw sum and within n of it), unique group index from groupby, docstring says why; CRLF evidence regex; test helper now rewrites any version line instead of a literal example-2. README names only the kit's example-1 set, which is unchanged. No findings; lint clean.
 
 ## Plan and milestones
 
