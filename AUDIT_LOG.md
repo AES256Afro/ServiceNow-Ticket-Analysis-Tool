@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #34
+Current category / sweep: bugs #28
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -125,6 +125,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 26 | 3 | 3 | 0 | no |
 | 2 | code quality | 33 | 0 | 0 | 0 | yes |
 | 2 | bugs | 27 | 5 | 5 | 0 | no |
+| 2 | code quality | 34 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -628,6 +629,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - An existing last_files.pkl kept mode 0644 after a rewrite; the temp-file write sets 0600 every time.
 - setup.sh: the uv hint named requirements.txt under --core; it now names the file being installed.
 - Tests: 4 new (switch-back fails without the fix, moved-line cache key, damaged cache entry, mode of a rewritten file). 185 pass, check PASS.
+
+### S2 code quality #34
+- Reviewed 34e602f. App code fine: the widened except in load_and_analyze covers what unpickling a stale or cut-off entry raises (old class paths raise AttributeError/ImportError).
+- Test harness: the sample-load block now builds the files list once in both AppTest functions; the damaged-cache test reads the pickle once and merges two imports from ticket_analysis.
+- Tried a shared helper for the two AppTest functions; reverted, since AppTest.from_function runs only the function's own source.
+- 185 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

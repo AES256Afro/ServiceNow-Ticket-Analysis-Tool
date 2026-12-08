@@ -17,8 +17,9 @@ def _screen(name, filters=None):
     if 'data' not in st.session_state:
         from ticket_analysis import PROJECT_DIR
         p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
-        df, info, rep = state.load_and_analyze([(p.name, p.read_bytes())], state.current_rules())
-        state.set_data(df, info, rep, [(p.name, p.read_bytes())])
+        files = [(p.name, p.read_bytes())]
+        df, info, rep = state.load_and_analyze(files, state.current_rules())
+        state.set_data(df, info, rep, files)
     if filters and not st.session_state.get('_test_filters_set'):
         st.session_state['_test_filters_set'] = True
         st.session_state.update(filters)
@@ -217,16 +218,16 @@ def test_cache_keeps_only_recent_runs(tmp_path, monkeypatch):
 
 
 def test_damaged_cache_entry_is_computed_again(tmp_path, monkeypatch):
-    from ticket_analysis import PROJECT_DIR
+    from ticket_analysis import DEFAULT_RULES_DIR, PROJECT_DIR
     from ticket_analysis.app import state
     from ticket_analysis.pipeline.rules import load_rules
-    from ticket_analysis import DEFAULT_RULES_DIR
     monkeypatch.setattr(state, 'CACHE_DIR', tmp_path)
     p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
     files, rules = [(p.name, p.read_bytes())], load_rules(DEFAULT_RULES_DIR)
     state.load_and_analyze(files, rules)
     pkl = next(tmp_path.glob('*.pkl'))
-    pkl.write_bytes(pkl.read_bytes()[:len(pkl.read_bytes()) // 2])
+    data = pkl.read_bytes()
+    pkl.write_bytes(data[:len(data) // 2])
     out, _, _ = state.load_and_analyze(files, rules)
     assert len(out) == 6000
     assert oct(pkl.stat().st_mode & 0o777) == '0o600'
@@ -253,8 +254,9 @@ def _load_screen_only():
     if 'data' not in st.session_state:
         from ticket_analysis import PROJECT_DIR
         p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
-        df, info, rep = state.load_and_analyze([(p.name, p.read_bytes())], state.current_rules())
-        state.set_data(df, info, rep, [(p.name, p.read_bytes())])
+        files = [(p.name, p.read_bytes())]
+        df, info, rep = state.load_and_analyze(files, state.current_rules())
+        state.set_data(df, info, rep, files)
     load_data.render()
 
 
