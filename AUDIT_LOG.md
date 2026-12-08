@@ -621,6 +621,36 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewed d557f57: setup.sh pip check (bash -n passes, message gives the uv alternative), release chart markers and caption with a why-comment, the new AppTest. Lint clean. No findings.
 
 ## Plan and milestones
+Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
+
+- [ ] M1 Regex time limits for user rules
+  - Goal: a rule pattern with catastrophic backtracking cannot hang the app or the CLI.
+  - Tasks: probe each compiled pattern on long adversarial strings at load time; cap the length of the text each rule reads; report a slow pattern as a rules problem with its file and name.
+  - Done when: a `(a+)+$` style rule is rejected with a clear message within a second, and acceptance numbers are unchanged.
+- [ ] M2 Person-name scrubbing in exports
+  - Goal: names in descriptions and close notes ("Thanks, Jane Smith") do not reach exports.
+  - Tasks: scrub signature and greeting lines and "Caller:"/"Contact:" fields in evidence text; tests on synthetic rows.
+  - Done when: the privacy export test covers names, and `check` still equals the reference.
+- [ ] M3 Day-first date detection per file
+  - Goal: a file written dd/mm/yyyy loads with the right dates.
+  - Tasks: per file, test day-first against month-first on the unambiguous rows; pick the order with no failures; warn when the file gives no evidence either way.
+  - Done when: a dd/mm fixture loads to the right days, mixed evidence raises a warning, the example data is unchanged.
+- [ ] M4 Cache pickle ownership checks
+  - Goal: the app only unpickles cache files it wrote.
+  - Tasks: create the cache folder 0700, refuse files not owned by the current user or writable by others.
+  - Done when: a test with a foreign-mode cache file shows it ignored and rebuilt.
+- [ ] M5 Phone numbers glued to words and en-dash separators
+  - Goal: "call07700900123" and "0161–496–0000" are scrubbed.
+  - Tasks: widen the phone pattern boundaries and separator class; tests.
+  - Done when: both forms are scrubbed and no date or ticket number is.
+- [ ] M6 Linter
+  - Goal: a real linter in the verify step.
+  - Tasks: retry ruff from the local venv; if refused again, keep the AST lint script.
+  - Done when: ruff runs clean, or the item stays BLOCKED with the reason.
+- [ ] M7 Last data day cut mid-day
+  - Goal: a partial last day is not counted as a full business day in rates.
+  - Tasks: mark the last day partial when the latest ticket time is well before close of business; show it in coverage and trend captions.
+  - Done when: a test with a noon cutoff marks the day partial and rates exclude it.
 
 ## Close the Gaps
 
