@@ -73,8 +73,8 @@ server and drives headless Chrome).
 
 Order of evaluation:
 1. Platform (mobile model, mobile category or the "Type of Device" description line; then Windows; else macOS).
-2. Optional `ignore_patterns` in `themes.yaml`: text they match is removed from the description and close
-   notes before steps 3, 4 and the mobile rules read them. The active rules remove email addresses and empty
+2. Optional `ignore_patterns` in `themes.yaml`: text they match is removed from the short description,
+   description and close notes before steps 3, 4 and the mobile rules read them. The active rules remove email addresses and empty
    "Email:" contact labels, which otherwise match the email keyword of the Microsoft 365 rules.
 3. Theme for macOS: specific `Category 3` from `category_map`, then ordered `keyword_rules` on the short
    description, then on description plus close notes. The basis is kept per ticket.
@@ -95,7 +95,7 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
 - Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and DOMAIN accounts, phone numbers,
-  ticket numbers, IP and MAC addresses, URL query strings, labelled serial numbers, and the user name in home or
+  ticket numbers, IP and MAC addresses, URL query strings and fragments, labelled serial numbers, and the user name in home or
   profile paths (/Users/name, C:\Users\name, \\server\home\name).
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
   phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.

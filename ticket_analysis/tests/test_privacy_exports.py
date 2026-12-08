@@ -180,7 +180,10 @@ def test_more_phone_forms_scrubbed(text):
                                   'Serial number unknown', 'see https://kb.example.com/article/KB0012345',
                                   'Status :: Closed', 'Group: Mac :: Tier 2', 'cafe:: ab::cd Time 12:00::',
                                   '/Users/Shared/Jamf', r'C:\Users\Public', 'S/N unknown',
-                                  'https://x.service-now.com/kb_view.do?sysparm_article=KB0012345'])
+                                  'https://x.service-now.com/kb_view.do?sysparm_article=KB0012345',
+                                  'see https://x/kb_view.do?sysparm_article=KB0012345.',
+                                  'Serial number confirmed with user. Error 0x8007000E',
+                                  'Serial number matched asset; build 22G9013X'])
 def test_dates_and_versions_not_scrubbed(text):
     assert scrub(text) == text
 
@@ -347,6 +350,10 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     ('Serial Number (system): C02XL0GHJGH5', 'C02XL0GHJGH5'), ('SN: C02XL0GHJGH5', 'C02XL0GHJGH5'),
     ('Serial number of the device is C02XL0GHJGH5', 'C02XL0GHJGH5'), ('arp a4:83:e7:1:2:3', 'e7:1:2'),
     ('https://x/kb_view.do?sysparm_article=KB0012345&token=abc', 'token=abc'),
+    ('https://app.example.com/cb#access_token=ya29.a0AfH6&token_type=Bearer', 'ya29'),
+    ('https://x/kb_view.do?sysparm_article=KB1#tok', '#tok'),
+    ('https://x/kb_view.do?sysparm_article=KB1;jsessionid=ABCDEF123', 'ABCDEF123'),
+    ('https://x/kb_view.do?sysparm_article=KB12,token=abcdef', 'abcdef'),
     (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
 ])
 def test_network_ids_paths_and_serials_scrubbed(text, secret):

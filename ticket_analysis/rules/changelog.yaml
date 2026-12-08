@@ -22,3 +22,9 @@
   saved: '2026-12-08T00:09:46'
   note: Contact details are removed by themes.yaml ignore_patterns before classification;
     the email keyword is a plain match again.
+- version: example-7
+  previous: example-6
+  author: audit
+  saved: '2026-12-08T01:54:58'
+  note: Address ignore pattern starts only at a run start (was quadratic on long cells);
+    ignore_patterns also apply to the short description.

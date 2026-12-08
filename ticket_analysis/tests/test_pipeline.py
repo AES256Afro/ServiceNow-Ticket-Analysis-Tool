@@ -263,3 +263,15 @@ def test_ignore_pattern_matching_empty_text_does_not_split_words(package_rules, 
     rules = rules_from_texts(t)
     row = _classify(rules, 'Help', 'VPN fine. Outlook keeps crashing on launch, call 555-123-4567')
     assert row['theme'] == 'Microsoft 365 apps on Mac'
+
+
+def test_empty_email_label_in_short_description_is_ignored(package_rules):
+    assert _classify(package_rules, 'Printer not working - Email:', '')['theme'] != 'Microsoft 365 apps on Mac'
+
+
+@pytest.mark.parametrize('cell', ['a' * 32000, 'a.' * 16000])
+def test_active_ignore_patterns_stay_fast_on_long_cells(package_rules, cell):
+    import time
+    t = time.perf_counter()
+    _classify(package_rules, 'Help', cell)
+    assert time.perf_counter() - t < 0.2

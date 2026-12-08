@@ -32,7 +32,7 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     sub = SubthemeClassifier(rules.subthemes)
     mob = mobile_classifier(rules.mobile)
     # Contact details (an "Email:" line, an address) say nothing about the subject but match subject
-    # keywords; the rules may name text to remove before the theme and sub-theme rules read it.
+    # keywords; the rules may name text to remove from all three text fields before any rule reads them.
     ignore = [re.compile(p) for p in th.get('ignore_patterns') or []]
 
     def strip(text: str) -> str:
@@ -49,7 +49,7 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
         platforms.append(p)
         raw_desc = desc
         if ignore:
-            desc, close = strip(desc), strip(close)
+            short, desc, close = strip(short), strip(desc), strip(close)
         if p == 'macOS':
             t, b = theme_of(cat, short, f'{desc} {close}')
             s = sub.subtheme(t, short, desc)
