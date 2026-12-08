@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #22
+Current category / sweep: bugs #16
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -101,6 +101,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 14 | 3 | 3 | 0 | no |
 | 2 | code quality | 21 | 1 | 1 | 0 | no |
 | 2 | bugs | 15 | 6 | 6 | 0 | no |
+| 2 | code quality | 22 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -477,6 +478,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Duplicate release names gave both releases one window (windows_for keys by name). Rules validation rejects a repeated name. Test test_duplicate_release_names_rejected.
 - Theme detail ignored a second drill on the same theme after the user picked another. state.drill now bumps drill_seq and Theme detail compares that. Test test_same_theme_drilled_twice_is_preselected_again.
 - CLI: `--start` after the last data day with no `--end` reported "no tickets between" a reversed range; it now says the window is reversed. Load failures exited 1 (same as a failed check); now exit 2 with an error line on stderr.
+
+### S2 code quality #22
+- acceptance.score tested `is not None` on baseline_per_day and excess_tickets, but release_impact rows read as NaN once another release has numbers. An unmeasurable release got a made-up tolerance in the check output (the pass/fail came out right only because NaN comparisons are False). Now pd.notna. Test test_check_with_one_unmeasurable_release fails without the fix.
+- Rest of cd3939a reviewed: duplicate-name check, CLI exit paths and drill_seq are consistent; lint clean.
 
 ## Plan and milestones
 

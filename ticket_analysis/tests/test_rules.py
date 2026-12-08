@@ -179,3 +179,15 @@ def test_check_fails_cleanly_when_planted_release_is_missing(raw, example_rules,
     exp = {'android_tickets': 0, 'planted_releases': [{'name': n, 'extra_tickets_total': 40}
                                                        for n in [r['name'] for r in example_rules.releases['releases']]]}
     assert score(few, example_rules, truth, exp, 0)['checks']['release_excess_within_tolerance'] is False
+
+
+def test_check_with_one_unmeasurable_release(raw, example_rules, truth):
+    """Alpha measurable, Charlie outside the data: the missing numbers arrive as NaN, not None."""
+    out, _ = analyze(raw, example_rules)
+    few = out[out['Created'] < '2031-06-30']
+    exp = {'android_tickets': 0, 'planted_releases': [{'name': r['name'], 'extra_tickets_total': 40}
+                                                       for r in example_rules.releases['releases']]}
+    res = score(few, example_rules, truth, exp, 0)
+    assert res['checks']['release_excess_within_tolerance'] is False
+    charlie = next(r for r in res['releases'] if r['name'].startswith('Configuration'))
+    assert 'tolerance' not in charlie

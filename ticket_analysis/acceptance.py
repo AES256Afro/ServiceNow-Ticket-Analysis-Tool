@@ -44,12 +44,13 @@ def score(df: pd.DataFrame, rules: Rules, truth: pd.DataFrame, expected: dict, t
     planted = {r['name']: r['extra_tickets_total'] for r in expected['planted_releases']}
     for r in rel:
         r['planted_excess'] = planted.get(r['name'])
-        if r['planted_excess'] is not None and r['baseline_per_day'] is not None:
+        # A release with no baseline reads as NaN, not None, once another release has numbers.
+        if r['planted_excess'] is not None and pd.notna(r['baseline_per_day']):
             r['tolerance'] = round(max(THRESHOLDS['release_excess_tolerance'] * r['planted_excess'],
                                        3 * (r['baseline_per_day'] * r['business_days']) ** 0.5))
     # Every planted release must be configured and measurable: a renamed release or one outside the
     # loaded data fails the check instead of dropping out of it.
-    measured = {r['name']: r for r in rel if r.get('tolerance') is not None and r['excess_tickets'] is not None}
+    measured = {r['name']: r for r in rel if r.get('tolerance') is not None and pd.notna(r['excess_tickets'])}
     rel_ok = all(n in measured and abs(measured[n]['excess_tickets'] - x) <= measured[n]['tolerance']
                  for n, x in planted.items())
 
