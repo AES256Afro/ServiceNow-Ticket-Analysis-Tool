@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 import pandas as pd
 import streamlit as st
@@ -45,12 +46,10 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
     old_tags = pd.Series([t for ts in df['tags'] for t in ts]).value_counts()
     new_tags = pd.Series([t for ts in new['tags'] for t in ts]).value_counts()
     # Per ticket, not only totals: a pattern edit can move a tag to other tickets and keep its count.
-    gained, lost = {}, {}
+    gained, lost = Counter(), Counter()
     for old, new_t in zip(df['tags'], new['tags']):
-        for t in set(new_t) - set(old):
-            gained[t] = gained.get(t, 0) + 1
-        for t in set(old) - set(new_t):
-            lost[t] = lost.get(t, 0) + 1
+        gained.update(set(new_t) - set(old))
+        lost.update(set(old) - set(new_t))
     tag_delta = pd.DataFrame({'current': old_tags, 'draft': new_tags, 'tickets gaining': pd.Series(gained, dtype=int),
                               'tickets losing': pd.Series(lost, dtype=int)}).fillna(0).astype(int)
     tag_delta['change'] = tag_delta['draft'] - tag_delta['current']

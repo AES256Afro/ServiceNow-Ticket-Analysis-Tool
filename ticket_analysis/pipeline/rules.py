@@ -72,14 +72,16 @@ class Rules:
         return self.releases.get('releases') or []
 
 
-def _check_regex(problems: list, where: str, pattern) -> None:
+def _check_regex(problems: list, where: str, pattern) -> re.Pattern | None:
+    """The compiled pattern, or None after recording why it cannot be used."""
     if not isinstance(pattern, str) or not pattern:
         problems.append(f'{where}: pattern must be non-empty text, got {pattern!r}')
-        return
+        return None
     try:
-        re.compile(str(pattern))
+        return re.compile(pattern)
     except re.error as e:
         problems.append(f'{where}: invalid regex {pattern!r} ({e})')
+        return None
 
 
 def validate(r: Rules) -> list[str]:
@@ -221,15 +223,12 @@ def _pattern_problems(r: Rules) -> list[str]:
     for pat in th.get('template_cleaning', {}).get('always_drop_patterns') or []:
         _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
     for name, pat in (r.tags.get('tags') or {}).items():
-        _check_regex(problems, f'tags.yaml {name}', pat)
+        rx = _check_regex(problems, f'tags.yaml {name}', pat)
         # A stray "|" or a pattern that is all optional tags every ticket, and a tagged ticket is never
         # low-information; theme and sub-theme patterns may match anything on purpose (a ".*" fallback).
-        try:
-            if isinstance(pat, str) and pat and re.compile(pat).search('') is not None:
-                problems.append(f'tags.yaml {name}: pattern {pat!r} matches empty text, so it would tag every '
-                                'ticket (look for a stray "|" or a pattern that is all optional)')
-        except re.error:
-            pass
+        if rx is not None and rx.search('') is not None:
+            problems.append(f'tags.yaml {name}: pattern {pat!r} matches empty text, so it would tag every '
+                            'ticket (look for a stray "|" or a pattern that is all optional)')
     if r.tags.get('low_information_pattern'):
         _check_regex(problems, 'tags.yaml low_information_pattern', r.tags['low_information_pattern'])
     _check_regex(problems, 'subthemes.yaml device_pattern', r.subthemes.get('device_pattern', ''))

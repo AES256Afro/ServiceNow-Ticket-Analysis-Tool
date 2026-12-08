@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 64
+Current category / sweep: bugs 57
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -184,6 +184,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 62 | 1 | 1 | 0 | no |
 | 2 | code quality | 63 | 3 | 3 | 0 | no |
 | 2 | bugs | 56 | 4 | 4 | 0 | no |
+| 2 | code quality | 64 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1043,6 +1044,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - A tag pattern that matches empty text (for example a stray trailing "|") tagged all 6,000 tickets and cleared every low-information flag. Tag patterns that match '' are now refused. Theme and sub-theme patterns are exempt, because ".*" fallbacks there are deliberate.
 - Rule tuning's preview compared tag totals only, so a tag that moved to other tickets with the same total showed no change. The table now has "tickets gaining" and "tickets losing" per tag and lists any tag that moves.
 - Clean per the reviewer: CLI vs app aggregate tables on overlapping exports, preview vs save classification, keyword-editor YAML round trip, Explorer stale filters, repeat-flag windows and duplicate Numbers across files.
+
+### S2 code quality #64
+- The empty-match tag check compiled each tag pattern a second time inside its own try/except. `_check_regex` now returns the compiled pattern, or None after it records the problem, and the tag check uses that result.
+- The preview's per-ticket tag gains and losses were counted with hand-rolled dict increments. They now use `collections.Counter.update`.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
