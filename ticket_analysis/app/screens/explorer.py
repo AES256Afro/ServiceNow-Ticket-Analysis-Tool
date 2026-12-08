@@ -100,7 +100,8 @@ def render():
                  f'**Sub-theme** {r["subtheme"]} · **Tags** {", ".join(r["tags"]) or "none"}'
                  + (' · **low-information**' if r['low_info'] else ''))
         if r['tag_evidence']:
-            st.markdown('**Tag evidence**\n' + '\n'.join(f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()))
+            lines = [f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()]
+            st.markdown('**Tag evidence**\n' + '\n'.join(lines))
         for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
             with st.expander(col, expanded=col in ('Description', 'Close notes')):
                 st.text(r[col] or '(empty)')

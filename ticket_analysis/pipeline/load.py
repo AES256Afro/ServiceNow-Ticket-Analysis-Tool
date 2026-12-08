@@ -71,7 +71,7 @@ def _one_timestamp(v):
         t = pd.Timestamp(v)
     except (ValueError, TypeError, OverflowError):
         return pd.NaT
-    return t.tz_localize(None) if t is not pd.NaT and t.tzinfo else t
+    return t.tz_localize(None) if t.tzinfo else t
 
 
 def parse_created(values: pd.Series) -> pd.Series:

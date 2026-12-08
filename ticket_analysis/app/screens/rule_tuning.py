@@ -182,7 +182,8 @@ def render():
                                f'  \n→ **{r["theme"]}** / {r["subtheme"]} ({r["theme_basis"]})')
                     with a.expander('Description and close notes'):
                         st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
-                    marks[num] = b.radio('Mark', ['unmarked', 'right', 'wrong'], key=f'spot_{rules.version}_{seed}_{num}',
+                    marks[num] = b.radio('Mark', ['unmarked', 'right', 'wrong'],
+                                         key=f'spot_{rules.version}_{seed}_{num}',
                                          label_visibility='collapsed')
             right = sum(v == 'right' for v in marks.values())
             wrong = sum(v == 'wrong' for v in marks.values())

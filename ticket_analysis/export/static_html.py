@@ -160,7 +160,8 @@ def build_snapshot(ctx: ExportContext) -> str:
     # Version and timestamp are identifiers that can look like phone numbers. The page is checked
     # with placeholders in their place and they go in afterwards, so the check never has to skip
     # matching text elsewhere in the page.
-    real = {VERSION_TOKEN: esc(meth['rules_version']), GENERATED_TOKEN: esc(str(meth['generated']).replace('T', ' ')[:16])}
+    real = {VERSION_TOKEN: esc(meth['rules_version']),
+            GENERATED_TOKEN: esc(str(meth['generated']).replace('T', ' ')[:16])}
     meth = {**meth, 'rules_version': VERSION_TOKEN, 'generated': GENERATED_TOKEN}
     s = dict(zip(t['Summary']['measure'], t['Summary']['value']))
     devices = ', '.join(f'{k[len("Mobile: "):]} {fmt(v)}' for k, v in s.items() if k.startswith('Mobile: '))

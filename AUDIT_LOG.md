@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #7
+Current category / sweep: bugs #5
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -70,6 +70,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 6 | 1 | 1 | 0 | no |
 | 2 | bugs | 4 | 2 | 2 | 0 | no |
 | 2 | security | 4 | 2 | 2 | 0 | no |
+| 2 | code quality | 7 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -317,6 +318,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Phones still passing the scrub: +44 (0)7700 900123, numbers with an attached extension (x89, ext. 12), and 0044-prefixed numbers (left the last 6 digits). Phone pattern rewritten as one verbose regex: international/trunk branch first, optional (0) and extension.
 - Over-redaction from security #3: day-first date-times (01.02.2031 12:30) became [PHONE]:30. A day-first date is excluded up front and a match may not run into a colon.
 - 9 parametrised tests added (91 total).
+
+### S2 code quality #7
+- load._one_timestamp checked t is not pd.NaT before .tzinfo; NaT.tzinfo is None, so the check was dead.
+- Four lines added in Stage 2 ran past the ~120 column width (explorer tag evidence, release headline, spot-check radio key, snapshot token map); wrapped.
 
 ## Plan and milestones
 

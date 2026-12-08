@@ -67,7 +67,8 @@ def render():
     m = st.columns(3)
     # Missing values arrive as None or, once another release has a number, as NaN.
     m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if pd.notna(me['pct_change']) else 'n/a')
-    m[1].metric('Excess tickets in window', f'{int(me["excess_tickets"]):+,}' if pd.notna(me['excess_tickets']) else 'n/a')
+    m[1].metric('Excess tickets in window',
+                f'{int(me["excess_tickets"]):+,}' if pd.notna(me['excess_tickets']) else 'n/a')
     m[2].metric('After vs baseline per day', f'{me["after_per_day"] - me["baseline_per_day"]:+.1f}'
                 if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a')
 
