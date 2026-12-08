@@ -70,14 +70,15 @@
   previous: example-12
   author: audit
   saved: '2026-12-08T09:28:05'
-  note: 'Fixes found against hand-written titles (now ticket_analysis/tests/test_rule_corpus.py):
-    follow-up takes "status on/for/check", "replacement status", "any updates"; dock
-    takes docked and undock; print takes reprint and ePrint; loginwindow counts as
-    a login problem; hardwired is a network word; pin to the dock is not a smart card
-    PIN; update display name is not a macOS update; account is a whole word and accounts
-    payable is not lockout; Printing runs before Network so a network printer is a
-    printing ticket; sub-theme "Linked to macOS update" takes macOS names and "updated
-    overnight"; the Refresh sub-theme skips refresh rate; smartcard_pairing takes
-    repaired CAC or card and any unpair; account_unlock needs the account, so FileVault,
-    disk and keychain unlocks do not count; mobile chat with support is not a chat
-    app ticket. No synthetic ticket changes.'
+  note: 'Fixes found against hand-written titles, now kept in ticket_analysis/tests/test_rule_corpus.py.
+    Follow-up: takes status on, for and check, order and replacement status, any updates,
+    and for/checking/get/need/the status; status of the battery, FileVault or disk is
+    not a follow-up. Dock: takes docked, undock and redock. Printing: takes reprint and
+    ePrint, and runs before Network so a network printer is a printing ticket. Account:
+    a whole word (account, accounts) plus loginwindow; accounts payable is not lockout.
+    Network: hardwired counts. Pin to the dock is not a smart card PIN; update display
+    name is not a macOS update. Sub-themes: "Linked to macOS update" takes macOS names
+    and updated overnight; Refresh skips refresh rate. Tags: smartcard_pairing takes a
+    repaired CAC, PIV or card and any unpair; account_unlock needs the account, so
+    FileVault, disk and keychain unlocks do not count. Mobile: chat with support is not
+    a chat app ticket. No synthetic ticket changes.'

@@ -1,11 +1,12 @@
 # Root-cause / resolution tags. Regex over cleaned notes. A ticket can carry several.
 version: 'example-13'
-# smartcard_pairing: "repaired" spells re-paired, so it needs the card or reader after it. account_unlock needs the
-# account or access, so "disk unlocked" and "reinstated the Dock layout" do not count.
+# smartcard_pairing: "repaired" spells re-paired, so it needs the card, reader, CAC or PIV after it (optionally the
+# user's); any unpair counts. account_unlock needs the account or access, so "disk unlocked" and "reinstated the
+# Dock layout" do not count.
 tags:
   exemption_granted:     '(?i)granted exemption|exemption applied'
   mdm_policy_wait:       '(?i)waiting on mdm commands|commands (to )?show as pending'
-  reader_replaced:       '(?i)replaced (the )?card reader|replaced the card reader'
+  reader_replaced:       '(?i)replaced (the )?card reader'
   smartcard_pairing:     '(?i)re-paired|repaired (?:the )?(?:user.?s? )?(?:smart ?card|card ?reader|reader|cac|piv|card)\b|\bunpair'
   local_admin_reset:     '(?i)local (admin|password)'
   keychain_reset:        '(?i)keychains?[_ .-]?old|keychain folder|wiped keychains|reset keychain'

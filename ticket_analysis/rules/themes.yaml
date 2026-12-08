@@ -45,14 +45,17 @@ generic_categories: [MacOS, Other, Walk-up Visit, Request for Information, Perfo
 ignore_patterns:
   - '(?<![\w.+''%-])[\w.+''%-]+@[\w-]+(?:\.[\w-]+)+'
   - '(?im)\be-?mail(?:[ \t]*+(?:address|id)\b[ \t]*+[:=-]?|(?:[ \t]*+\([^)\n]*+\))?[ \t]*+[:=-])[ \t]*+(?:"[^"\n]*+"[ \t]*+|[^\n<>]{0,60}<[ \t]*+>[ \t]*+|(?:n/?a|none|tbd|-)[ \t]*+)?(?=\r?\n|$)'
-# Keyword patterns: a stem is bounded on the left only, so its forms count (\bprint: printer, printing; \bpatch;
-# \bupgrad); a short word is bounded on both sides with its forms listed (\bscreens?\b, \blog(?:ged|ging)? ?in(?:to|s)?\b).
+# Keyword patterns: a stem is bounded on the left only, so its forms count (\b(?:re|e)?print: printer, reprint, ePrint;
+# \bpatch; \bupgrad); a short word is bounded on both sides with its forms listed (\bscreens?\b, \b(?:un|re)?dock...,
+# \blog(?:ged|ging)? ?in(?:to|s)?\b, \b(?:hard)?wired\b, \bloginwindow\b).
 # Phrases that hold a keyword but mean something else are excluded next to it: SD card reader, notification badge,
-# screen sharing or recording, refresh token, Activity Monitor, wired headphones or earbuds.
+# pin to the dock or taskbar, update display or user name, accounts payable, screen sharing or recording,
+# refresh token, Activity Monitor, wired headphones or earbuds, status of the battery, FileVault or disk.
+# Order matters: Printing stays above Network so a network printer is a printing ticket.
 # A text that starts with "Status" asks for one ("Status?", "Status of INC..."); "Status: ..." is a form field.
 # The Rule tuning keyword table rewrites this file without comments; the Raw YAML tab keeps them.
 keyword_rules:
-  - {theme: Ticket follow-up & admin,            pattern: '(?i)\bstatus (?:of|on|for|update|check)\b|(?:ticket|request|case|incident|replacement|order) status|\b(?:for|checking|get|need|the) (?:a |the )?status\b(?! of (?:the )?(?:battery|filevault|disk))|^\s*status\b(?!\s*:)|\bany (?:status|updates?)\b'}
+  - {theme: Ticket follow-up & admin,            pattern: '(?i)\bstatus (?:of(?! (?:the )?(?:battery|filevault|disk))|on|for|update|check)\b|(?:ticket|request|case|incident|replacement|order) status|\b(?:for|checking|get|need|the) (?:a |the )?status\b(?! of (?:the )?(?:battery|filevault|disk))|^\s*status\b(?!\s*:)|\bany (?:status|updates?)\b'}
   - {theme: FileVault recovery & password sync, pattern: '(?i)file ?vault|recovery key'}
   - {theme: 'Keychain, SSO & certificates',      pattern: '(?i)keychain|kerberos|\bsso\b|certificate'}
   - {theme: Smart card login & exemptions,       pattern: '(?i)smart ?card|(?<!sd )card ?reader|(?<!notification )badge|\bpin\b(?! (?:\w+ )?to (?:the |my )?(?:dock|taskbar|menu bar|sidebar))|exemption'}

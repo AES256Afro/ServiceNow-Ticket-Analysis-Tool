@@ -8,7 +8,7 @@ import pytest
 from ticket_analysis import DEFAULT_RULES_DIR, PROJECT_DIR
 from ticket_analysis.pipeline.load import load_exports
 from ticket_analysis.pipeline.rules import load_rules
-from ticket_analysis.pipeline.run import analyze
+from ticket_analysis.pipeline.run import analyze, classify_themes
 
 SYN = PROJECT_DIR / 'synthetic_data'
 EXPORT = SYN / 'synthetic_export.xlsx'
@@ -38,6 +38,13 @@ def example_rules():
 @pytest.fixture(scope='session')
 def package_rules():
     return load_rules(DEFAULT_RULES_DIR)
+
+
+def classify_one(rules, short, desc, category='Other', model='MacBook Pro', close_notes=''):
+    """Theme, sub-theme and mobile theme columns for one ticket."""
+    df = pd.DataFrame([{'model': model, 'Category 3': category, 'Short description': short, 'Description': desc,
+                        'Close notes': close_notes}])
+    return classify_themes(df, rules).iloc[0]
 
 
 @pytest.fixture(scope='session')

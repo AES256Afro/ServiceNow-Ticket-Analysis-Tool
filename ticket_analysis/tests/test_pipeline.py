@@ -10,6 +10,7 @@ from ticket_analysis.pipeline.clean import Cleaner, find_template_lines
 from ticket_analysis.pipeline.releases import breakdown, business_days, phase_days, release_impact, windows_for
 from ticket_analysis.pipeline.rules import RulesError, rules_from_texts
 from ticket_analysis.pipeline.tags import Tagger, knowledge_articles
+from ticket_analysis.tests.conftest import classify_one
 
 
 def test_template_line_counted_once_per_ticket():
@@ -218,10 +219,7 @@ def test_breakdown_total_on_exact_half():
 
 
 def _classify(rules, short, desc, category='Other', model='MacBook Pro'):
-    from ticket_analysis.pipeline.run import classify_themes
-    df = pd.DataFrame([{'model': model, 'Category 3': category, 'Short description': short, 'Description': desc,
-                        'Close notes': 'Cleared caches and rebooted.'}])
-    return classify_themes(df, rules).iloc[0]
+    return classify_one(rules, short, desc, category, model, close_notes='Cleared caches and rebooted.')
 
 
 CONTACT_FORMS = ['Fans are loud.\nCallback: (555) 012-3456  Email: user001@example.com', 'Email : a@x.com',

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 78
+Current category / sweep: bugs 71
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -212,6 +212,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 69 | 9 | 9 | 0 | no |
 | 2 | code quality | 77 | 9 | 9 | 0 | no |
 | 2 | bugs | 70 | 17 | 17 | 0 | no |
+| 2 | code quality | 78 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1318,6 +1319,16 @@ Review of the bugs 61 narrowing for holes it opened.
 - Mobile "chat with support" went to Mail & chat. Excluded.
 - Not changed (low): "Wi-Fi certificate expired" goes to Keychain, SSO & certificates; "Wi-Fi asks for password after I updated it" goes to macOS updates.
 - New ticket_analysis/tests/test_rule_corpus.py: hand-written titles with the theme, sub-theme, tag or mobile theme they must or must not get; the keyword tests added in sweeps 69 and 77 moved into it. Synthetic export: 0 changes from example-12 to example-13.
+
+### S2 code quality #78
+- Follow-up rule: status-of exclusion (battery, FileVault, disk) now applies to both 'status of' and 'checking status of' forms; corpus case added
+- themes.yaml, tags.yaml, mobile.yaml comments brought up to date with example-13 (reprint/ePrint, dock forms, loginwindow, hardwired, pin/update/accounts exclusions, Printing above Network, CAC/PIV pairing, chat with support)
+- tags.yaml reader_replaced: redundant alternative removed
+- changelog example-13 note rewritten as readable grouped sentences
+- Corpus: one case per line, Excel's ribbon, Office 365 activation, Offices moved and battery status cases, description column for mobile, skips unless rules version starts with example, extension guidance
+- classify_one helper moved to conftest.py and shared by test_pipeline and the corpus
+- README Tests section names the corpus and its scope
+- 0 synthetic ticket changes; 828 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
