@@ -30,12 +30,11 @@ class SnapshotPrivacyError(RuntimeError):
 
 
 def esc(v) -> str:
-    return html.escape('' if v is None or (isinstance(v, float) and v != v) else str(v))
+    # pd.NA is a missing value too (an unranked release in a nullable column); str() would print "<NA>".
+    return html.escape('' if v is None or v is pd.NA or (isinstance(v, float) and v != v) else str(v))
 
 
 def fmt(v) -> str:
-    if v is pd.NA:  # an unranked release (no window in the data)
-        return ''
     if isinstance(v, bool):
         return esc(v)
     if isinstance(v, numbers.Integral):
@@ -43,6 +42,8 @@ def fmt(v) -> str:
     if isinstance(v, numbers.Real):
         if v != v:
             return ''
+        if abs(v) < 0.005:
+            return '0'  # would print "-0" for a tiny negative
         return f'{int(v):,}' if float(v).is_integer() else f'{v:,.2f}'.rstrip('0').rstrip('.')
     return esc(v)
 

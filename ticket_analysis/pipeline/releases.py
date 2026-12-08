@@ -149,8 +149,8 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
 
 
 def rank_releases(impact: pd.DataFrame) -> pd.DataFrame:
-    """Largest excess first. Equal excess shares a rank and keeps start order; a release with no window in the
-    data has no rank and goes last."""
+    """Largest excess first. Equal excess shares a rank and keeps start order; a release without excess (its
+    baseline or window has no days in the loaded data) has no rank and goes last."""
     excess = pd.to_numeric(impact['excess_tickets'], errors='coerce')
     out = (impact.assign(_x=excess, _s=impact['start'].astype(str))
            .sort_values(['_x', '_s'], ascending=[False, True], kind='stable', na_position='last')

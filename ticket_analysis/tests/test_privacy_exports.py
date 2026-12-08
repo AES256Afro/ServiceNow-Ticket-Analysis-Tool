@@ -579,4 +579,24 @@ def test_span_replay_gives_the_same_text_as_scrub():
 def test_fmt_edge_values():
     import pandas as pd
     from ticket_analysis.export.static_html import fmt
-    assert [fmt(x) for x in (0.001, 1.5, 3.0, pd.NA, float('nan'))] == ['0', '1.5', '3', '', '']
+    assert [fmt(x) for x in (0.001, -0.001, 1.5, 3.0, pd.NA, float('nan'))] == ['0', '0', '1.5', '3', '', '']
+
+
+def test_snapshot_shows_an_unranked_release_with_a_blank_rank(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    from ticket_analysis import DEFAULT_RULES_DIR
+    rules = tmp_path / 'rules'
+    shutil.copytree(DEFAULT_RULES_DIR, rules)
+    rel = rules / 'releases.yaml'
+    text = rel.read_text()
+    last = '  - {name: Configuration Change Charlie, start: 2031-11-04, rollout_business_days: 7}\n'
+    assert last in text
+    rel.write_text(text.replace(last, last + '  - {name: Far Future, start: 2040-01-02, rollout_business_days: 5}\n'))
+    out = tmp_path / 's.html'
+    r = subprocess.run([sys.executable, '-m', 'ticket_analysis', 'snapshot', '--export', str(EXPORT), '--rules',
+                        str(rules), '--out', str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    html = out.read_text()
+    assert 'Far Future' in html and '&lt;NA&gt;' not in html

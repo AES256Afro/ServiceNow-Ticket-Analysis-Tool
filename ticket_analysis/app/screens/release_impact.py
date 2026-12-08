@@ -110,8 +110,8 @@ def render():
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '
-               'ranked by excess tickets. Equal excess shares a rank; a release with no days in the loaded data is '
-               'listed last without one.')
+               'ranked by excess tickets. Equal excess shares a rank. A release whose baseline or window has no '
+               'days in the loaded data has no excess and is listed last without a rank.')
     rank = (rank_releases(release_impact(mac, configured, int(baseline_days), None, int(after_days),
                                          data_range=cov))
             if configured else pd.DataFrame())

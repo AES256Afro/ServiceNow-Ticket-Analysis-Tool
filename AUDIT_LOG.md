@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 52
+Current category / sweep: code quality 59
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -174,6 +174,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 57 | 1 | 1 | 0 | no |
 | 2 | bugs | 51 | 3 | 3 | 0 | no |
 | 2 | code quality | 58 | 1 | 1 | 0 | no |
+| 2 | bugs | 52 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -982,6 +983,13 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #58
 - Reviewed c8f8591. The Rollout ranking caption still implied one rank per release; it now says ties share a rank and releases with no days in the loaded data are listed last without one. pii_spans' URL runs and rank_releases read cleanly. Tests pass.
+
+### S2 bugs #52
+- Review of c8f8591/878375c plus every screen under AppTest (8 screens x 4 scenarios: synthetic data, mobile-only, a no-ticket window, an out-of-data release): no exceptions; Overview, Repeat devices and Release impact numbers agree with the metrics. A 13.8k-text evidence fuzz found no leaks with separated tokens. Defects fixed:
+- The snapshot's release table showed "<NA>" as the rank of an unranked release: table() sends pd.NA to esc(), not fmt(). esc() now treats pd.NA as missing, so every cell path is covered; fmt's own NA branch went. Test builds a snapshot with an out-of-data release (fails on the old code).
+- The ranking caption, docstring and comment said a release without a rank had no days in the data; it can also have a window but no baseline days. The wording names both.
+- Also: fmt printed "-0" for tiny negatives; it prints 0.
+- 420 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
