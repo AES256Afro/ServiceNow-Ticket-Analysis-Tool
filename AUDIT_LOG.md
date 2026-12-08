@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #47
+Current category / sweep: bugs #41
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -151,6 +151,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 39 | 4 | 3 | 0 | no |
 | 2 | code quality | 46 | 0 | 0 | 0 | yes |
 | 2 | bugs | 40 | 3 | 3 | 0 | no |
+| 2 | code quality | 47 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -821,6 +822,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Accepted: "Serial:\nRMA12345678 opened with Apple" is scrubbed (an upper-case code with many digits right after a serial label reads as the value).
 - End-to-end by the reviewer: pytest, check, snapshot/workbook/methodology with and without a window, all 8 screens under AppTest, explorer CSV and every workbook cell through pii_in_text: no failures, no personal data.
 - Tests: 8 new incl. three 32k whitespace cells. 329 pass, check PASS, lint clean.
+
+### S2 code quality #47
+- Reviewed 8079170: the next-line rule, possessive runs and their comments match behaviour; the continuation separators after a found code stay linear on 32k whitespace tails (checked: three shapes, each under 20 ms). No findings.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
