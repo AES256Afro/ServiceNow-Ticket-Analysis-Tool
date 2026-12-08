@@ -101,7 +101,7 @@ def nice_step(raw: float) -> float:
 
 
 def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt.date, str]], title: str,
-               width: int = 760, height: int = 260) -> str:
+               width: int = 760, height: int = 260, max_step_days: int | None = None) -> str:
     if len(values) < 2:
         return ''
     l, r, t, b = 48, 16, 28, 34
@@ -133,8 +133,23 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
                          f'stroke-dasharray="4 3"/>')
             parts.append(f'<text x="{x + 3:.1f}" y="{t - 10 + (i % 2) * 12}" font-size="11" fill="{MARK}">'
                          f'&#9660; {esc(name)}</text>')
-    pts = ' '.join(f'{X(d):.1f},{Y(v):.1f}' for d, v in zip(dates, values))
-    parts.append(f'<polyline points="{pts}" fill="none" stroke="{BAR}" stroke-width="2"/>')
+    # Points further apart than max_step_days start a new line: a straight segment would stand in
+    # for periods no loaded file covers.
+    runs, run, prev = [], [], None
+    for d, v in zip(dates, values):
+        if run and max_step_days is not None and (d - prev).days > max_step_days:
+            runs.append(run)
+            run = []
+        run.append(f'{X(d):.1f},{Y(v):.1f}')
+        prev = d
+    runs.append(run)
+    for run in runs:
+        tag = 'polyline' if len(run) > 1 else 'circle'
+        if tag == 'circle':
+            x, y = run[0].split(',')
+            parts.append(f'<circle cx="{x}" cy="{y}" r="2.5" fill="{BAR}"/>')
+        else:
+            parts.append(f'<polyline points="{" ".join(run)}" fill="none" stroke="{BAR}" stroke-width="2"/>')
     parts.append('</svg>')
     return ''.join(parts)
 
@@ -208,7 +223,7 @@ def build_snapshot(ctx: ExportContext) -> str:
 <details><summary>Theme table</summary>{table(themes, pct_cols=('share', 'escalation_rate', 'repeat_share', 'reopen_rate', 'low_info_share'))}</details>
 
 <h2 id="trend">Weekly trend (Mac) with release markers</h2>
-<div class="card">{line_chart(list(full_weeks['week']), full_weeks['tickets'].tolist(), markers, 'Mac tickets per week; dashed lines mark release dates')}</div>
+<div class="card">{line_chart(list(full_weeks['week']), full_weeks['tickets'].tolist(), markers, 'Mac tickets per week; dashed lines mark release dates', max_step_days=7)}</div>
 <p class="muted">Weeks the data window only partly covers are left out of the chart and marked in the table.</p>
 <details><summary>Weekly data</summary>{table(weekly)}</details>
 

@@ -149,7 +149,8 @@ class ExportContext:
             'release_baseline_days': self.baseline_days,
             'release_window_days': self.window_days or 'per release (releases.yaml)',
             'release_after_days': self.baseline_days if self.after_days is None else self.after_days,
-            # Days inside the data window that no loaded file covers: left out of trends and release phases.
+            # Every gap between the loaded files, inside the analysis window or not: release phases read
+            # all loaded data, so a gap before the window can still shorten a baseline.
             'data_gaps': [f'{a} to {b}' for a, b in gaps(self.data_range or [])] or ['none'],
             'repeat_30d': M.REPEAT_DEFINITION,
             'filters': self.filters or ['none'],

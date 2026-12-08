@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #25
+Current category / sweep: code quality #32
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -120,6 +120,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 30 | 2 | 2 | 0 | no |
 | 2 | bugs | 24 | 4 | 4 | 0 | no |
 | 2 | code quality | 31 | 3 | 3 | 0 | no |
+| 2 | bugs | 25 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -597,6 +598,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - The gap formula was written twice (load_exports and ExportContext.methodology). releases.gaps(ranges) is the one copy.
 - The snapshot's gap sentence was a long conditional inside the HTML template; it is built as gap_note beside the other values.
 - load.py kept `import datetime as dt` after the gap code moved out; removed. The scratchpad lint script missed it because it treats the pandas `.dt` accessor as a use of `dt`.
+
+### S2 bugs #25
+- The HTML snapshot's weekly SVG line (static_html.line_chart) was one polyline, so with a months-long gap it drew a 390 px straight segment over 28 unmeasured weeks while the page's own note named the gap. line_chart takes max_step_days and starts a new polyline (or a dot for a single point) when points are further apart; the weekly chart passes 7. Asserted in test_exports_name_the_gap (two polylines).
+- The app's daily chart (Release impact, x='day') did not break at all. charts.trend now breaks a daily series where a weekday is missing between two points; a weekend stays joined. Test test_daily_chart_breaks_on_missing_weekday_not_weekend.
+- data_gaps lists every gap between loaded files, including ones outside the analysis window, but the code comment said "inside the data window". Kept the full list (release phases read all loaded data, so a gap before the window can shorten a baseline) and corrected the comment.
 
 ## Plan and milestones
 

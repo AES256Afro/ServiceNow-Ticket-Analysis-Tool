@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -57,10 +58,17 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
         part = df['partial'] if 'partial' in df else pd.Series(False, index=df.index)
         full = df[~part]
         step = {'week': pd.Timedelta(days=7), 'month': pd.Timedelta(days=31)}.get(x)
-        if step is not None and len(full) > 1:
+        if len(full) > 1 and (step is not None or x == 'day'):
             # Break the line where periods are missing (no file covers them, or only partly), so a
-            # straight segment never stands in for weeks that were not measured.
-            jump = pd.to_datetime(full[x]).diff() > step
+            # straight segment never stands in for weeks that were not measured. Daily series hold
+            # business days, so a weekend between two points is not a gap but a missing weekday is.
+            xs = pd.to_datetime(full[x])
+            if step is not None:
+                jump = xs.diff() > step
+            else:
+                after_prev = xs.shift() + pd.Timedelta(days=1)
+                jump = pd.Series([pd.notna(p) and np.busday_count(p.date(), c.date()) > 0
+                                  for p, c in zip(after_prev, xs)], index=full.index)
             if jump.any():
                 gaps = full.loc[jump, [x]].assign(**{y: None})
                 gaps[x] = pd.to_datetime(gaps[x]) - pd.Timedelta(days=1)

@@ -250,3 +250,11 @@ def test_exports_name_the_gap(example_rules):
     assert gap in methodology_note(ctx) and gap in build_snapshot(ctx)
     wk = M.trend(ctx.mac, 'week', start=ctx.start, end=ctx.end, ranges=rep.coverage)
     assert any(v is None for v in chart(wk, 'week').data[0].y)
+    assert build_snapshot(ctx).count('<polyline') == 2
+
+
+def test_daily_chart_breaks_on_missing_weekday_not_weekend():
+    from ticket_analysis.app.charts import trend as chart
+    days = pd.to_datetime(['2031-04-17', '2031-04-18', '2031-04-21', '2031-05-01', '2031-05-02'])
+    y = chart(pd.DataFrame({'day': days, 'tickets': [5, 6, 7, 8, 9]}), 'day').data[0].y
+    assert sum(v is None for v in y) == 1
