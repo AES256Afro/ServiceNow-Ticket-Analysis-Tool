@@ -261,6 +261,37 @@ def test_conversion_refuses_a_folder_with_versions_saved_from_the_app(tmp_path):
     assert load_rules(out).version == 'org-2'
 
 
+def test_source_version_given_through_a_merge_key(tmp_path):
+    src = source_copy(tmp_path, lambda d: None)
+    f = src / 'themes.yaml'
+    f.write_text(f.read_text().replace('version: example-1', 'meta: &m {version: example-1}\n<<: *m', 1))
+    assert convert_folder(src, tmp_path / 'out')[1] == 'example-1-repo'
+
+
+def test_rule_file_version_in_the_folder_is_shown_as_written(tmp_path):
+    """2.10 unquoted is read as 2.1, so the fix is to quote it; the message says so."""
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'mobile.yaml').write_text('version: 2.10\n')
+    with pytest.raises(ConversionError, match=re.escape("mobile.yaml (version 2.10); a rule file at another version")
+                       + ".*" + re.escape("set its line to version: '2.10' (quoted)")):
+        convert_folder(KIT_RULES, out, version='2.10')
+    (out / 'mobile.yaml').write_text("version: '2.10'\n")
+    convert_folder(KIT_RULES, out, version='2.10')
+    assert load_rules(out).version == '2.10'
+
+
+def test_conversion_names_the_destination_in_its_errors(tmp_path):
+    out = tmp_path / 'out'
+    (out / 'mobile.yaml').mkdir(parents=True)
+    with pytest.raises(ConversionError, match=re.escape(f'--to {out}: mobile.yaml')):
+        convert_folder(KIT_RULES, out)
+    link = tmp_path / 'gone'
+    link.symlink_to(tmp_path / 'missing')
+    with pytest.raises(ConversionError, match='link to a folder that does not exist'):
+        convert_folder(KIT_RULES, link)
+
+
 def test_source_version_is_read_as_written(tmp_path):
     """Read as YAML, 2.10 is the number 2.1, and 2.1 and 2.10 would convert to one version."""
     src = source_copy(tmp_path, lambda d: None)

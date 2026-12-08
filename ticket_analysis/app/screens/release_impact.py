@@ -113,15 +113,19 @@ def render():
                    'loaded file covers.')
 
     st.subheader('Change by theme')
-    bt = breakdown(mac, rel, all_rel, 'theme', base_days, data_range=cov)
-    # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
-    state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
-                                 '{:+,.0f}', diverging=True), 'ri_theme', 'theme', start=str(ph['window'][0]),
-                     end=str(ph['window'][-1]), platform='macOS', business_days=True)
-    state.table(bt)
-    with st.expander('Change by sub-theme'):
-        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], base_days,
-                              data_range=cov))
+    if not ph['window']:
+        # A release dated before or after the data, or inside a gap between files, still belongs in releases.yaml.
+        st.info('No day of this release\'s window falls inside the loaded data, so there is no change by theme.')
+    else:
+        bt = breakdown(mac, rel, all_rel, 'theme', base_days, data_range=cov)
+        # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
+        state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets',
+                                     'Excess tickets by theme (click for tickets)', '{:+,.0f}', diverging=True),
+                         'ri_theme', 'theme', start=str(ph['window'][0]), end=str(ph['window'][-1]),
+                         platform='macOS', business_days=True)
+        state.table(bt)
+        with st.expander('Change by sub-theme'):
+            state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], base_days, data_range=cov))
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '

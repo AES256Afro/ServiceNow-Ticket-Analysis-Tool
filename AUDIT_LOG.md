@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 83
+Current category / sweep: code quality 91
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -242,6 +242,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 89 | 17 | 17 | 0 | no |
 | 2 | bugs | 82 | 7 | 7 | 0 | no |
 | 2 | code quality | 90 | 10 | 10 | 0 | no |
+| 2 | bugs | 83 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1570,6 +1571,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - The link refusal advised replacing the link with a copy, which the converter would overwrite anyway, and a dangling link has nothing to copy; it now says the converted file would be written to the target and to remove the link
 - Tests: the platform-conflict test cut off the "here ... does" sentence that bugs 82 added and now checks the whole warning, using MOBILE and WINDOWS; the two catch-all sub-theme tests are one parametrized test; a docstring described a case the saved-folder check now catches; save_rules and set_version imported at the top like the rest of the module's rule helpers
 - 1,034 tests pass (176 s); check PASS; lint clean
+
+### S2 bugs #83
+- Release impact crashed (IndexError) for a release with no window day in the loaded data: one listed before its date, one dated before the data, or one in a gap between files; listed first, the screen failed on opening. The bar-click drill helper (code quality 86, c641a48) reads the window's first and last day on every draw, where the old code read them only after a click. The theme chart, table and sub-theme table are drawn only when the window has a day; otherwise the screen says so. Test added for a release after and before the data (fails on the old code)
+- convert-rules read the source version with BaseLoader, which ignores << merge keys, so a version given through a merge read as None: the default version became None-repo and every header and the notes named it. A SafeLoader that keeps plain scalars as text and still applies merges reads it. Test added (fails on the old code)
+- The refusal for a rule file at another version in --to printed the version as YAML reads it (2.1 for a file that says 2.10) and advised writing the version that would read the same way. It shows the version as written and advises quoting it. Test added (fails on the old code)
+- Minor: a --to that is a link to a missing folder failed with "[Errno 17] File exists"; an unreadable mobile.yaml or playbook.yaml in --to was reported by file name only, which reads like the source folder. Both now name --to. Test added (fails on the old code)
+- Checked clean: check_destination with a directory, an empty file or a list as mobile.yaml in --to (refused before writing); version_as_written with anchors, binary, sets, dates, hex, octal, underscores, inf, lists and mappings; platform categories by stripped generic keys; all four CLI exports with one ticket, one Saturday ticket, no Mac tickets, every ticket unclassified, and releases before or after the data; every screen with one-day windows (first day, a Sunday, last day); Release impact with a custom date on the first data day; releases.py coverage merging, free days, per-theme breakdown summing to the excess, unmeasured releases in the ranking; load.py per-file date order, duplicates across files, coverage before the duplicate drop; metrics.py repeat flags, follow-up pairs and partial periods
+- 1,039 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

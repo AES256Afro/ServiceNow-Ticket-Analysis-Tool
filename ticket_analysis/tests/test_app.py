@@ -449,6 +449,22 @@ def test_release_phase_rate_matches_the_ranking():
     assert base == rank.loc[rank['name'] == pick, 'baseline_per_day'].iloc[0]
 
 
+@pytest.mark.parametrize('start', ['2032-03-02', '2030-06-03'])
+def test_release_outside_the_data_shows_no_change_by_theme(package_rules, start):
+    """A release listed before its date, or one dated before the data, has no window day to measure."""
+    from ticket_analysis.pipeline.rules import rules_from_texts
+    texts = dict(package_rules.texts)
+    texts['releases'] = texts['releases'].replace(
+        'releases:\n', f'releases:\n  - {{name: Release Outside, start: {start}, rollout_business_days: 8}}\n', 1)
+    at = AppTest.from_function(app_screen, args=('release_impact', {'ri_pick_value': 'Release Outside'}),
+                               default_timeout=APP_TIMEOUT)
+    at.session_state['rules'] = rules_from_texts(texts)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.selectbox(key='ri_pick').value == 'Release Outside'
+    assert any(i.value.startswith("No day of this release's window") for i in at.info)
+
+
 def test_release_chart_marks_other_release_in_its_span():
     import datetime as dt
     import json

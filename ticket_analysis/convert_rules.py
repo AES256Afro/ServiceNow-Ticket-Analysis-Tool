@@ -103,10 +103,20 @@ def read_mapping(f: Path) -> dict:
     return doc
 
 
+class _TextLoader(yaml.SafeLoader):
+    """SafeLoader that keeps plain scalars as text (2.10 stays 2.10) and still applies << merge keys, which
+    BaseLoader ignores."""
+
+
+_TextLoader.yaml_implicit_resolvers = {
+    first: [(tag, rx) for tag, rx in resolvers if tag == 'tag:yaml.org,2002:merge']
+    for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+
+
 def version_as_written(path: Path) -> str:
     """The version line's value as text, on one line. Read as YAML it would be a number for 2.10, which becomes
-    2.1. Called after load(), so the file is known to parse."""
-    return ' '.join(str(yaml.load(_read_rule_file(path), Loader=yaml.BaseLoader).get('version')).split())
+    2.1. Called after the file has been read with read_mapping, so it is known to parse."""
+    return ' '.join(str(yaml.load(_read_rule_file(path), Loader=_TextLoader).get('version')).split())
 
 
 def load(src: Path) -> dict:
@@ -365,6 +375,8 @@ def dump(doc: dict, header: str) -> str:
 def check_destination(src: Path, dst: Path, version: str, overwrite: bool) -> None:
     """Refuse a --to folder the converted files must not go into. Only the last refusal is one --overwrite clears,
     so the advice to pass it is never followed by a refusal it cannot help with."""
+    if dst.is_symlink() and not dst.exists():
+        raise ConversionError(f'--to is a link to a folder that does not exist: {dst} -> {os.readlink(dst)}')
     if dst.exists() and not dst.is_dir():
         raise ConversionError(f'--to must be a folder: {dst}')
     # samefile, not equal paths: on a case-insensitive disk "kit" and "KIT" are one folder.
@@ -378,14 +390,21 @@ def check_destination(src: Path, dst: Path, version: str, overwrite: bool) -> No
     if links:
         raise ConversionError(f'{dst / links[0]} is a link to {(dst / links[0]).resolve()}; the converted file '
                               'would be written there. Remove the link, or pick a new folder')
-    found = {f'{n}.yaml': str(read_mapping(dst / f'{n}.yaml').get('version'))
-             for n in OPTIONAL_FILES if (dst / f'{n}.yaml').exists()}
-    stale = {n: v for n, v in found.items() if v != version}
+    stale = []
+    for n in OPTIONAL_FILES:
+        f = dst / f'{n}.yaml'
+        if not (f.exists() or f.is_symlink()):
+            continue
+        try:
+            # Compared as the rule check reads it (2.10 unquoted is 2.1), shown as written.
+            if str(read_mapping(f).get('version')) != version:
+                stale.append(f'{f.name} (version {version_as_written(f)})')
+        except RulesError as e:
+            raise ConversionError(f'--to {dst}: {e}') from None
     if stale:
-        held = ', '.join(f'{n} (version {v})' for n, v in stale.items())
-        raise ConversionError(f'{dst} holds {held}; a rule file at another version stops the folder loading with the '
-                              f'converted files (version {version}). Move each one out or set its version to '
-                              f'{version}, or pick a new folder')
+        raise ConversionError(f'{dst} holds {", ".join(stale)}; a rule file at another version stops the folder '
+                              f'loading with the converted files (version {version}). Move each one out or set its '
+                              f"line to version: '{version}' (quoted), or pick a new folder")
     taken = [n for n in names if (dst / n).exists()]
     if taken and not overwrite:
         raise ConversionError(f'{dst} already holds {", ".join(taken)}; pick a new folder or pass --overwrite')
