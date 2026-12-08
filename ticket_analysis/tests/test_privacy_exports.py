@@ -620,3 +620,25 @@ def test_snapshot_check_catches_loaded_ids_in_any_case_or_format():
     with pytest.raises(SnapshotPrivacyError):
         check_snapshot('<p>X7Q9Z</p>', {'X7Q9Z'})
     check_snapshot('<p>2031 Standard</p>', {'2031', 'STANDARD'})  # no letter-and-digit IDs: left to the pattern
+
+
+def test_asset_id_with_a_comma_is_redacted_in_filters_and_caught_by_the_gate():
+    ids = {'C02XK1ABJG5H, MACBOOK PRO'}
+    full = pd.DataFrame({'asset_id': list(ids)})
+    assert safe_filters(['Device model: C02XK1ABJG5H, MacBook Pro, Standard Laptop'], full, ids) == \
+        ['Device model: [ASSET], Standard Laptop']
+    with pytest.raises(SnapshotPrivacyError):
+        check_snapshot('<p>C02XK1ABJG5H, MacBook Pro</p>', ids)
+
+
+def test_numeric_asset_tags_survive_the_workbook_scrub():
+    from ticket_analysis.pipeline.privacy import scrub_frame
+    t = pd.DataFrame({'asset_id': ['1000101'], 'model': ['call 07700 900123']})
+    out = scrub_frame(t, keep=('asset_id',))
+    assert out.at[0, 'asset_id'] == '1000101' and '07700' not in out.at[0, 'model']
+
+
+def test_snapshot_tables_are_not_cut():
+    from ticket_analysis.export.static_html import table
+    html = table(pd.DataFrame({'week': range(300), 'tickets': range(300)}))
+    assert '>299<' in html

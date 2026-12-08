@@ -30,7 +30,8 @@ def build_workbook(ctx: ExportContext) -> bytes:
             for c in t.columns:
                 if pd.api.types.is_datetime64_any_dtype(t[c]):
                     t[c] = t[c].dt.strftime('%Y-%m-%d %H:%M')
-            scrub_frame(t).to_excel(xw, sheet_name=name[:31], index=False)
+            # The workbook is internal and documented as carrying asset IDs; only free text is scrubbed.
+            scrub_frame(t, keep=('asset_id',)).to_excel(xw, sheet_name=name[:31], index=False)
         for ws in xw.book.worksheets:
             _tidy(ws)
     return buf.getvalue()

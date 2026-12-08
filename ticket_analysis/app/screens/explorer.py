@@ -113,13 +113,13 @@ def render():
     st.subheader('Export these tickets')
     scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
                            help='Replaces emails, phone numbers, ticket numbers, IP and MAC addresses, URL queries, fragments and log-ins, '
-                                'serial numbers and user names in file paths with placeholders. Names in '
-                                'free text are not caught.')
+                                'serial numbers and user names in file paths with placeholders. Asset IDs are '
+                                'kept. Names in free text are not caught.')
     full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
     out = df.sort_values('Created', ascending=False)[full_cols].copy()
     out['tags'] = out['tags'].map(';'.join)
     if scrub_on:
-        out = scrub_frame(out)
+        out = scrub_frame(out, keep=('asset_id',))
     else:
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
     out = out.map(state.csv_safe)

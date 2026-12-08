@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -29,10 +30,14 @@ def safe_filters(filters: list[str], full: pd.DataFrame, asset_ids: set[str] | N
     loaded: a picked model can be an asset that the other filters have removed from `full`.
     """
     ids = asset_ids if asset_ids is not None else loaded_asset_ids(full)
+    # An ID holding the ", " the label joins values with would be split into pieces that match nothing.
+    joined = sorted((a for a in ids if ', ' in a), key=len, reverse=True)
     out = []
     for f in filters:
         label, sep, values = f.partition(': ')
         if sep:
+            for a in joined:
+                values = re.sub(re.escape(a), '[ASSET]', values, flags=re.IGNORECASE)
             f = label + sep + ', '.join('[ASSET]' if v.upper() in ids else v for v in values.split(', '))
         out.append(scrub(f))
     return out

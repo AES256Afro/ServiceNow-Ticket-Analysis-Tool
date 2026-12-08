@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 59
+Current category / sweep: code quality 67
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -189,6 +189,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 65 | 3 | 3 | 0 | no |
 | 2 | bugs | 58 | 4 | 4 | 0 | no |
 | 2 | code quality | 66 | 2 | 2 | 0 | no |
+| 2 | bugs | 59 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1073,6 +1074,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #66
 - The Export screen built the loaded asset-ID set by hand (`set(full['asset_id']) - {''}`) next to a private helper in export/common.py doing the same. The helper is now public as loaded_asset_ids and the screen calls it.
 - run.py tested `col in applies_to` on every row of both note fields. A small `notes(col)` helper now picks the cleaner or the plain-text conversion once per field.
+
+### S2 bugs #59
+- Snapshot tables were cut silently at 200 rows. Over a 5-year export, the weekly table ended at 2030-10-28 while the chart above it ran to 2031-12-29. Tables are aggregates, so every row is now rendered.
+- The workbook's "Top assets" sheet and the explorer CSV scrubbed the asset_id column as free text. A numeric asset tag of 7 to 13 digits matched the phone pattern, and all 100 IDs became [PHONE]. scrub_frame now takes `keep=`, and both outputs keep asset_id; the workbook is internal and says it carries asset IDs. The explorer's scrub help now says asset IDs are kept.
+- An Asset field with no " - " model part but with a comma (for example "C02XK1ABJG5H, MacBook Pro") made a model filter value that safe_filters split on ", ", so no piece matched the ID and it reached the snapshot's filters line. The gate compared single words only. safe_filters now replaces IDs containing ", " whole before splitting, and check_snapshot searches whole for loaded IDs that are not a single word.
+- Clean per the reviewer: a messy export (shuffled columns, extra columns, a second sheet, datetime cells, numeric counts, emoji, RTL and RLO text, tabs, 27k-character notes, lower-case IDs) gave the same per-ticket results as the clean data; every AppTest screen rendered; snapshot and workbook tables agree for the same window.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

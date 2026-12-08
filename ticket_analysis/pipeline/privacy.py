@@ -162,10 +162,17 @@ def scrub(text):
     return text
 
 
-def scrub_frame(df: pd.DataFrame) -> pd.DataFrame:
+def scrub_frame(df: pd.DataFrame, keep: tuple[str, ...] = ()) -> pd.DataFrame:
+    """Every text column scrubbed except those named in keep (identifiers such as asset_id).
+
+    An identifier is not free text: a numeric asset tag of 7 to 13 digits reads as a phone number and every one
+    became [PHONE], leaving an asset sheet with no assets in it.
+    """
     out = df.copy()
     # By position: a frame may carry two columns with one name.
     for i in range(out.shape[1]):
+        if out.columns[i] in keep:
+            continue
         col = out.iloc[:, i]
         cat = isinstance(col.dtype, pd.CategoricalDtype)
         if cat:

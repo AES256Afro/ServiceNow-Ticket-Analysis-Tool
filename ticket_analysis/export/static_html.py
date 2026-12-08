@@ -48,10 +48,11 @@ def fmt(v) -> str:
     return esc(v)
 
 
-def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = (), max_rows: int = 200) -> str:
+def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = ()) -> str:
     if df is None or df.empty:
         return f'<p class="muted">No data for {esc(caption) or "this table"}.</p>'
-    d = df.head(max_rows)
+    # Every row: these are aggregates, and a cut weekly table dropped the latest weeks the chart above it showed.
+    d = df
     pct_cols = tuple(pct_cols) + tuple(c for c in d.columns if c in PERCENT)
     head = ''.join(f'<th scope="col">{esc(label(str(c)))}</th>' for c in d.columns)
     rows = []
@@ -277,5 +278,8 @@ def check_snapshot(doc: str, asset_ids=()) -> None:
     known = {a.casefold() for a in asset_ids if re.search(r'[A-Za-z]', a) and re.search(r'\d', a)}
     if known:
         assets += sorted({w for w in re.findall(r'[\w.\-]+', doc) if w.strip('.-').casefold() in known})
+        # IDs with a space, comma or slash are never one word; those few are searched for whole.
+        folded = doc.casefold()
+        assets += sorted(a for a in known if not re.fullmatch(r'[\w.\-]+', a) and a in folded)
     if found or assets:
         raise SnapshotPrivacyError(f'snapshot blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())
