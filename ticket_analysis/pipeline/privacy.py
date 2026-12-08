@@ -31,13 +31,33 @@ _LIST_MARK = r'[ \t]*+(?:[-*•]|\d{1,2}[.)])?[ \t]*+'
 # Folders under a home root that belong to no one.
 _SHARED_FOLDERS = r'Shared|Public|Default|All Users|Guest'
 # Words after "password:" that report the ticket's status rather than give the password.
-_PASSWORD_STATUS = (r'reset|expired|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|provided|same|'
-                    r'unknown|none|done|n/?a|not|locked|synced|accepted|rejected')
+_PASSWORD_STATUS = (r'reset|resetting|expired|expires|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|'
+                    r'provided|same|unknown|none|done|n/?a|not|locked|synced|accepted|rejected|pending|emailed|set|ok|'
+                    r'tbd|unchanged|temporary|verbal|given|via|in|complexity')
+# Values after a credential label that are the ticket's diagnostic content: a status word (whole, before a space or
+# the end, so "Reset!2026" is still a password), a Win32 or HRESULT code, a count with its unit.
+_NOT_SECRET = (rf'(?:{_PASSWORD_STATUS})(?=[.,;:!)]?(?:[\s"\'<]|$))|0x[0-9a-f]{{4,8}}\b'
+               r'|\d{1,3}[ \t]+(?:days?|chars?|characters?|attempts?|tries|minutes?|hours?|left)\b'
+               # a path ("pwd: /var/log" is the shell's working directory)
+               r'|[/~]|[A-Za-z]:\\')
 # Endings that make a dotted name a domain (corp.example.com\user), not a package or provider name.
 _DOMAIN_SUFFIX = r'com|net|org|local|lan|corp|internal|intra|ad|edu|gov|mil|int|io|[a-z]{2}'
-_SECRET_NAMES = r'token|apikey|api_key|api-key|x-api-key|password|passwd|pwd|secret'
 # A value that looks like a credential: it holds a digit or a symbol, or is long. "token: expired" does not.
 _CREDENTIAL = r'(?=[^\s,;"\'<>]*[\d!@#$%^&*?_+=~]|[^\s,;"\'<>]{16})'
+# A label may be glued to a prefix by "_", "-" or a camelCase step (DB_PASSWORD, --password, newPassword).
+_LABEL_START = r'(?<![\w-])(?:[\w-]*?(?:[_-]|(?-i:(?<=[a-z])(?=[A-Z]))))?'
+_PASSWORD_NAMES = r'pass(?:word|wd|code|phrase)|pwd'
+_SECRET_NAMES = (r'client[_ -]?secret|secret(?:[_ -]?(?:access[_ -]?)?key)?|(?:x-)?api[_ -]?key'
+                 r'|(?:(?:access|refresh|id|auth)[_ -]?)?token|(?:wi-?fi|wpa2?|network)[ -]key|recovery[ -]key')
+# Parameters that hold a secret in a URL. The generic names (code, key, session) count only here, since
+# "exited with code=127" or "plist key=CFBundleVersion" in prose is the ticket's diagnostic content.
+_URL_SECRET_NAMES = (r'(?:access_|refresh_|id_|client_)?(?:token|secret)|api[_-]?key|x-api-key|password|passwd|pwd'
+                     r'|code|key|sig|signature|sas|session|sid|jsessionid')
+# Between a label and its value: ":" or "=" (with the value allowed on one of the next three lines, as mail
+# lays it out, when it looks like a credential), or ">" (XML), "is", a dash or plain space, where the value must
+# look like a credential. An opening quote belongs to the label, so the closing one stays balanced.
+_COLON = rf'[ \t]*[:=](?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
+_LOOSE = rf'(?:[ \t]*(?:>|\bis\b|-|–)[ \t]*|[ \t]+)["\']?{_CREDENTIAL}'
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
     # a dotless host is never an email, and the email pattern would keep the user name. As in a browser, the
@@ -59,31 +79,30 @@ SCRUB_PATTERNS = {
         # a plain page anchor or app route (#Troubleshooting, #/route/view): no "=" or "&", so no token
         r'|(?<=#)[^\s<>"\'=&?]{0,64}(?=[\s<>"\']|$))'
         r'(?:[^\s<>"\']|\'(?=\w))+', re.IGNORECASE),
-    # Credentials outside a full URL: a token parameter in an address typed without its scheme
-    # (www.example.com/reset?token=...), a "password:" line, a bearer token and a bare JWT. The label stays.
-    # Names that only ever hold a secret count anywhere; generic ones (code, key, session) only as a URL
-    # parameter, since "exited with code=127" or "plist key=CFBundleVersion" is the ticket's diagnostic content.
-    # ";" separates a path parameter (;jsessionid=...) and "#" an OAuth fragment (#code=...).
-    'secret_param': re.compile(rf'((?<![\w-])(?:access_|refresh_|id_|client_)?(?:{_SECRET_NAMES})='
-                               r'|(?<=[?&#;])(?:code|key|sig|signature|sas|session|sid|jsessionid)=)'
-                               r'(?!\[SECRET\])[^&;\s#"\'<>]+', re.IGNORECASE),
-    # "secret: hunter2", "api-key: ...", "refresh_token: ...": the colon form counts when the value looks like a
-    # credential, so "token: expired" stays.
-    'secret_label': re.compile(r'(\b(?:client_secret|secret|api[-_]?key|x-api-key|(?:access_|refresh_)?token)'
-                               rf'[ \t]*:[ \t]*+)(?!\[SECRET\]){_CREDENTIAL}[^\s,;"\'<>]+', re.IGNORECASE),
-    # The word after "password:" is often the ticket's status, not the password ("Password: reset via portal"). A
-    # status word counts only as a whole word before a space or the end: "Reset!2026" is a password. The value
-    # may sit on the next line (mail layout) when it looks like a credential. "pwd: /var/log" is the shell.
-    'password': re.compile(r'(\b(?:password|passwd|passcode|pwd(?=[ \t]*[:=][ \t]*+(?![/~]|[A-Z]:\\)))[ \t]*[:=]'
-                           rf'(?:[ \t]*\r?\n(?=[ \t]*+{_CREDENTIAL}))?[ \t]*+)(?!\[SECRET\])'
-                           rf'(?!(?:{_PASSWORD_STATUS})(?=[.,;:!)]?(?:\s|$)))[^\s,;"\'<>]+', re.IGNORECASE),
-    # After "Authorization:" the value is always the credential (Bearer or Basic); elsewhere a bearer value must
-    # look like a token (long, or with a digit), so "Bearer token expired" keeps its words.
-    'bearer': re.compile(r'(\bAuthorization:[ \t]*+(?:Bearer|Basic)[ \t]++'
+    # A secret parameter in a URL, also one typed without its scheme (www.example.com/reset?token=...). The
+    # delimiter is part of the match, so an evidence snippet never starts inside it and shows the value.
+    'secret_param': re.compile(rf'([?&#;](?:{_URL_SECRET_NAMES})=)(?!\[SECRET\])[^&;\s#"\'<>]+', re.IGNORECASE),
+    # Password labels anywhere: "Password: x", DB_PASSWORD=x, "password": "x", <password>x<, -Password x,
+    # "password is x". After ":" or "=" any value counts but diagnostic content; otherwise it must look like one.
+    'password': re.compile(rf'({_LABEL_START}(?:{_PASSWORD_NAMES})(?:["\']?{_COLON}|{_LOOSE}))'
+                           rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
+    # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
+    # separators only one that looks like a credential, so "token: expired" stays.
+    'secret_label': re.compile(rf'({_LABEL_START}(?:{_SECRET_NAMES})["\']?(?:[ \t]*=[ \t]*+["\']?|{_COLON}{_CREDENTIAL}'
+                               rf'|{_LOOSE}))(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
+    # An Authorization header's value under any scheme (Bearer, Basic, NTLM, Negotiate, Digest); elsewhere a
+    # bearer value must look like a token, so "Bearer token expired" keeps its words.
+    'bearer': re.compile(r'(\bAuthorization:[ \t]*+[A-Za-z][\w-]*[ \t]++'
                          r'|\bBearer[ \t]++(?=[\w.~+/-]{16}|[\w.~+/-]*\d))'
-                         r'(?!\[SECRET\])[\w.~+/-]+=*', re.IGNORECASE),
+                         r'(?!\[SECRET\])[\w.~+/=-]+', re.IGNORECASE),
+    # A cookie header carries session IDs; the whole value goes.
+    'cookie': re.compile(r'(\b(?:Set-)?Cookie:[ \t]*+)(?!\[SECRET\])[^\r\n]+', re.IGNORECASE),
+    # BitLocker (8 groups of 6 digits) and FileVault (6 groups of 4) recovery keys unlock a disk; the shapes are
+    # specific enough without a label.
+    'recovery_key': re.compile(r'(?<![\w-])(?:\d{6}-){7}\d{6}(?![\w-])|(?<![\w-])(?-i:[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5})'
+                               r'(?![\w-])'),
     # runas /user:jsmith, net use ... /user:CORP\jsmith: whatever the case of the domain.
-    'user_switch': re.compile(r'((?<![\w/])/user:)(?!\[ACCOUNT\])[^\s"\'<>]+', re.IGNORECASE),
+    'user_switch': re.compile(r'((?<![\w/])/user:)(?!\[ACCOUNT\]|current\b)[^\s"\'<>]+', re.IGNORECASE),
     'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
@@ -204,6 +223,7 @@ KEEP_PREFIX = {
     'password': r'\1[SECRET]',
     'secret_label': r'\1[SECRET]',
     'bearer': r'\1[SECRET]',
+    'cookie': r'\1[SECRET]',
     'user_switch': r'\1[ACCOUNT]',
     'jwt': '[SECRET]',
     'user_path': _user_path,

@@ -730,3 +730,47 @@ def test_narrowed_patterns_still_catch_credentials(raw, gone):
 def test_credential_labels_keep_status_words(text):
     from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
+
+
+_GLUED_AND_QUOTED = [
+    ('DB_PASSWORD=Hunter2!', 'Hunter2'), ('MYSQL_ROOT_PASSWORD=Hunter2', 'Hunter2'), ('newPassword=Hunter2', 'Hunter2'),
+    ('AdminPassword: Hunter2!', 'Hunter2'), ('API_TOKEN=abc123', 'abc123'), ('AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI', 'wJalr'),
+    ('"password": "Hunter2!"', 'Hunter2'), ('{"api_key": "abc123"}', 'abc123'), ('<password>Hunter2!</password>', 'Hunter2'),
+    ('--password Hunter2!', 'Hunter2'), ('-Password Hunter2!', 'Hunter2'), ('Password is Hunter2!', 'Hunter2'),
+    ('temp password - Hunter2!', 'Hunter2'), ("password: 'Hunter2!'", 'Hunter2'), ('Password:\n\nHunter2!', 'Hunter2'),
+    ('API key: AKIAABCDEF123', 'AKIAABCDEF123'), ('passphrase: correct1horse', 'correct1'), ('Wi-Fi key: abc12345', 'abc12345'),
+    ('BitLocker recovery key 123456-654321-111111-222222-333333-444444-555555-666666', '654321'),
+    ('FileVault recovery key: ABCD-EFGH-IJKL-MNOP-QRST-UVWX', 'EFGH'),
+    ('Authorization: NTLM TlRMTVNTUAABAAAA', 'TlRMTVNT'), ('Authorization: Negotiate YIIGhgYJKoZIhvcSAQICAQBuggZ1', 'YIIGhg'),
+    ('Cookie: JSESSIONID=ABC123; session=xyz', 'ABC123'), ('portal.example.com/sso?code=abc123xyz', 'abc123xyz'),
+    ('x.example.com/cb#code=abc123def', 'abc123def'),
+]
+
+
+@pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED)
+def test_glued_quoted_and_header_credentials_are_scrubbed(raw, gone):
+    from ticket_analysis.pipeline.privacy import _replay, scrub
+    out = scrub(raw)
+    assert gone not in out
+    assert scrub(out) == out
+    assert _replay(raw)[0] == out
+
+
+@pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED)
+def test_snippet_ranges_cover_every_secret_value(raw, gone):
+    # An evidence snippet is cut at pii_spans; a value outside every range would show in it unscrubbed.
+    from ticket_analysis.pipeline.privacy import pii_spans
+    start = raw.index(gone)
+    assert any(a <= start and start + len(gone) <= b for a, b in pii_spans(raw))
+
+
+@pytest.mark.parametrize('text', [
+    'Password: 0x80070056 error', 'token: 0x80070005', 'MDM enrollment token: 14 days left', 'Password: 2 attempts left',
+    'Password: 8 chars minimum per policy', 'password: emailed to manager', 'password: TBD', 'pwd: /var/log',
+    '/user:current flag not supported', '"password": "expired"', '<password>expired</password>', 'Bearer token expired',
+    'Installer exited with code=127', 'plist key=CFBundleVersion', 'FileVault recovery key escrowed to Jamf',
+    'BitLocker recovery key stored in AD', 'Password Sync failed for FileVault', 'api key rotation scheduled',
+])
+def test_credential_patterns_keep_diagnostic_content(text):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(text) == text

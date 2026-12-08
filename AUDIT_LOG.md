@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 63
+Current category / sweep: code quality 71
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -197,6 +197,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 69 | 2 | 2 | 0 | no |
 | 2 | bugs | 62 | 5 | 4 | 0 | no |
 | 2 | code quality | 70 | 2 | 2 | 0 | no |
+| 2 | bugs | 63 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1136,6 +1137,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - The README's scrub list stopped at the bugs 60 patterns. It now names Basic authorization values, "secret:" values and user names after /user:, and the paragraph is re-wrapped.
 - Bugs 62 left three account forms to name scrubbing, but plan M2 did not say so. M2's tasks now list lower- and mixed-case NetBIOS domains, deny-listed words used as a domain, and dotted internal domains without a public suffix.
 - Markdown only. Tests were not re-run; the code is unchanged since bugs 62 (536 passed, check passes).
+
+### S2 bugs #63
+- Glued or quoted labels leaked (DB_PASSWORD=, newPassword=, "password": "x", <password>, --password, API_TOKEN=). Fixed: one label-start rule (prefix joined by _, - or a camelCase step) and an optional closing quote before the separator.
+- A scheme-less #code= or ;jsessionid= value showed in evidence snippets because the delimiter sat outside the match. Fixed: the delimiter is part of the kept group, so pii_spans covers the value; test checks every case.
+- Uncovered forms: "API key:", passphrase, Wi-Fi key, BitLocker and FileVault recovery keys, Authorization under NTLM/Negotiate/Digest, Cookie: headers. Fixed with new names and the recovery_key and cookie patterns.
+- Next-line values after blank lines, "Password is X", "temp password - X" and quoted values leaked. Fixed: separator allows up to three line breaks before a credential-like value, and "is", dash, ">" or space when the value looks like a credential.
+- Over-redaction of 0x error codes, counts with units, status words (emailed, TBD, via, in), paths after pwd:, /user:current. Fixed: _NOT_SECRET covers them, status words end at a quote or space.
+- 32k cells scrub in 0.7 s; 40-75k character adversarial strings under 0.03 s.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

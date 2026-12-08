@@ -97,8 +97,9 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
 - Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user,
   user names after /user:), phone numbers, ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
-  forms), URL query strings and fragments, user names and passwords in URLs, token and secret parameters, "password:" and
-  "secret:" values, Bearer and Basic authorization values, JWTs, labelled serial numbers, and the user name in home or
+  forms), URL query strings and fragments, user names and passwords in URLs, token and secret parameters, password, passphrase,
+  secret, API key and token values (also as DB_PASSWORD=, "password": "x", <password>, --password), Authorization
+  headers under any scheme, Cookie headers, BitLocker and FileVault recovery keys, JWTs, labelled serial numbers, and the user name in home or
   profile paths (/Users/name, C:\Users\name, \\server\home\name). Asset IDs are kept in the internal workbook and
   explorer CSV, and redacted from the snapshot and methodology note.
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
