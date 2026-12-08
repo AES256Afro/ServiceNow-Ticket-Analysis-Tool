@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 50
+Current category / sweep: code quality 57
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -170,6 +170,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 55 | 0 | 0 | 0 | yes |
 | 2 | bugs | 49 | 5 | 5 | 0 | no |
 | 2 | code quality | 56 | 1 | 1 | 0 | no |
+| 2 | bugs | 50 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -959,6 +960,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #56
 - Reviewed 3b5b9c4. _outside and _outside_end repeated the same bisect lookup; one _span_around helper serves both. pii_spans, split_asset's separator and the rollout check read cleanly. 411 tests, check pass.
+
+### S2 bugs #50
+- Review of 3b5b9c4/3817ce6 plus load_data, multi-file CLI and cache keys. One defect, fixed; everything else covered clean (30k-cell evidence fuzz with natural separators, split_asset against the old code: 2,230 assets either way, rollout checks on every history version, multi-file CLI, load screen flows, cache keys).
+- pii_spans ran each pattern once on the raw text, but scrub() runs them in order over up to five passes. A serial label more than 40 characters from its list (an address in between) reaches the codes only after [EMAIL] replaces the address, so that list was never a span; a snippet cut inside it showed raw serials without their label. pii_spans now replays scrub's passes, each working character carrying the raw range it stands for, and records every replacement mapped back to raw positions.
+- Tests: the reviewer's repro, and a seeded 300-text fuzz that checks no token removed by a whole-cell scrub appears in any scrubbed snippet (both fail on the old pii_spans).
+- analyze on the synthetic export 0.83 s; a dense 32k cell's spans 12 ms. 413 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -190,14 +190,42 @@ def pii_hits(df: pd.DataFrame, cols=None) -> Counter:
 
 
 def pii_spans(text: str) -> list[tuple[int, int]]:
-    """Where scrub patterns match the raw text, overlaps merged, in order: a caller cutting the text can keep
-    every match whole."""
+    """Raw-text ranges that scrub() replaces, overlaps merged, in order: a caller cutting the text can keep every
+    replacement whole.
+
+    The passes of scrub() are replayed, not each pattern run once on the raw text: a label can reach its serial
+    only after an address between them became [EMAIL], and that serial is part of a range here too. Each
+    character of the working text carries the raw range it stands for, so a later match maps back.
+    """
+    cur, lo, hi = text, list(range(len(text))), list(range(1, len(text) + 1))
+    found = []
+    for _ in range(5):
+        before = cur
+        for name, pat in SCRUB_PATTERNS.items():
+            repl = KEEP_PREFIX.get(name, f'[{name.upper()}]')
+            parts, nlo, nhi, last = [], [], [], 0
+            for m in pat.finditer(cur):
+                a, b = m.span()
+                new = repl(m) if callable(repl) else m.expand(repl)
+                if a == b or new == m.group(0):
+                    continue
+                ra, rb = lo[a], hi[b - 1]
+                found.append((ra, rb))
+                parts += [cur[last:a], new]
+                nlo += lo[last:a] + [ra] * len(new)
+                nhi += hi[last:a] + [rb] * len(new)
+                last = b
+            if parts:
+                cur = ''.join(parts) + cur[last:]
+                lo, hi = nlo + lo[last:], nhi + hi[last:]
+        if cur == before:
+            break
     merged: list[tuple[int, int]] = []
-    for s, e in sorted(m.span() for pat in SCRUB_PATTERNS.values() for m in pat.finditer(text)):
-        if merged and s < merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], e))
+    for a, b in sorted(found):
+        if merged and a < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
         else:
-            merged.append((s, e))
+            merged.append((a, b))
     return merged
 
 

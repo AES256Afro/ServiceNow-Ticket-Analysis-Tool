@@ -402,3 +402,35 @@ def test_evidence_keeps_the_label_of_a_long_serial_list():
 def test_split_asset_with_trimmed_separator(asset, want):
     from ticket_analysis.pipeline.load import split_asset
     assert split_asset(asset) == want
+
+
+def test_evidence_keeps_a_label_that_reaches_its_serials_after_another_scrub():
+    from ticket_analysis.pipeline.privacy import scrub
+    from ticket_analysis.pipeline.tags import Tagger
+    codes = [f'C02X{i:04d}AB{i % 10}Z' for i in range(30)]
+    text = ('Serial numbers for jane.doe.external.contractor@example.com: ' + ', '.join(codes)
+            + ' - replaced the card reader for user.')
+    ev = scrub(Tagger({'tags': {'r': '(?i)replaced (the )?card reader'}})(text)[1]['r'])
+    assert not any(c in ev for c in codes)
+
+
+def test_evidence_fuzz_shows_nothing_a_whole_cell_scrub_removes():
+    import random
+    import re
+    from ticket_analysis.pipeline.privacy import scrub
+    from ticket_analysis.pipeline.tags import Tagger
+    rnd = random.Random(50)
+    pieces = ['jane.doe.contractor@example.com', '+44 7700 900123', '10.1.2.3', 'a4:83:e7:01:02:03',
+              'https://sso.corp/login?next=/reset&token=8f3a9c', 'https://u:pw@intranet/x', '/Users/jsmith/Desktop',
+              'jsmith@CORP', 'INC0012345', 'Serial numbers for jane.doe.contractor@example.com:', 'reset', 'ok']
+    tagger = Tagger({'tags': {'t': '(?i)reset', 'd': r'\d{3}', 'a': '@'}})
+    for _ in range(300):
+        words = [rnd.choice(pieces) for _ in range(rnd.randint(3, 12))]
+        words += [', '.join(f'C02X{rnd.randrange(10000):04d}AB{rnd.randrange(10)}Z' for _ in range(rnd.randint(1, 25)))]
+        rnd.shuffle(words)
+        text = ' '.join(words)
+        gone = set(re.findall(r'[\w.@:/+-]{6,}', text)) - set(re.findall(r'[\w.@:/+-]{6,}', scrub(text)))
+        for snip in tagger(text)[1].values():
+            shown = scrub(snip)
+            assert scrub(shown) == shown
+            assert not [g for g in gone if g in shown], (text, shown)
