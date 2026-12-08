@@ -22,11 +22,11 @@ def render():
     row = M.theme_table(t).iloc[0]
     c = st.columns(5)
     c[0].metric('Tickets', f'{len(t):,}')
-    c[1].metric('Share of filtered tickets', f'{len(t) / len(df):.1%}')
-    c[2].metric('Escalation rate', f'{row["escalation_rate"]:.1%}')
-    c[3].metric('Repeat share (30 days)', f'{row["repeat_share"]:.1%}',
+    c[1].metric('Share', f'{len(t) / len(df):.1%}', help='Share of all tickets that match the filters.')
+    c[2].metric('Escalated', f'{row["escalation_rate"]:.1%}', help='Tickets with a value in "Time to first escalation".')
+    c[3].metric('Repeat 30d', f'{row["repeat_share"]:.1%}',
                 help='Tickets whose asset had another ticket in the previous 30 days.')
-    c[4].metric('Low-information', f'{int(t["low_info"].sum()):,}',
+    c[4].metric('Low-info', f'{int(t["low_info"].sum()):,}',
                 help='Close notes say nothing and no tag was found; these are not guessed.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):
         state.drill('explorer', theme=theme)
@@ -40,7 +40,7 @@ def render():
                              on_select='rerun', selection_mode='points', key='td_sub', width='stretch')
         pts = state.selected_points(ev)
         if pts:
-            state.drill('explorer', theme=theme, subtheme=pts[0]['y'])
+            state.drill('explorer', theme=theme, subtheme=state.bar_label(pts[0]))
         with st.expander('Sub-theme table'):
             state.drill_table(sub, 'td_sub_tbl', 'subtheme', theme=theme)
     with right:
@@ -54,7 +54,7 @@ def render():
                                   width='stretch')
             pts = state.selected_points(ev2)
             if pts:
-                state.drill('explorer', theme=theme, tag=pts[0]['y'])
+                state.drill('explorer', theme=theme, tag=state.bar_label(pts[0]))
             with st.expander('Tag table'):
                 state.drill_table(tr, 'td_tag_tbl', 'tag', theme=theme)
 

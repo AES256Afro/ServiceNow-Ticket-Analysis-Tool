@@ -78,7 +78,7 @@ def render():
     pts = state.selected_points(ev)
     if pts:
         # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
-        state.drill('explorer', theme=pts[0]['y'], start=str(ph['window'][0]), end=str(ph['window'][-1]),
+        state.drill('explorer', theme=state.bar_label(pts[0]), start=str(ph['window'][0]), end=str(ph['window'][-1]),
                     platform='macOS', business_days=True)
     state.table(bt)
     with st.expander('Change by sub-theme'):

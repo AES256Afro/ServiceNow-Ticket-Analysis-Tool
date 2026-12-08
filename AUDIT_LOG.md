@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #4
+Current category / sweep: quality of life #4
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -30,6 +30,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 3 | 2 | 2 | 0 | no |
 | 1 | function | 3 | 2 | 2 | 0 | no |
 | 1 | usability | 3 | 2 | 2 | 0 | no |
+| 1 | design | 4 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -97,6 +98,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 usability #3
 - Chart drill-through needed a mouse click on a Plotly mark; there was no keyboard or table route to the tickets behind a bar (HANDOFF section 9 asks for keyboard navigation). Each drillable chart on Overview (themes, weekly trend, platforms) and Theme detail (sub-themes, tags) now has a table whose rows open the same explorer view (`state.drill_table`). Checked in the browser: selecting "FileVault recovery & password sync" opened 289 tickets, the bar's value.
 - The explorer banner said "Opened from a chart" for drills that come from tables and buttons too; now "Opened from another screen", with a "Clear this filter" button.
+
+### S1 design #4
+- At a 1024 px window the five tiles truncated their labels ("Share of filtere…", "Repeat sha…", "Low-infor…"). Labels are now short ("Share", "Escalated", "Repeat 30d", "Low-info"; "Mac", "Mac assets", "Mobile") with the full meaning in help text.
+- Long theme and sub-theme names were clipped on the left in half-width bar charts ("nked to badge / smart card"). Labels now wrap at about 22 characters; clicks drill by the full name kept in `customdata` (`state.bar_label`). Browser check: wrapped "Elevated privileges & software installs" opened 259 tickets, its bar value.
+- Bar-chart x-axis numbers rotated to vertical in narrow columns and repeated the values already printed on each bar; the axis numbers are gone, a zero line remains.
 
 ## Plan and milestones
 

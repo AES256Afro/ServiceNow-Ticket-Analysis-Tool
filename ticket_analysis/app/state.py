@@ -179,6 +179,11 @@ def drill(page: str, **filters) -> None:
     st.switch_page(st.session_state['pages'][page])
 
 
+def bar_label(point: dict) -> str:
+    """The category of a clicked bar. Axis labels may be wrapped for display; customdata keeps the name."""
+    return point.get('customdata') or point['y']
+
+
 def selected_points(event) -> list[dict]:
     try:
         return list(event.selection.points) if event and event.selection else []

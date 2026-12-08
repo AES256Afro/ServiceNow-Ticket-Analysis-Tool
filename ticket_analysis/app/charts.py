@@ -18,19 +18,35 @@ def layout(fig, height):
     return fig
 
 
+def wrap(label: str, width: int = 22) -> str:
+    """Break long category names over lines; Plotly clips long axis labels in a half-width column."""
+    if len(label) <= width:
+        return label
+    lines, cur = [], ''
+    for word in label.split(' '):
+        if cur and len(cur) + 1 + len(word) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = f'{cur} {word}'.strip()
+    return '<br>'.join(lines + [cur])
+
+
 def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: str = '{:,.0f}',
          diverging: bool = False) -> go.Figure:
     """Horizontal bars, largest at the top. diverging=True colours rises and falls apart; the signed
     labels still carry the meaning for anyone who cannot tell the colours apart."""
     d = df.sort_values(value, ascending=True)
+    names = d[label].astype(str)
     colors = [MARK if v > 0 else FALL for v in d[value]] if diverging else BAR
-    fig = go.Figure(go.Bar(x=d[value], y=d[label].astype(str), orientation='h', marker_color=colors,
+    fig = go.Figure(go.Bar(x=d[value], y=[wrap(n) for n in names], orientation='h', marker_color=colors,
                            text=[text_fmt.format(v) for v in d[value]], textposition='outside', cliponaxis=False,
-                           customdata=d[label].astype(str), hovertemplate='%{y}: %{x}<extra></extra>'))
+                           customdata=names, hovertemplate='%{customdata}: %{x}<extra></extra>'))
     fig.update_layout(title=title)
-    fig.update_xaxes(showgrid=True, gridcolor='#e4e7eb')
+    # Every bar carries its value, so axis numbers only add clutter (they rotate in narrow columns).
+    fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=True, zerolinecolor='#9aa5b1')
     fig.update_yaxes(automargin=True)
-    return layout(fig, max(220, 28 * len(d) + 60))
+    return layout(fig, max(220, 34 * len(d) + 60))
 
 
 def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.date, str]] = (),

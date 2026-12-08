@@ -19,11 +19,11 @@ def render():
     dev = s['mobile_by_device']
     c = st.columns(5)
     c[0].metric('Tickets', f'{s["tickets"]:,}')
-    c[1].metric('Mac tickets', f'{s["mac_tickets"]:,}')
-    c[2].metric('Unique Mac assets', f'{s["unique_mac_assets"]:,}')
-    c[3].metric('Mobile tickets', f'{s["mobile_tickets"]:,}',
+    c[1].metric('Mac', f'{s["mac_tickets"]:,}')
+    c[2].metric('Mac assets', f'{s["unique_mac_assets"]:,}', help='Distinct asset IDs on Mac tickets.')
+    c[3].metric('Mobile', f'{s["mobile_tickets"]:,}',
                 help=', '.join(f'{k}: {v}' for k, v in sorted(dev.items())) or None)
-    c[4].metric('Share escalated', f'{s["escalated_share"]:.1%}',
+    c[4].metric('Escalated', f'{s["escalated_share"]:.1%}',
                 help='Tickets with a value in "Time to first escalation".')
     if dev:
         st.caption('Mobile by device: ' + ' · '.join(f'{k} {v}' for k, v in sorted(dev.items())))
@@ -46,7 +46,7 @@ def _mac_charts(mac):
                              on_select='rerun', selection_mode='points', key='ov_theme', width='stretch')
         pts = state.selected_points(ev)
         if pts:
-            state.drill('explorer', theme=pts[0]['y'])
+            state.drill('explorer', theme=state.bar_label(pts[0]))
         with st.expander('Theme table'):
             state.drill_table(tt, 'ov_theme_tbl', 'theme')
     with right:
@@ -76,6 +76,6 @@ def _platforms(df):
                           key='ov_plat', width='stretch')
     pts = state.selected_points(ev3)
     if pts:
-        state.drill('explorer', platform=pts[0]['y'])
+        state.drill('explorer', platform=state.bar_label(pts[0]))
     with st.expander('Platform table'):
         state.drill_table(plat, 'ov_plat_tbl', 'platform')
