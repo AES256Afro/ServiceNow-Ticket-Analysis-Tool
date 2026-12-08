@@ -120,12 +120,12 @@ def render():
                 st.error(str(e))
                 st.stop()
             c = st.columns(5)
-            c[3].metric('Tickets whose mobile theme changes', f'{other["Mobile theme"]:,}')
-            c[4].metric('Tickets whose low-information flag changes', f'{other["Low-information flag"]:,}')
             c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
                         delta_color='off', delta_arrow='off')
             c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')
             c[2].metric('Tags whose count changes', len(tag_delta))
+            for col, (what, n) in zip(c[3:], other.items()):
+                col.metric(f'{what} changes', f'{n:,}')
             if moved:
                 st.subheader('Moves between themes')
                 state.table(flows)

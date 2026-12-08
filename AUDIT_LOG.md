@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #16
+Current category / sweep: bugs #11
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -90,6 +90,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 14 | 1 | 1 | 0 | no |
 | 2 | code quality | 15 | 0 | 0 | 0 | yes |
 | 2 | bugs | 10 | 2 | 2 | 0 | no |
+| 2 | code quality | 16 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -418,6 +419,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Rule tuning preview compared only theme, sub-theme and tag counts, so a mobile.yaml or low_information_pattern edit showed 0 / 0 / 0 (58 mobile tickets actually moved). Two more counts: mobile theme and low-information flag changes.
 - check --json carries a seconds key the reference lacks; left as is (timing, excluded from the exact comparison in test_acceptance).
 - 2 tests added (112 total).
+
+### S2 code quality #16
+- The two preview metrics added in bugs #10 were written before the first three (c[3], c[4] then c[0..2]) and repeated the dict keys by hand; now in column order and driven by the dict.
 
 ## Plan and milestones
 
