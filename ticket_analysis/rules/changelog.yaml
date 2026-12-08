@@ -35,3 +35,9 @@
   note: Linear email-label ignore pattern and low-information pattern (possessive
     blank runs); iOS matched as a word in the mobile model pattern, so "Kiosk" and
     "Studios" models stay macOS.
+- version: example-9
+  previous: example-8
+  author: audit
+  saved: '2026-12-08T06:35:04'
+  note: KB drop patterns anchored to reference-only lines; resolution sentences that
+    cite a KB keep their tags

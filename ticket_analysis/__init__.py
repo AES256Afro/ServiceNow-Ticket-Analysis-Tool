@@ -1,9 +1,11 @@
 """Helpdesk ticket analysis: rules-based classification and exploration of incident exports."""
+import os
 from pathlib import Path
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = PACKAGE_DIR.parent
 DEFAULT_RULES_DIR = PACKAGE_DIR / 'rules'
-CACHE_DIR = PROJECT_DIR / '.cache'
+# Overridable so scripted runs (screenshots) leave the user's cached runs and "Reopen last files" alone.
+CACHE_DIR = Path(os.environ.get('TICKET_ANALYSIS_CACHE') or PROJECT_DIR / '.cache')
 
 __version__ = '1.1.0'

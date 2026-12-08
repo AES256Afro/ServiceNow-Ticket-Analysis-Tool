@@ -600,3 +600,23 @@ def test_snapshot_shows_an_unranked_release_with_a_blank_rank(tmp_path):
     assert r.returncode == 0, r.stderr
     html = out.read_text()
     assert 'Far Future' in html and '&lt;NA&gt;' not in html
+
+
+def test_model_filter_asset_dropped_by_other_filters_is_redacted(analyzed, package_rules):
+    out, info = analyzed
+    full = out.copy()
+    i = full.index[full['platform'] == 'macOS'][0]
+    full.loc[i, ['asset_id', 'model']] = ['LT-0045219', 'lt-0045219']
+    base = full.drop(index=i)  # another sidebar filter removed that ticket
+    ctx = ExportContext.build(base, info, package_rules, filters=['Device model: lt-0045219, MacBook Pro'],
+                              asset_ids=set(full['asset_id']) - {''})
+    assert ctx.filters == ['Device model: [ASSET], MacBook Pro']
+    assert 'lt-0045219' not in build_snapshot(ctx)
+
+
+def test_snapshot_check_catches_loaded_ids_in_any_case_or_format():
+    with pytest.raises(SnapshotPrivacyError):
+        check_snapshot('<p>Device lt-0045219.</p>', {'LT-0045219'})
+    with pytest.raises(SnapshotPrivacyError):
+        check_snapshot('<p>X7Q9Z</p>', {'X7Q9Z'})
+    check_snapshot('<p>2031 Standard</p>', {'2031', 'STANDARD'})  # no letter-and-digit IDs: left to the pattern

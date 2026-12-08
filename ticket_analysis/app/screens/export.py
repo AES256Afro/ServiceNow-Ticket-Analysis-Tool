@@ -21,7 +21,9 @@ def render():
                               baseline_days=int(st.session_state.get('ri_base_value', 20)),
                               after_days=st.session_state.get('ri_after_value'),
                               filters=state.active_filters(),
-                              data_range=state.coverage())
+                              data_range=state.coverage(),
+                              # From all loaded data: a model filter can name an asset the other filters dropped.
+                              asset_ids=set(full['asset_id']) - {''})
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}.')

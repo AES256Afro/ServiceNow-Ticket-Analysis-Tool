@@ -571,3 +571,22 @@ def test_preview_shows_a_tag_that_moves_with_the_same_count(analyzed, package_ru
     row = tag_delta.set_index('tag').loc[tag]
     assert row['change'] == 0
     assert row['tickets gaining'] == 1 and row['tickets losing'] == 1
+
+
+@pytest.mark.parametrize('value', ["Work notes", "[Work Notes, Additional Comments]", "[Close notes]"])
+def test_template_applies_to_must_name_note_fields(example_rules, value):
+    texts = dict(example_rules.texts)
+    texts['themes'] = re.sub(r'applies_to: \[[^\]]*\]', f'applies_to: {value}', texts['themes'], count=1)
+    assert texts['themes'] != example_rules.texts['themes']
+    with pytest.raises(RulesError, match='applies_to'):
+        rules_from_texts(texts)
+
+
+def test_template_cleaning_only_touches_applies_to_fields(example_rules, raw):
+    from ticket_analysis.pipeline.load import normalize
+    from ticket_analysis.pipeline.run import analyze
+    texts = dict(example_rules.texts)
+    texts['themes'] = re.sub(r'applies_to: \[[^\]]*\]', 'applies_to: [Work notes]', texts['themes'], count=1)
+    df = normalize(raw.head(50))
+    out, _ = analyze(df, rules_from_texts(texts))
+    assert list(out['clean_comments']) == list(df['Additional comments'].astype(str))

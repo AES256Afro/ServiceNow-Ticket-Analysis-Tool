@@ -107,6 +107,8 @@ def _shape(problems: list, where: str, value, kind: type) -> bool:
 
 # A year of business days: longer is a typo, and the release screen and phase search are sized for it.
 MAX_ROLLOUT_DAYS = 260
+# The note fields the pipeline cleans; Close notes stay whole, as they decide the low-information flag.
+CLEANABLE_COLUMNS = ('Work notes', 'Additional comments')
 
 
 def _structure_problems(r: Rules) -> list[str]:
@@ -141,6 +143,14 @@ def _structure_problems(r: Rules) -> list[str]:
             elif k != 'applies_to' and (isinstance(tc[k], bool) or not isinstance(tc[k], int) or tc[k] < 1):
                 problems.append(f'themes.yaml template_cleaning.{k}: expected a whole number of 1 or more, '
                                 f'got {tc[k]!r}')
+        # A plain string would be read letter by letter and a misspelt column skipped: either way template
+        # detection stops with no error while the methodology note still says templates were removed.
+        cols = tc.get('applies_to')
+        if cols is not None and _shape(problems, 'themes.yaml template_cleaning.applies_to', cols, list):
+            for c in cols:
+                if c not in CLEANABLE_COLUMNS:
+                    problems.append(f'themes.yaml template_cleaning.applies_to: {c!r} is not one of '
+                                    + ', '.join(CLEANABLE_COLUMNS))
         # A single string would be read character by character, each one a pattern that drops nearly every line.
         drops = tc.get('always_drop_patterns')
         if drops is not None and _shape(problems, 'themes.yaml template_cleaning.always_drop_patterns', drops, list):

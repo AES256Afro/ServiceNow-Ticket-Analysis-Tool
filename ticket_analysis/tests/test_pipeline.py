@@ -479,3 +479,14 @@ def test_kb_counts_one_per_ticket():
                                        knowledge_articles('Knowledge article KB1:\nB')]})
     t = M.kb_table(df)
     assert t['tickets'].sum() == 2 and t.groupby('article')['tickets'].sum()['KB1'] == 2
+
+
+def test_sentence_citing_a_kb_keeps_its_tags(package_rules, raw):
+    from ticket_analysis.pipeline.load import normalize
+    from ticket_analysis.pipeline.run import analyze
+    df = normalize(raw.head(30)).reset_index(drop=True)
+    df.loc[0, 'Work notes'] = 'Followed KB0012345 and reset keychain for the user, login works now.'
+    df.loc[0, 'Close notes'] = 'Resolved.'
+    out, _ = analyze(df, package_rules)
+    assert 'keychain_reset' in out.loc[0, 'tags']
+    assert not out.loc[0, 'low_info']

@@ -1,6 +1,6 @@
 # Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
 # Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
-version: 'example-8'
+version: 'example-9'
 
 platform:
   # Evaluated first, in order. A ticket matching none of these is macOS.
@@ -67,4 +67,6 @@ template_cleaning:
   applies_to: [Work notes, Additional comments]   # never Close notes
   min_repeat_tickets: 25     # a line seen in this many tickets or more...
   min_length: 40             # ...and at least this long is treated as template text
-  always_drop_patterns: ['DO NOT DELETE', 'Knowledge article', 'KB\d{7}']
+  # Anchored to lines that are only a KB reference: a bare KB\d{7} dropped whole resolution sentences that
+  # mentioned an article ("Followed KB0012345 and reset keychain"), losing their tags.
+  always_drop_patterns: ['DO NOT DELETE', '^[^.!?]{0,40}\bKB\d{7}\b:?\s*$', '^\s*Knowledge article\b[^.!?]{0,60}$']

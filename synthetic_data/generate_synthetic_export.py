@@ -1,7 +1,9 @@
 """Generate a fully synthetic ITSM incident export for building and testing the
 ticket analysis tool. Every value is invented. Dates are in the fictional year 2031.
 
-Usage:  python generate_synthetic_export.py [--rows 6000] [--seed 42] [--out .]
+Usage:  python generate_synthetic_export.py [--rows 6000] [--seed 7] [--out .]
+        The bundled files are seed 7. Another seed or row count with --out pointing at synthetic_data/
+        replaces them, and the tests and reference results expect the bundled ones.
 Writes: synthetic_export.xlsx       (17 columns, same layout as a real export)
         ground_truth.csv            (true platform, device, theme, sub-theme, tags)
         expected_results.json       (counts derived from ground truth, planted surges)

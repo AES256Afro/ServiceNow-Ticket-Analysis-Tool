@@ -260,15 +260,22 @@ Repeat 30d: {esc(meth['repeat_30d'])}.</p>
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<title>Ticket analysis snapshot ({esc(meth["rules_version"])})</title><style>{CSS}</style></head>'
            f'<body>{body}</body></html>')
-    check_snapshot(doc)
+    check_snapshot(doc, ctx.asset_ids)
     for token, value in real.items():
         doc = doc.replace(token, value)
     return doc
 
 
-def check_snapshot(doc: str) -> None:
-    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs."""
+def check_snapshot(doc: str, asset_ids=()) -> None:
+    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs.
+
+    ASSET_ID knows one format in upper case; asset_ids, the IDs actually loaded, catch any other format or case.
+    IDs without both a letter and a digit are left to the pattern, as they could equal an ordinary word or year.
+    """
     found = pii_in_text(doc)
     assets = ASSET_ID.findall(doc)
+    known = {a.casefold() for a in asset_ids if re.search(r'[A-Za-z]', a) and re.search(r'\d', a)}
+    if known:
+        assets += sorted({w for w in re.findall(r'[\w.\-]+', doc) if w.strip('.-').casefold() in known})
     if found or assets:
         raise SnapshotPrivacyError(f'snapshot blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())

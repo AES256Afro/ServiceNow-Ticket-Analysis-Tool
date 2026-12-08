@@ -485,3 +485,12 @@ def test_private_cache_pickle_still_reads(tmp_path, monkeypatch):
     monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / 'cache')
     state.remember_files([('a.xlsx', b'x')])
     assert state.last_files() == [('a.xlsx', b'x')]
+
+
+def test_cache_folder_can_be_moved_by_environment(tmp_path):
+    import subprocess
+    import sys
+    out = subprocess.run([sys.executable, '-c', 'import ticket_analysis as t; print(t.CACHE_DIR)'],
+                         env={'TICKET_ANALYSIS_CACHE': str(tmp_path), 'PYTHONPATH': '.'},
+                         capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == str(tmp_path)

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 58
+Current category / sweep: code quality 66
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -187,6 +187,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 64 | 2 | 2 | 0 | no |
 | 2 | bugs | 57 | 1 | 1 | 0 | no |
 | 2 | code quality | 65 | 3 | 3 | 0 | no |
+| 2 | bugs | 58 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1059,6 +1060,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - REPEAT_DEFINITION, the wording in the methodology note and the snapshot, spelled out "30 days" instead of using FOLLOWUP_DAYS, so changing the constant would have left the text wrong. It is now built from FOLLOWUP_DAYS, and the text is unchanged.
 - `followup_pairs` shifted the whole frame per asset, which copied every note field of every ticket, but it reads only Created, the group column and Number. It now shifts those three columns.
 - `trend` built a list of (start, end) pairs only to loop over it once; it now zips directly.
+
+### S2 bugs #58
+- When a model filter named an asset ID (an Asset cell with no " - " model part) and another sidebar filter had removed that asset's tickets, safe_filters missed it, because it looked only at the filtered rows. The ID then went into the snapshot and the methodology note, and the snapshot gate missed it too: ASSET_ID matches one upper-case format, and this ID was lower case. The Export screen now passes every loaded asset ID, which is stored on ExportContext as asset_ids. check_snapshot also refuses any loaded ID that contains both a letter and a digit, in any case.
+- template_cleaning.applies_to was not validated. A plain string, or "Work Notes" in the wrong case, switched template detection off with no error, while the methodology note still said templates were removed. The run also cleaned both note fields whatever applies_to listed. Validation now requires a list naming Work notes and/or Additional comments, and the run cleans only the fields listed.
+- The default always-drop pattern `KB\d{7}` removed any line mentioning an article. "Followed KB0012345 and reset keychain..." lost its keychain_reset tag and the ticket counted as low-information. Rules example-9 (saved via save_rules, example-8 archived) anchors the patterns to lines that hold only a KB reference. On the synthetic export the same 19,848 lines are removed and no tag, theme or low-information flag changes. rules_example is unchanged, so check still matches the reference.
+- scripts/screenshots.py ran the app on the project's .cache, so a screenshot run replaced "Reopen last files" with the sample and could prune cached runs. CACHE_DIR now honours TICKET_ANALYSIS_CACHE, and the script points it at its temporary folder.
+- The generator docstring said the default was --seed 42, but the code and the bundled files use seed 7. It now says seed 7 and warns that writing to synthetic_data/ replaces the bundled files.
+- Clean per the reviewer: setup.sh and run.sh quoting, the 127.0.0.1 bind and venv reuse, Load data with duplicate, renamed and mixed files, line endings and thresholds in template cleaning, and the other snapshot label paths.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

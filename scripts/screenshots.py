@@ -10,6 +10,7 @@ the sidebar links instead of fresh URLs.
 """
 import base64
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -122,13 +123,16 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     app_port, cdp_port = free_port(), free_port()
     profile = tempfile.mkdtemp(prefix='ta-shots-')
+    # The app's own cache would take the bundled sample as the user's last files and prune their cached runs.
+    cache = Path(profile) / 'app-cache'
     server = chrome = None
     try:
         server = subprocess.Popen(
             [str(ROOT / '.venv' / 'bin' / 'streamlit'), 'run', 'ticket_analysis/app/streamlit_app.py',
              '--server.address', '127.0.0.1', '--server.port', str(app_port),
              '--server.headless', 'true', '--browser.gatherUsageStats', 'false'],
-            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env={**os.environ, 'TICKET_ANALYSIS_CACHE': str(cache)})
         # Inside the try: a missing Chrome must still stop the server and remove the profile.
         chrome = subprocess.Popen(
             [CHROME, '--headless=new', f'--remote-debugging-port={cdp_port}', f'--user-data-dir={profile}',

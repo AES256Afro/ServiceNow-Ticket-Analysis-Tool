@@ -22,12 +22,13 @@ def window(df: pd.DataFrame, start=None, end=None) -> pd.DataFrame:
     return out
 
 
-def safe_filters(filters: list[str], full: pd.DataFrame) -> list[str]:
+def safe_filters(filters: list[str], full: pd.DataFrame, asset_ids: set[str] | None = None) -> list[str]:
     """Filter labels as they may appear in an export: asset IDs and personal data replaced.
 
-    A model filter value is an asset ID when the asset field had no " - " model part.
+    A model filter value is an asset ID when the asset field had no " - " model part. asset_ids is every ID
+    loaded: a picked model can be an asset that the other filters have removed from `full`.
     """
-    ids = set(full['asset_id'].unique()) - {''} if 'asset_id' in full else set()
+    ids = asset_ids if asset_ids is not None else _asset_ids(full)
     out = []
     for f in filters:
         label, sep, values = f.partition(': ')
@@ -35,6 +36,10 @@ def safe_filters(filters: list[str], full: pd.DataFrame) -> list[str]:
             f = label + sep + ', '.join('[ASSET]' if v.upper() in ids else v for v in values.split(', '))
         out.append(scrub(f))
     return out
+
+
+def _asset_ids(df: pd.DataFrame) -> set[str]:
+    return set(df['asset_id'].unique()) - {''} if 'asset_id' in df else set()
 
 
 @dataclass
@@ -51,12 +56,15 @@ class ExportContext:
     filters: list[str] = field(default_factory=list)
     data_range: list | None = None    # (first, last) day pairs the loaded exports cover, all platforms
     generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
+    asset_ids: set[str] = field(default_factory=set)   # every loaded ID, for the snapshot's last check
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
               baseline_days: int = 20, window_days: int | None = None, after_days: int | None = None,
-              filters: list[str] | None = None, data_range: list | None = None) -> 'ExportContext':
+              filters: list[str] | None = None, data_range: list | None = None,
+              asset_ids: set[str] | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
+        ids = asset_ids if asset_ids is not None else _asset_ids(full)
         df = window(full, start, end)
         first, last = (full['Created'].min().date(), full['Created'].max().date()) if len(full) else (None, None)
         s = pd.Timestamp(start).date() if start else first
@@ -65,8 +73,8 @@ class ExportContext:
         # export, so its own files' day ranges (all platforms, not the Mac tickets') are the coverage.
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
                    baseline_days=baseline_days, window_days=window_days, after_days=after_days,
-                   filters=safe_filters(list(filters or []), full),
-                   data_range=as_ranges(data_range, full) or None)
+                   filters=safe_filters(list(filters or []), full, ids),
+                   data_range=as_ranges(data_range, full) or None, asset_ids=ids)
 
     @property
     def mac(self) -> pd.DataFrame:
