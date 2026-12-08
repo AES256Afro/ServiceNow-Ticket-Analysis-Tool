@@ -8,7 +8,7 @@ import pandas as pd
 
 from ..pipeline import metrics as M
 from ..pipeline.privacy import scrub
-from ..pipeline.releases import as_ranges, breakdown, rank_releases, release_impact
+from ..pipeline.releases import as_ranges, breakdown, gaps, rank_releases, release_impact
 from ..pipeline.rules import Rules
 from ..pipeline.run import RunInfo
 
@@ -150,8 +150,7 @@ class ExportContext:
             'release_window_days': self.window_days or 'per release (releases.yaml)',
             'release_after_days': self.baseline_days if self.after_days is None else self.after_days,
             # Days inside the data window that no loaded file covers: left out of trends and release phases.
-            'data_gaps': [f'{(hi + dt.timedelta(days=1))} to {(lo - dt.timedelta(days=1))}'
-                          for (_, hi), (lo, _) in zip(self.data_range or [], (self.data_range or [])[1:])] or ['none'],
+            'data_gaps': [f'{a} to {b}' for a, b in gaps(self.data_range or [])] or ['none'],
             'repeat_30d': M.REPEAT_DEFINITION,
             'filters': self.filters or ['none'],
             'generated': self.generated,

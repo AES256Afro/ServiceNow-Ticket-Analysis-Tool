@@ -1,7 +1,6 @@
 """Read incident exports, validate them and normalize the columns the pipeline uses."""
 from __future__ import annotations
 
-import datetime as dt
 import io
 import zipfile
 from dataclasses import dataclass, field
@@ -10,7 +9,7 @@ from xml.etree.ElementTree import ParseError
 
 import pandas as pd
 
-from .releases import coverage
+from .releases import coverage, gaps
 
 REQUIRED_COLUMNS = ['Asset', 'Number', 'Created', 'Location', 'Short description', 'Description', 'State',
                     'State reason', 'Additional comments', 'Work notes', 'Category', 'Category 3',
@@ -194,8 +193,7 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     rep.unparsed_dates = int(df['Created'].isna().sum())
     df = df[df['Created'].notna()]
     rep.coverage = coverage(df)
-    rep.gaps = [(hi + dt.timedelta(days=1), lo - dt.timedelta(days=1))
-                for (_, hi), (lo, _) in zip(rep.coverage, rep.coverage[1:])]
+    rep.gaps = gaps(rep.coverage)
     # Blank numbers are not one ticket repeated; keep them all.
     dup_mask = df['Number'].duplicated(keep='first') & (df['Number'] != '')
     rep.duplicate_numbers = sorted(df.loc[dup_mask, 'Number'].unique().tolist())

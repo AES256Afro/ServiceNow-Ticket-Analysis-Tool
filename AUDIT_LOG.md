@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #31
+Current category / sweep: bugs #25
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -119,6 +119,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 23 | 2 | 2 | 0 | no |
 | 2 | code quality | 30 | 2 | 2 | 0 | no |
 | 2 | bugs | 24 | 4 | 4 | 0 | no |
+| 2 | code quality | 31 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -591,6 +592,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - A gap of only a weekend warned and made the week and month partial. coverage() treats ranges with no business day between them as touching. Test test_weekend_only_gap_is_not_a_gap.
 - The trend chart's full-period line ran straight across a gap. charts.trend breaks the line where consecutive full periods are more than a week (or month) apart; the Overview caption says open circles can also mean the files only partly cover a week.
 - The workbook, snapshot and methodology note did not say which days no file covers. ExportContext.methodology has data_gaps (workbook Methodology sheet); the note lists them and the snapshot shows a line when there are any. Test test_exports_name_the_gap.
+
+### S2 code quality #31
+- The gap formula was written twice (load_exports and ExportContext.methodology). releases.gaps(ranges) is the one copy.
+- The snapshot's gap sentence was a long conditional inside the HTML template; it is built as gap_note beside the other values.
+- load.py kept `import datetime as dt` after the gap code moved out; removed. The scratchpad lint script missed it because it treats the pandas `.dt` accessor as a use of `dt`.
 
 ## Plan and milestones
 

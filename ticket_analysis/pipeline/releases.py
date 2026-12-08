@@ -61,6 +61,11 @@ def coverage(df: pd.DataFrame) -> list[tuple[dt.date, dt.date]]:
     return [(lo, hi) for lo, hi in out]
 
 
+def gaps(ranges: list) -> list[tuple[dt.date, dt.date]]:
+    """(first, last) missing day between consecutive coverage ranges."""
+    return [(hi + dt.timedelta(days=1), lo - dt.timedelta(days=1)) for (_, hi), (lo, _) in zip(ranges, ranges[1:])]
+
+
 def as_ranges(data_range, df: pd.DataFrame) -> list[tuple[dt.date, dt.date]]:
     """data_range as a list of (first, last) day pairs: one pair, several, or worked out from df."""
     if data_range is None:

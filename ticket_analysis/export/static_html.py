@@ -169,6 +169,9 @@ def build_snapshot(ctx: ExportContext) -> str:
     real = {VERSION_TOKEN: esc(meth['rules_version']),
             GENERATED_TOKEN: esc(str(meth['generated']).replace('T', ' ')[:16])}
     meth = {**meth, 'rules_version': VERSION_TOKEN, 'generated': GENERATED_TOKEN}
+    gap_note = ('' if meth['data_gaps'] == ['none'] else
+                f'<p class="meta">No loaded file covers {esc("; ".join(meth["data_gaps"]))}: those days are left '
+                'out of trends and release phases.</p>')
     s = dict(zip(t['Summary']['measure'], t['Summary']['value']))
     devices = ', '.join(f'{k[len("Mobile: "):]} {fmt(v)}' for k, v in s.items() if k.startswith('Mobile: '))
     tiles = ''.join(f'<div class="tile"><b>{f"{v:.1%}" if k.startswith("Share") else fmt(v)}</b>'
@@ -197,7 +200,7 @@ def build_snapshot(ctx: ExportContext) -> str:
 <h1>Helpdesk ticket analysis: snapshot</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
 {fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {meth['generated']} · read-only, aggregates only</p>
-{'' if meth['data_gaps'] == ['none'] else '<p class="meta">No loaded file covers ' + esc('; '.join(meth['data_gaps'])) + ': those days are left out of trends and release phases.</p>'}
+{gap_note}
 <section class="tiles" aria-label="Key figures">{tiles}</section>
 
 <h2 id="themes">Mac themes</h2>
