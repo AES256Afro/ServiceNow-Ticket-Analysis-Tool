@@ -18,8 +18,8 @@ COLUMNS = ['Asset','Number','Created','Location','Short description','Descriptio
 GENERIC = ['MacOS','Other','Walk-up Visit','Request for Information','Performance Issue']
 SITES = [f'Site {c}' for c in 'ABCDEFGH']; SITE_W = [24,19,13,12,11,10,6,5]
 TECHS = [f'Tech {i:02d}' for i in range(1,41)]
-TEMPLATE_BLOCK = ['0000000000000001 - DO NOT DELETE','Contact established. Work in progress.','Troubleshooting Process: KB9000001',
-                  '1.  Gather Information','2.  Clarify the Situation','3.  List possible causes','4.  Isolate the problem','5.  Repair the problem']
+TEMPLATE_BLOCK = ['0000000000000001 - DO NOT DELETE','First contact made. Work underway.','Triage Checklist: KB9000001',
+                  '1.  Collect the details','2.  Define the issue','3.  Note likely causes','4.  Narrow it down','5.  Repair the problem']
 # Release events planted in the data: (name, start date, business days, extra tickets per business day by theme)
 RELEASES = [
   ('Release Alpha', '2031-02-11', 8, {'filevault': 3, 'updates': 5}),
@@ -31,7 +31,7 @@ RELEASES = [
 T = {
  'smartcard': ('Smart card login & exemptions', 8, ['Smart Card Reader','Smart Card Exemption','Smart Card Login'], 0.15, 0.45, [
    ('Temporary exemption request', 25, ['Smart card exemption - temporary request','Temporary smart card exemption'], ['User left their badge at home and needs a temporary smart card exemption.'], [('Granted exemption.', ['exemption_granted']), ('Exemption applied; waiting on MDM commands to show as pending.', ['exemption_granted','mdm_policy_wait'])]),
-   ('Card reader failure', 25, ['Customer needs a replacement card reader','External card reader not working'], ['The USB-C card reader is not detected.'], [('Replaced the card reader with a new USB-C reader. User can log in.', ['reader_replaced']), ('Connector broken off; replaced card reader.', ['reader_replaced'])]),
+   ('Card reader failure', 25, ['Replacement card reader requested','External card reader not working'], ['The USB-C card reader is not detected.'], [('Replaced the card reader; issued a USB-C model and the user can log in.', ['reader_replaced']), ('Connector broken off; replaced card reader.', ['reader_replaced'])]),
    ('PIN or card not recognized', 20, ['Badge PIN not accepted at login','Cannot log in with smart card'], ['Login window shakes when the PIN is entered.'], [('Re-paired the smart card and user logged in.', ['smartcard_pairing']), ('Ran the unpair tool, reset local password, re-paired card.', ['smartcard_pairing','local_admin_reset'])]),
    ('Login fails after badge update', 35, ['Cannot log in after badge update','New badge, cannot log in to Mac'], ['User received a new badge with new certificates and the Mac no longer accepts it.'], [('Renamed keychain folder to Keychains_old, re-paired the new badge.', ['keychain_reset','smartcard_pairing','badge_update'])]),
  ]),
@@ -43,7 +43,7 @@ T = {
    ('Compliance bot message', 20, ['Received a chat message about the compliance agent','Bot says my device is out of compliance'], ['User received an automated chat message about the endpoint compliance agent and does not know what to do.'], [('Explained the message; compliance agent checked in after restart.', ['compliance_scan_wait'])]),
  ]),
  'filevault': ('FileVault recovery & password sync', 9, ['Disk Encryption','Disk Encryption Reset'], 0.12, 0.5, [
-   ('Generic FileVault recovery', 15, ['FileVault Recovery','Cannot get past FileVault login'], ['Customer is requesting assistance with a FileVault Recovery Key.'], [('Verified user identity, provided recovery key, user reset FileVault password.', ['filevault_recovery']), ('Resolved.', [])]),
+   ('Generic FileVault recovery', 15, ['FileVault Recovery','Cannot get past FileVault login'], ['Customer asks for help with a FileVault Recovery Key.'], [('Verified user identity, provided recovery key, user reset FileVault password.', ['filevault_recovery']), ('Resolved.', [])]),
    ('Linked to macOS update', 10, ['FileVault password needed for update','Cannot update - FileVault password'], ['The update asks for a password the user does not know.'], [('Provided recovery key; user set a new password and completed the update.', ['filevault_recovery','password_out_of_sync'])]),
    ('Linked to badge / smart card', 10, ['FileVault prompt after new badge'], ['After a badge change the Mac asks for the FileVault password.'], [('FileVault reset and smart card re-paired.', ['filevault_recovery','smartcard_pairing'])]),
    ('Password out of sync', 30, ['FileVault and keychain passwords differ'], ['FileVault, login and keychain passwords no longer match.'], [('Ran Self Service password sync, reset keychain.', ['self_service_fix','keychain_reset','password_out_of_sync'])]),
@@ -51,7 +51,7 @@ T = {
    ('New device / refresh', 20, ['FileVault recovery - new laptop'], ['New laptop setup, cannot unlock disk.'], [('Recovery key provided during setup.', ['filevault_recovery'])]),
  ]),
  'updates': ('macOS updates & compliance', 11, ['macOS Update','macOS Patch','Security Compliance','MDM Client'], 0.15, 0.65, [
-   ('Password prompt blocks update', 10, ["Can't update Mac due to password prompt",'Update asking for password'], ['User is prompted for a password to install the security update and does not have it.'], [('Logged into local admin and reset user password; update completed.', ['local_admin_reset','password_out_of_sync']), ('Changed FileVault password, update installed.', ['filevault_recovery'])]),
+   ('Password prompt blocks update', 10, ['Update blocked by a password prompt','Update asking for password'], ['The security update asks for a password the user does not have.'], [('Logged into local admin and reset user password; update completed.', ['local_admin_reset','password_out_of_sync']), ('Changed FileVault password, update installed.', ['filevault_recovery'])]),
    ('Update stalled or failed', 40, ['Update stuck at 50%','Unable to install macOS update'], ['Update downloads but never installs.'], [('Reinstalled macOS from recovery over the network.', ['reimage']), ('Cleared disk space and ran update.', [])]),
    ('Travel compliance check', 30, ['Non-compliant for international travel'], ['Pre-travel posture check failed.'], [('Waited for compliance agent rescan; device now compliant.', ['compliance_scan_wait']), ('Issued a travel loaner.', ['device_replaced'])]),
    ('Compliance notice', 30, ['Compliance agent notification'], ['User received a non-compliance notice.'], [('Compliance agent reinstalled.', ['compliance_scan_wait'])]),
@@ -145,7 +145,7 @@ def main():
         if rng.random() < 0.06:  # fictional contact details, for testing export scrubbing
             desc += f'\nCallback: (555) 01{rng.randint(0,9)}-{rng.randint(1000,9999)}  Email: user{rng.randint(1,999):03d}@example.com'
         if rng.random() < 0.025 and platform == 'macOS':
-            close, tags = 'We were unable to contact you, so we are resolving your incident.', ['no_response']
+            close, tags = 'Closing: we were unable to contact you after several tries.', ['no_response']
         tech = rng.choice(TECHS); ts = created + dt.timedelta(minutes=rng.randint(5, 600))
         stamp = lambda t, kind: f"{t.strftime('%m-%d-%Y %H:%M:%S')} - {tech} ({kind})"
         notes = [stamp(ts, 'Work notes'), *TEMPLATE_BLOCK]
