@@ -110,7 +110,10 @@ def set_data(df, info, rep, files) -> None:
     st.session_state['files'] = files
     st.session_state['window'] = default_window(df)
     st.session_state.pop('window_input', None)
-    st.session_state.pop('drill', None)
+    # New data (a reload, or rules edited under the same version) makes any built export outdated,
+    # and the Export screen's signature cannot see a change inside the rules.
+    for k in ('drill', 'xlsx', 'html'):
+        st.session_state.pop(k, None)
 
 
 def reanalyze() -> None:

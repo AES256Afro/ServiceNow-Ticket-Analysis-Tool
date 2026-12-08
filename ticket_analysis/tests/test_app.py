@@ -215,3 +215,13 @@ def test_cache_keeps_only_recent_runs(tmp_path, monkeypatch):
     os.utime(tmp_path / state.LAST, (1, 1))
     state.prune_cache(keep=3)
     assert sorted(p.name for p in tmp_path.iterdir()) == ['last_files.pkl', 'run3.pkl', 'run4.pkl', 'run5.pkl']
+
+
+def test_new_data_drops_built_exports(analyzed):
+    import streamlit as st
+
+    from ticket_analysis.app import state
+    out, info = analyzed
+    st.session_state['xlsx'], st.session_state['html'] = b'old', '<old>'
+    state.set_data(out, info, None, [('a.xlsx', b'')])
+    assert 'xlsx' not in st.session_state and 'html' not in st.session_state

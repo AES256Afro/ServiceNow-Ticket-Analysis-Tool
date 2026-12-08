@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #13
+Current category / sweep: code quality #20
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -96,6 +96,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 18 | 0 | 0 | 0 | yes |
 | 2 | bugs | 12 | 1 | 1 | 0 | no |
 | 2 | code quality | 19 | 1 | 1 | 0 | no |
+| 2 | bugs | 13 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -448,6 +449,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #19
 - The analyze() docstring added in bugs #12 opened with a parameter note instead of the one-line summary every other pipeline function starts with; rewritten in the house form.
+
+### S2 bugs #13
+- The Export screen's build signature (version, window, filters, baseline, row count) cannot see a rules change made under the same version, so after editing YAML by hand and 'Use this rules folder' the old workbook stayed downloadable (FileVault 289 while the screens showed 14 more unclassified). set_data drops built exports, so any reload or reanalysis invalidates them.
+- Round 13 found no regression from the source_files change (old pickles are not reused: the key hashes pipeline source).
+- 1 test added (116 total).
 
 ## Plan and milestones
 
