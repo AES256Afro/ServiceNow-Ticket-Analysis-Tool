@@ -1,4 +1,5 @@
 """Rule order, validation and versioned saves."""
+import re
 import shutil
 
 import pytest
@@ -104,7 +105,7 @@ def test_bad_release_and_version_rejected(package_rules):
     t['releases'] = t['releases'].replace('rollout_business_days: 8', 'rollout_business_days: 0', 1)
     with pytest.raises(RulesError, match='at least 1'):
         rules_from_texts(t)
-    t = {k: v.replace('version: example-2', "version: '../../x'") for k, v in package_rules.texts.items()}
+    t = {k: re.sub(r"(?m)^version: .*$", "version: '../../x'", v) for k, v in package_rules.texts.items()}
     with pytest.raises(RulesError, match='letters, digits'):
         rules_from_texts(t)
 

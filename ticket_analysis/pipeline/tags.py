@@ -22,7 +22,7 @@ class Tagger:
             if m:
                 found.append(name)
                 a, b = max(0, m.start() - SNIPPET_CHARS), min(len(text), m.end() + SNIPPET_CHARS)
-                evidence[name] = ('…' if a else '') + text[a:b].replace('\n', ' ⏎ ') + ('…' if b < len(text) else '')
+                evidence[name] = ('…' if a else '') + re.sub(r'\r?\n|\r', ' ⏎ ', text[a:b]) + ('…' if b < len(text) else '')
         return tuple(sorted(found)), evidence
 
     def is_low_information(self, close_notes: str) -> bool:

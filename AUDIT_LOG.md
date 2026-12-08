@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #16
+Current category / sweep: code quality #23
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -102,6 +102,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 21 | 1 | 1 | 0 | no |
 | 2 | bugs | 15 | 6 | 6 | 0 | no |
 | 2 | code quality | 22 | 1 | 1 | 0 | no |
+| 2 | bugs | 16 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -482,6 +483,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #22
 - acceptance.score tested `is not None` on baseline_per_day and excess_tickets, but release_impact rows read as NaN once another release has numbers. An unmeasurable release got a made-up tolerance in the check output (the pass/fail came out right only because NaN comparisons are False). Now pd.notna. Test test_check_with_one_unmeasurable_release fails without the fix.
 - Rest of cd3939a reviewed: duplicate-name check, CLI exit paths and drill_seq are consistent; lint clean.
+
+### S2 bugs #16
+- Sub-themes read the first 400 characters of the description, which hold the callback line "Email: user@...". The Outlook pattern `outlook|e-?mail` matched it, so 28 Microsoft 365 tickets went to Outlook (146 vs 118 in ground truth). Active rules saved as example-3 through save_rules (example-2 kept in rules/history, changelog.yaml entry) with `\be-?mail\b(?!:)`; counts now equal ground truth (Outlook 118, Office apps 219, Teams 118, OneDrive 94). rules_example is the kit's reference set and stays as is, because check must equal reference_results.json. Test test_contact_email_line_is_not_outlook.
+- Release breakdown rounded each group's excess on its own, so the theme rows missed the release total (Charlie 43 vs 45, Alpha 46 vs 47, Bravo 146 vs 145). releases._round_to_total uses largest-remainder rounding to the total. Test test_breakdown_excess_adds_up_to_release_total.
+- Tag evidence replaced only \n, leaving \r from CRLF notes in the snippet. Now any line break becomes the marker. Test test_tag_evidence_has_no_carriage_return.
+- Not changed (design choice): a last data day cut mid-day counts as a full business day in release phases.
 
 ## Plan and milestones
 

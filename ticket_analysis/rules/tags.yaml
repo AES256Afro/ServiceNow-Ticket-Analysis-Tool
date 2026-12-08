@@ -1,5 +1,5 @@
 # Root-cause / resolution tags. Regex over cleaned notes. A ticket can carry several.
-version: example-2
+version: 'example-3'
 tags:
   exemption_granted:     '(?i)granted exemption|exemption applied'
   mdm_policy_wait:       '(?i)waiting on mdm commands|commands (to )?show as pending'

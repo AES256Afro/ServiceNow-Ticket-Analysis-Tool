@@ -185,3 +185,26 @@ def test_breakdown_without_a_baseline_is_empty(analyzed):
     lo, hi = out['Created'].min().date(), out['Created'].max().date()
     rel = {'name': 'Custom change', 'start': lo, 'rollout_business_days': 5}
     assert breakdown(mac, rel, [rel], 'theme', 20, data_range=(lo, hi)).empty
+
+
+def test_breakdown_excess_adds_up_to_release_total(analyzed, example_rules):
+    out, _ = analyzed
+    mac = out[out['platform'] == 'macOS']
+    rel = example_rules.releases['releases']
+    totals = release_impact(mac, rel).set_index('name')['excess_tickets']
+    for r in rel:
+        assert breakdown(mac, r, rel, 'theme')['excess_tickets'].sum() == totals[r['name']]
+        assert breakdown(mac, r, rel, ['theme', 'subtheme'])['excess_tickets'].sum() == totals[r['name']]
+
+
+def test_tag_evidence_has_no_carriage_return(package_rules):
+    _, ev = Tagger(package_rules.tags)('Close\r\nWe granted exemption today\r\nmore')
+    assert ev and all('\r' not in v for v in ev.values())
+
+
+def test_contact_email_line_is_not_outlook(package_rules):
+    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
+    s = SubthemeClassifier(package_rules.subthemes)
+    m365 = 'Microsoft 365 apps on Mac'
+    assert s.subtheme(m365, 'Word crashes on open', 'Office app fails.\nEmail: a@example.com') == 'Office apps'
+    assert s.subtheme(m365, 'Cannot send email', '') == 'Outlook'

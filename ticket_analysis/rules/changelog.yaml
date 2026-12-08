@@ -1,0 +1,6 @@
+- version: example-3
+  previous: example-2
+  author: audit
+  saved: '2026-12-07T23:49:30'
+  note: 'Outlook sub-theme: a contact "Email:" line in the description no longer matches,
+    so other Microsoft 365 tickets stop landing in Outlook.'
