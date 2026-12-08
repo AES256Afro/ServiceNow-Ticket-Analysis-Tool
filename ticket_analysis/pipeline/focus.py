@@ -46,6 +46,7 @@ PLAYS_NOTE = (f'Each problem shows the first {MAX_ACTIONS} actions and the first
               'guidance behind it. A check names a setting or process of our own that may be producing the tickets. '
               f'A theme is also tested through its {DRIVERS} largest sub-themes, and a suggestion that comes from '
               'one names it.')
+NO_PLAY = 'No play in playbook.yaml matches this problem.'
 REFERENCE_NOTE = ('References name public guidance by publication and control. Confirm the current revision and the '
                   'organization\'s own policy before changing a control.')
 
@@ -204,6 +205,16 @@ def _pct(x: float) -> str:
     return f'{x:.0%}'
 
 
+def signed_pct(x: float | None) -> str:
+    """A growth figure as +40% or -12%; blank when there is none."""
+    return '' if x is None else f'{x:+.0%}'
+
+
+def drivers_text(drivers: list[dict]) -> str:
+    """A theme's largest sub-themes as "Restore 30 (60%), Schedule 12 (24%)"."""
+    return ', '.join(f'{d["subtheme"]} {d["tickets"]} ({_pct(d["share"])})' for d in drivers)
+
+
 def why(r: dict) -> str:
     """The reasons behind a problem's rank, in plain words."""
     parts = [f'{r["tickets"]} tickets ({_pct(r["share"])} of Mac tickets)']
@@ -256,7 +267,7 @@ def fill(text: str, r: dict, tag: str) -> str:
         'tag_rate': _pct(r['tag_rates'].get(tag, 0.0)),
         'escalation_rate': _pct(r['escalation_rate']), 'repeat_share': _pct(r['repeat_share']),
         'reopen_rate': _pct(r['reopen_rate']), 'low_info_share': _pct(r['low_info_share']),
-        'growth': '' if r['growth'] is None else f'{r["growth"]:+.0%}',
+        'growth': signed_pct(r['growth']),
         'release': r['release'], 'release_excess': str(r['release_excess']),
         'model': r['model'], 'model_share': _pct(r['model_share']),
         'model_fleet_share': _pct(r['model_fleet_share']), 'kb': r['kb'],
@@ -269,8 +280,8 @@ def suggestions(r: dict, playbook: dict | None, drivers: list[dict] | tuple = ()
 
     drivers are the problem's largest sub-themes when r is a whole theme. A play is tried on r first and then on
     each driver, and is used once, with the figures of the row it matched.
-    Each suggestion is {'name', 'kind', 'source', 'text', 'keeps', 'guidance'}: source is the driver's sub-theme
-    or '', keeps is '' and guidance [] when the play has none.
+    Each suggestion is {'kind', 'source', 'text', 'keeps', 'guidance'}: source is the driver's sub-theme or '',
+    keeps is '' and guidance [] when the play has none.
     """
     out, left = [], {'action': MAX_ACTIONS, 'check': MAX_CHECKS}
     for play in (playbook or {}).get('plays') or []:
@@ -284,7 +295,7 @@ def suggestions(r: dict, playbook: dict | None, drivers: list[dict] | tuple = ()
         else:
             continue
         left[kind] -= 1
-        out.append({'name': str(play.get('name', '')), 'kind': kind, 'source': '' if row is r else item(row),
+        out.append({'kind': kind, 'source': '' if row is r else item(row),
                     'text': fill(play['suggest'], row, tag),
                     'keeps': fill(play['keeps'], row, tag) if play.get('keeps') else '',
                     'guidance': [' '.join(str(g).split()) for g in _as_list(play.get('guidance'))]})
@@ -292,10 +303,11 @@ def suggestions(r: dict, playbook: dict | None, drivers: list[dict] | tuple = ()
 
 
 def lead(s: dict) -> str:
-    """A suggestion's text, led by the sub-theme it was drawn from.
+    """A suggestion's text, led by the sub-theme it was drawn from, for the workbook (as_text).
 
-    A full stop, not a colon: "Forgot password: 86% ..." reads to the export privacy check as a disclosed
-    password, and the snapshot and findings report would be refused.
+    A full stop, not a colon: the workbook's scrub reads "Forgot password: 86% ..." as a disclosed password and
+    writes "Forgot password: [SECRET]". The screen, the snapshot and the findings report write the same lead in
+    their own markup and follow the same rule, or the snapshot and the report would be refused.
     """
     return f'{s["source"]}. {s["text"]}' if s['source'] else s['text']
 

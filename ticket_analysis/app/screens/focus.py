@@ -5,9 +5,11 @@ import pandas as pd
 import streamlit as st
 
 from ...pipeline import focus as F
-from ...pipeline.releases import DEFAULT_BASELINE_DAYS
 from .. import state
-from . import theme_detail
+from . import release_impact, theme_detail
+
+# How many problems the screen offers to show; the CLI's --top allows more for a file.
+SHOWN = (3, 30)
 
 
 def level() -> str:
@@ -18,7 +20,7 @@ def level() -> str:
 
 def top_n() -> int:
     v = st.session_state.get('focus_top')
-    return v if isinstance(v, int) and 3 <= v <= 30 else F.TOP
+    return v if isinstance(v, int) and SHOWN[0] <= v <= SHOWN[1] else F.TOP
 
 
 def _keep(name: str) -> None:
@@ -35,20 +37,17 @@ def render():
         st.stop()
     rules = state.current_rules()
     full = state.filtered(use_window=False)
-    # The choices live in focus_by / focus_top and the widgets are refilled from them: a widget that is not
-    # drawn loses its value, and the Export screen builds its files from the same choices.
+    # Refilled from focus_by / focus_top (see state.VIEW_KEYS); the Export screen reads the same choices.
     st.session_state['w_focus_by'], st.session_state['w_focus_top'] = level(), top_n()
     c = st.container(horizontal=True, vertical_alignment='bottom')
     c.segmented_control('Rank by', list(F.LEVELS), format_func=F.LEVEL_LABELS.get, key='w_focus_by',
                         on_change=_keep, args=('focus_by',), required=True,
                         help='Themes cover more tickets per item. Sub-themes are narrower.')
-    c.number_input('Problems to show', min_value=3, max_value=30, step=1, key='w_focus_top',
+    c.number_input('Problems to show', min_value=SHOWN[0], max_value=SHOWN[1], step=1, key='w_focus_top',
                    on_change=_keep, args=('focus_top',), width=180)
     by = level()
-    # The baseline set on Release impact, which the Export screen also passes on: the release reasons and plays
-    # here then match the files built from this screen.
     p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by,
-                baseline_days=st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS))
+                baseline_days=release_impact.baseline_days())
     if p.empty:
         state.no_match('Mac ' + F.LEVEL_LABELS[by].lower(),
                        f'Focus ranks Mac {F.LEVEL_LABELS[by].lower()} with at least {F.MIN_TICKETS} tickets in '
@@ -97,17 +96,16 @@ def _card(r: dict) -> None:
         score.metric('Score', f'{r["score"]:,.0f}', help='Weighted tickets; see "How problems are ranked".')
         st.markdown(state.md(r['why'][:1].upper() + r['why'][1:]) + '.')
         if r['drivers']:
-            st.caption('Largest sub-themes: ' + state.md(
-                ', '.join(f'{d["subtheme"]} {d["tickets"]} ({d["share"]:.0%})' for d in r['drivers'])))
+            st.caption('Largest sub-themes: ' + state.md(F.drivers_text(r['drivers'])))
         if actions:
             st.markdown('**Suggested actions**\n\n' + '\n'.join(_suggestion(s) for s in actions))
         if checks:
             st.markdown('**Our own setup to check**\n\n' + '\n'.join(_suggestion(s) for s in checks))
         if not r['suggestions']:
-            st.caption('No play in playbook.yaml matches this problem.')
+            st.caption(F.NO_PLAY)
         # A horizontal container sizes each button to its label; equal columns cut the labels on a narrow pane.
         with st.container(horizontal=True):
             if st.button('Open tickets', key=f'fo_open_{r["rank"]}'):
-                state.drill('explorer', theme=r['theme'], subtheme=r['subtheme'] or None)
+                state.drill(theme=r['theme'], subtheme=r['subtheme'] or None)
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}'):
                 theme_detail.open_theme(r['theme'])

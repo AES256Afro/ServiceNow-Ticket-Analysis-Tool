@@ -21,6 +21,8 @@ NOTICE = 'Example rules are active. These results do not describe real data.'
 MARK = 'EXAMPLE RULES: NOT REAL RESULTS'
 FILE_PREFIX = 'EXAMPLE_RULES_'
 CSV_COLUMN = 'example_rules_notice'
+# The snapshot's banner and the first row of every workbook sheet.
+BANNER = f'{MARK}. {NOTICE}'
 HOW_TO_CLEAR = (f'Load your organization\'s rules, saved under a version that does not start with "{EXAMPLE_PREFIX}", '
                 'and the notice goes away.')
 BUNDLED_EXPORT = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
@@ -38,6 +40,7 @@ def file_hash(path: str | Path) -> str:
     return h.hexdigest()
 
 
+# mtime_ns and size are only part of the cache key: a file replaced in place is hashed again.
 @lru_cache(maxsize=4)
 def _hash_at(path: str, mtime_ns: int, size: int) -> str:
     return file_hash(path)
@@ -71,3 +74,13 @@ def applies(version, hashes: Iterable[str]) -> bool:
 
 def file_name(name: str, on: bool) -> str:
     return f'{FILE_PREFIX}{name}' if on else name
+
+
+def title(text: str, on: bool) -> str:
+    """A document or file title, led by the mark when the notice applies."""
+    return f'{MARK}: {text}' if on else text
+
+
+def markdown_notice(on: bool) -> str:
+    """The block under a Markdown document's title when the notice applies."""
+    return f'\n> **{NOTICE}** {HOW_TO_CLEAR}\n' if on else ''

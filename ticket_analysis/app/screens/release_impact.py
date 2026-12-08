@@ -12,6 +12,11 @@ from ...pipeline.rules import MAX_ROLLOUT_DAYS
 from .. import charts, state
 
 
+def baseline_days() -> int:
+    """The baseline length set here. Focus and the exports measure releases with it too, so all three agree."""
+    return st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS)
+
+
 def render():
     st.title('Release impact')
     df = state.require_data()
@@ -31,8 +36,8 @@ def render():
     names = [r['name'] for r in configured] + ['Custom date…']
     # Streamlit drops the state of widgets a screen does not draw, so a drill to the explorer and back would
     # reset every choice here. Each one keeps a copy that seeds the widget when it is drawn again: ri_*_value,
-    # and ri_win_values for the window length of each release. The export reads ri_base_value and ri_after_value;
-    # state.VIEW_KEYS lists the copies that describe the loaded data and go with it.
+    # and ri_win_values for the window length of each release. Focus and the export read ri_base_value (through
+    # baseline_days), the export ri_after_value; state.VIEW_KEYS lists the copies that go with the loaded data.
     saved = st.session_state.get('ri_pick_value')
     pick = c1.selectbox('Release', names, index=names.index(saved) if saved in names else 0, key='ri_pick')
     st.session_state['ri_pick_value'] = pick
@@ -49,9 +54,8 @@ def render():
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)
-    baseline_days = c2.number_input('Baseline business days', 5, 60,
-                                    st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS), key='ri_base')
-    st.session_state['ri_base_value'] = baseline_days
+    base_days = c2.number_input('Baseline business days', 5, 60, baseline_days(), key='ri_base')
+    st.session_state['ri_base_value'] = base_days
     # Keyed per release and its configured length: one shared key kept the previous release's length after
     # switching, and a length saved before a rules save would hide the new one from releases.yaml.
     configured_days = rel['rollout_business_days']
@@ -61,19 +65,19 @@ def render():
                                   key=f'ri_win_{pick}_{configured_days}')
     win_values[win_key] = window_days
     after_days = c4.number_input('After business days', 0, 60,
-                                 st.session_state.get('ri_after_value', baseline_days), key='ri_after')
+                                 st.session_state.get('ri_after_value', base_days), key='ri_after')
     st.session_state['ri_after_value'] = after_days
 
     rel = {**rel, 'rollout_business_days': window_days}
     all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
-    imp = release_impact(mac, all_rel, baseline_days, None, after_days, data_range=cov)
+    imp = release_impact(mac, all_rel, base_days, None, after_days, data_range=cov)
     me = imp[imp['name'] == rel['name']].iloc[0]
 
     st.subheader('Phase comparison')
     wins = windows_for(all_rel)
-    ph = phase_days(rel, wins, baseline_days, after_days, ranges=cov)
-    if len(ph['baseline']) < baseline_days:
-        st.warning(f'Only {len(ph["baseline"])} of {baseline_days} baseline business days fall inside the '
+    ph = phase_days(rel, wins, base_days, after_days, ranges=cov)
+    if len(ph['baseline']) < base_days:
+        st.warning(f'Only {len(ph["baseline"])} of {base_days} baseline business days fall inside the '
                    'loaded data, so the baseline is short' + (' and the comparison is not possible.'
                                                                if not ph['baseline'] else '.'))
     daily = daily_series(mac)
@@ -109,21 +113,21 @@ def render():
                    'loaded file covers.')
 
     st.subheader('Change by theme')
-    bt = breakdown(mac, rel, all_rel, 'theme', baseline_days, data_range=cov)
+    bt = breakdown(mac, rel, all_rel, 'theme', base_days, data_range=cov)
     # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
     state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
                                  '{:+,.0f}', diverging=True), 'ri_theme', 'theme', start=str(ph['window'][0]),
                      end=str(ph['window'][-1]), platform='macOS', business_days=True)
     state.table(bt)
     with st.expander('Change by sub-theme'):
-        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], baseline_days,
+        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], base_days,
                               data_range=cov))
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '
                'ranked by excess tickets. Equal excess shares a rank. A release whose baseline or window has no '
                'days in the loaded data has no excess and is listed last without a rank.')
-    rank = (rank_releases(release_impact(mac, configured, baseline_days, None, after_days,
+    rank = (rank_releases(release_impact(mac, configured, base_days, None, after_days,
                                          data_range=cov))
             if configured else pd.DataFrame())
     state.table(rank)

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 87
+Current category / sweep: bugs 80
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -230,6 +230,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 78 | 3 | 3 | 0 | no |
 | 2 | code quality | 86 | 7 | 7 | 0 | no |
 | 2 | bugs | 79 | 7 | 7 | 0 | no |
+| 2 | code quality | 87 | 20 | 18 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1482,6 +1483,18 @@ Review of the bugs 61 narrowing for holes it opened.
 - Unclassified warning measured the filtered window, so one unclassified ticket in a one-day window said the rules may not fit the data. It now measures every loaded Mac ticket and says so; its button opens them across the loaded dates. README updated; the threshold test now expects 3.8% (219). Test added (fails on the old code)
 - Checked clean (example-rules notice): banner on and off cases including the bundled export loaded twice or with another file, version changes through rules saves and prefix case, rules folder switch and Clear cached data, every CSV download and export stamped, workbook stamping on all sheets, CLI gate for all four commands, unclassified_warning_share validation; Focus CLI flags; malformed playbooks; rules saves keep playbook.yaml; c641a48 and the state.py key changes
 - 949 tests pass; check PASS
+
+### S2 code quality #87
+- Export stamps: example_notice gains BANNER, title(text, on) and markdown_notice(on), used by the findings report, snapshot, workbook and methodology note instead of four hand-written copies. The methodology title now leads with the mark like the others (test updated). _hash_at says why its mtime and size arguments exist
+- Privacy check placeholders: static_html.with_placeholders and checked replace the copy in findings.py (_finish dropped) and the inline one in build_snapshot
+- Focus wording in one place: F.drivers_text (shares included) for the screen, snapshot, workbook and report; F.NO_PLAY for the screen, report and now the snapshot, which said nothing when no play matched (test added); F.signed_pct for growth in plays and the report; the empty-list sentence no longer slices 'themes' into 'theme' and gives the minimum in both files; the report header uses F.RECENT_DAYS; findings._pct lost a branch nothing reached; a loop variable no longer shadows labels.label
+- Playbook: validation messages name the play (plays[0] ('VPN reinstalls'): ...; test added); the header documents name:; suggestions no longer carry a name nothing read. lead()'s docstring gives the real reason for the full stop (the workbook scrub)
+- release_impact.baseline_days() is the one reader of ri_base_value for Release impact, Focus and Export; comments there and in state.VIEW_KEYS name Focus (focus_by and focus_top use the keyed pattern and stay, as the export reads them). Focus's own comment points to VIEW_KEYS
+- state.drill no longer takes a page: all callers opened the explorer, and theme_detail.open_theme is the way to another screen. Focus screen range 3 to 30 and CLI range 1 to 50 named (SHOWN, TOP_RANGE); CLI --focus-by and --top use F.LEVELS, F.DEFAULT_LEVEL and F.TOP with %(default)s help. Bundled export path defined once (EX.BUNDLED_EXPORT) for Load data and check
+- rule_tuning: one _with_version_of helper for the starter file and the history load (a lambda replacement, so a backslash in the line is never read as an escape)
+- Tests: two renamed to what they check, a faked rules object replaced by dataclasses.replace, an unused fixture dropped, window() reused, the rules-version string no longer hard-coded, test_save_note uses the shared _rules_copy and _save helpers
+- Not done: one helper for the three Export cards (they differ in label and preview; it would take eight arguments); sharing a hash with state._cache_key (it hashes names, rules and pipeline source together, a different key)
+- 951 tests pass; check PASS. One full run under load (load average 5 from other work) failed two AppTest cases that pass alone and in the next full run
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

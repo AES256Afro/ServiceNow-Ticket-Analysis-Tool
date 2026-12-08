@@ -48,7 +48,7 @@ def render():
     c[4].metric('Low-info', f'{int(t["low_info"].sum()):,}',
                 help='Close notes say nothing and no tag was found; these are not guessed.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):
-        state.drill('explorer', theme=theme)
+        state.drill(theme=theme)
 
     left, right = st.columns(2, gap='large')
     with left:

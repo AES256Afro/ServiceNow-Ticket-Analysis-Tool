@@ -61,7 +61,7 @@ def _mac_charts(mac):
                               on_select='rerun', selection_mode='points', key='ov_trend', width='stretch')
         pts = state.selected_points(ev2)
         if pts:
-            state.drill('explorer', week=str(pts[0]['x'])[:10], platform='macOS')
+            state.drill(week=str(pts[0]['x'])[:10], platform='macOS')
         with st.expander('Weekly data'):
             state.drill_table(wk.assign(week=wk['week'].dt.date), 'ov_week_tbl', 'week', platform='macOS')
 

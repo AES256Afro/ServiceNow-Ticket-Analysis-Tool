@@ -5,11 +5,12 @@ from pathlib import Path
 
 import streamlit as st
 
-from ... import DEFAULT_RULES_DIR, PROJECT_DIR
+from ... import DEFAULT_RULES_DIR
+from ... import example_notice as EX
 from ...pipeline.rules import RulesError, load_rules
 from .. import state
 
-SAMPLE = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+SAMPLE = EX.BUNDLED_EXPORT
 
 
 def _show_report(rep, info=None):
