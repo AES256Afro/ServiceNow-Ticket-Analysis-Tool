@@ -472,5 +472,5 @@ def unclassified_warning() -> None:
                'fit this data: counts for every theme are then too low. Check the rules version, or read the '
                'unclassified tickets and add rules.')
     if st.button('Open unclassified tickets', key='unclassified_open'):
-        drill(theme=theme, platform='macOS', start=str(df['Created'].min().date()),
-              end=str(df['Created'].max().date()))
+        # The same tickets the count names: the explorer starts from all loaded data for this drill.
+        drill(theme=theme, platform='macOS', all_loaded=True)

@@ -12,6 +12,10 @@ from .common import ExportContext
 from .static_html import checked, with_placeholders
 
 
+# What the privacy error calls this document.
+WHAT = 'findings report'
+
+
 def _md(text) -> str:
     return escape(text, links_only=True)
 
@@ -70,7 +74,7 @@ def findings_report(ctx: ExportContext) -> str:
 """
     if not rows:
         return checked(head + f'\nNo Mac {level} have at least {F.MIN_TICKETS} tickets in this window, so '
-                       'nothing is ranked.\n', ctx.asset_ids, real)
+                       'nothing is ranked.\n', ctx.asset_ids, real, WHAT)
     table = ['| # | Item | Tickets | Share of Mac tickets | Escalated | Repeat within 30 days | '
              f'Change, last {F.RECENT_DAYS} days |',
              '|---|---|---|---|---|---|---|']
@@ -103,4 +107,4 @@ that may be producing the tickets. It is not a finding until someone has looked.
 - Treat every proposal as a starting point. Whoever owns the control decides whether the change is acceptable.
 - This report holds aggregates only: no ticket text, incident numbers or asset IDs.
 """
-    return checked(doc, ctx.asset_ids, real)
+    return checked(doc, ctx.asset_ids, real, WHAT)

@@ -287,8 +287,20 @@ def test_findings_report_refuses_personal_data_from_playbook_text(analyzed, pack
     leaky = dict(package_rules.playbook, plays=[{'name': 'x', 'suggest': 'ask the owner of MAC-000001'}])
     ctx = ExportContext.build(out, info, dataclasses.replace(package_rules, playbook=leaky),
                               asset_ids={'MAC-000001'})
-    with pytest.raises(SnapshotPrivacyError):
+    with pytest.raises(SnapshotPrivacyError, match='^findings report blocked'):
         findings_report(ctx)
+
+
+def test_counts_after_a_name_ending_in_digits_do_not_read_as_a_phone_number():
+    from ticket_analysis.export.static_html import check_snapshot
+    from ticket_analysis.pipeline.privacy import pii_in_text
+    text = F.drivers_text([{'subtheme': 'Microsoft 365', 'tickets': 1296, 'share': 0.05},
+                           {'subtheme': 'Office 2019', 'tickets': 12345, 'share': 0.5}])
+    assert text == 'Microsoft 365 1,296 (5%), Office 2019 12,345 (50%)'
+    assert not pii_in_text(text)
+    check_snapshot(f'<p>{text}</p>')
+    assert F.why(_problem(tickets=1296, top_tag_rate=0.6)).startswith('1,296 tickets')
+    assert F.fill('{item} {tickets}', _problem(tickets=1296, subtheme='Microsoft 365'), '') == 'Microsoft 365 1,296'
 
 
 def test_findings_report_with_nothing_to_rank(analyzed, package_rules):
