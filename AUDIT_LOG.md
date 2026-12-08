@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 61
+Current category / sweep: code quality 69
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -193,6 +193,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 67 | 2 | 2 | 0 | no |
 | 2 | bugs | 60 | 5 | 5 | 0 | no |
 | 2 | code quality | 68 | 3 | 3 | 0 | no |
+| 2 | bugs | 61 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1103,6 +1104,16 @@ Privacy red-team: 59 canaries planted in every column and in the file names, the
 - KEEP_PREFIX had grown to a 3-line dict past 130 characters. It now has one entry per line, in pattern order.
 - The serial label regex line ran to 132 characters after "SN" without a colon was added. The "sn" branch is on its own line, with a comment on when SN counts as a label.
 - safe_filters redacts IDs twice (distinctive IDs anywhere, then any ID that is a whole value) with no comment saying why. A comment now says why.
+
+### S2 bugs #61
+Review of the bugs 60 patterns for over-redaction and gaps.
+- find_asset_ids compared whole letter-digit-dash runs, so an ID joined to other words by dashes (export-mac-000101.xlsx, c02zq5ser5-2026-12-01.xlsx) passed both the methodology redaction and the snapshot gate. Every stretch of whole dash-separated parts, up to the most parts any loaded ID has, is now compared, which keeps it linear.
+- account turned registry keys written without the hive (SOFTWARE\..., SYSTEM\...), service principals (NT SERVICE, IIS APPPOOL), WORKGROUP\ and dotted package or provider names (com.microsoft.teams\Cache, Microsoft.PowerShell.Core\FileSystem, v1.2\bin) into [ACCOUNT]. Those names are now on the deny-list, and a dotted domain must end in a domain suffix.
+- secret_param redacted exit and error codes ("exited with code=127"), plist keys and session counts. Generic names (code, key, sig, signature, sas, session, sid) now count only as URL parameters after ? or &; token, apikey, password, pwd and secret still count anywhere.
+- password took the status word after "password:" ("Password: reset via portal", "LAPS password: rotated") and "pwd: /var/log". Common status words are now excluded, and bare pwd: is left alone (pwd= still counts).
+- bearer took the next word ("Bearer token expired"). After "Authorization:" the value is always redacted; elsewhere it must look like a token (16 or more characters, or containing a digit).
+- %2FUsers%2FShared now keeps the shared folder, as the plain path already did.
+- Clean per the reviewer: 200,000 random mixes for idempotence and _replay agreement, linear time for every new pattern, no new snapshot false positives with model-like asset IDs.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

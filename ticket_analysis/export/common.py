@@ -56,7 +56,16 @@ def find_asset_ids(text: str, ids) -> list[str]:
     known = {a.casefold() for a in ids if _distinctive(a)}
     if not known:
         return []
-    found = {w for w in _ID_RUN.findall(text) if w.strip('-').casefold() in known}
+    # A run may join an ID to other words with dashes (export-mac-000101-tickets.xlsx): every stretch of
+    # whole dash-separated parts is tried, up to the most parts any ID has, so this stays linear.
+    span = max(a.count('-') for a in known) + 1
+    found = set()
+    for run in _ID_RUN.findall(text):
+        parts = run.casefold().split('-')
+        for i in range(len(parts)):
+            for j in range(i + 1, min(i + span, len(parts)) + 1):
+                if '-'.join(parts[i:j]) in known:
+                    found.add('-'.join(parts[i:j]))
     folded = text.casefold()
     found |= {a for a in known if not _ID_RUN.fullmatch(a) and a in folded}
     return sorted(found)

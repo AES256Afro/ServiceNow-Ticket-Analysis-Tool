@@ -683,3 +683,26 @@ def test_asset_id_in_a_file_name_is_redacted_in_the_methodology(analyzed, packag
     note = methodology_note(ctx)
     assert aid.casefold() not in note.casefold()
     assert aid.casefold() not in build_snapshot(ctx).casefold()
+
+
+@pytest.mark.parametrize('text', [
+    r'SOFTWARE\Microsoft\Windows NT\CurrentVersion', r'SYSTEM\CurrentControlSet\Services\Tcpip',
+    r'NT SERVICE\TrustedInstaller', r'IIS APPPOOL\DefaultAppPool', r'WORKGROUP\Administrator',
+    r'Microsoft.PowerShell.Core\FileSystem', r'com.microsoft.teams\Cache', r'v1.2\bin',
+    'Installer exited with code=127', 'error code=-36 in Finder', 'plist key=CFBundleVersion', 'session=2 sessions open',
+    'Password: reset via self-service portal', 'Keychain password: mismatch', 'LAPS password: rotated', 'pwd: /var/log',
+    'Bearer token expired, re-authenticated', 'Bearer authentication failed', '%2FUsers%2FShared',
+])
+def test_new_patterns_keep_ordinary_it_text(text):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(text) == text
+
+
+@pytest.mark.parametrize('name', ['mac-000101-tickets.xlsx', 'export-mac-000101.xlsx', 'c02zq5ser5-2026-12-01.xlsx',
+                                  '2026-12-01-c02zq5ser5.xlsx'])
+def test_asset_ids_joined_by_dashes_are_found(name):
+    from ticket_analysis.export.common import redact_asset_ids
+    ids = {'MAC-000101', 'C02ZQ5SER5'}
+    assert '[ASSET]' in redact_asset_ids(name, ids)
+    with pytest.raises(SnapshotPrivacyError):
+        check_snapshot(f'<p>{name}</p>', ids)

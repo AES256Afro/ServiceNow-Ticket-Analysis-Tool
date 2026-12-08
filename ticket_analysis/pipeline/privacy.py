@@ -51,12 +51,20 @@ SCRUB_PATTERNS = {
         r'(?:[^\s<>"\']|\'(?=\w))+', re.IGNORECASE),
     # Credentials outside a full URL: a token parameter in an address typed without its scheme
     # (www.example.com/reset?token=...), a "password:" line, a bearer token and a bare JWT. The label stays.
-    'secret_param': re.compile(r'((?<![\w-])(?:access_|refresh_|id_)?(?:token|code|key|apikey|api_key|sig|signature|'
-                               r'password|passwd|pwd|secret|sas|session|sid)=)(?!\[SECRET\])[^&\s#"\'<>]+',
+    # Names that only ever hold a secret count anywhere; generic ones (code, key, session) only as a URL
+    # parameter, since "exited with code=127" or "plist key=CFBundleVersion" is the ticket's diagnostic content.
+    'secret_param': re.compile(r'((?<![\w-])(?:access_|refresh_|id_)?(?:token|apikey|api_key|password|passwd|pwd|secret)='
+                               r'|(?<=[?&])(?:code|key|sig|signature|sas|session|sid)=)(?!\[SECRET\])[^&\s#"\'<>]+',
                                re.IGNORECASE),
-    'password': re.compile(r'(\b(?:password|passwd|pwd|passcode)\s*[:=]\s*+)(?!\[SECRET\])[^\s,;"\'<>]+',
+    # The word after "password:" is often the ticket's status, not the password ("Password: reset via portal").
+    'password': re.compile(r'(\b(?:password|passwd|passcode)[ \t]*[:=][ \t]*+)(?!\[SECRET\])'
+                           r'(?!(?:reset|expired|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|provided|'
+                           r'same|unknown|none|done|n/?a|not|locked|synced|accepted|rejected)\b)[^\s,;"\'<>]+',
                            re.IGNORECASE),
-    'bearer': re.compile(r'(\bBearer\s++)(?!\[SECRET\])[\w.~+/-]+=*', re.IGNORECASE),
+    # After "Authorization:" the value is always the token; elsewhere it must look like one (long, or with a
+    # digit), so "Bearer token expired" keeps its words.
+    'bearer': re.compile(r'(\bAuthorization:[ \t]*+Bearer[ \t]++|\bBearer[ \t]++(?=[\w.~+/-]{16}|[\w.~+/-]*\d))'
+                         r'(?!\[SECRET\])[\w.~+/-]+=*', re.IGNORECASE),
     'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
@@ -64,14 +72,19 @@ SCRUB_PATTERNS = {
                            r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"\'<>]|$))'
                            r'(?:[^\s/\\<>"\']|\'(?=\w))+', re.IGNORECASE),
     # The same in a URL-encoded path (%2FUsers%2Fjsmith).
-    'user_path_encoded': re.compile(r'(%2F(?:Users|home)%2F)(?!\[USER_PATH\])[\w.$-]+', re.IGNORECASE),
+    'user_path_encoded': re.compile(r'(%2F(?:Users|home)%2F)(?!\[USER_PATH\]|(?:Shared|Public|Default|Guest)(?![\w.$-]))'
+                                    r'[\w.$-]+', re.IGNORECASE),
     # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it. And the
     # Windows sign-in form, DOMAIN\user or corp.example.com\user. The domain is upper case or dotted, so a path
     # ("Program Files\Microsoft", C:\Users\) stays; registry hives and built-in principals are not accounts.
     'account': re.compile(
         r'(?<![\w.+-])[\w.+-]+@[A-Z][A-Z0-9-]{1,14}\b(?!\.\w)'
-        r'|(?<![\w\\.$-])(?!(?:HKLM|HKCU|HKCR|HKU|HKCC|AUTHORITY|BUILTIN|NT)\\)'
-        r'(?:[A-Z][A-Z0-9-]{1,14}|(?i:[a-z][\w-]*(?:\.[\w-]+)+))\\(?!\[)[\w.$-]*[A-Za-z][\w.$-]*'),
+        r'|(?<![\w\\.$-])(?!(?:HKLM|HKCU|HKCR|HKU|HKCC|AUTHORITY|BUILTIN|NT|SOFTWARE|SYSTEM|SECURITY|HARDWARE|SAM|'
+        r'SERVICE|APPPOOL|WORKGROUP)\\)'
+        # A dotted domain ends in a domain suffix, so a package or provider name (com.microsoft.teams\Cache,
+        # Microsoft.PowerShell.Core\FileSystem) is not read as one.
+        r'(?:[A-Z][A-Z0-9-]{1,14}|(?i:[a-z][\w-]*(?:\.[\w-]+)*\.(?:com|net|org|local|lan|corp|internal|intra|ad|edu|gov|'
+        r'mil|int|io|[a-z]{2})))\\(?!\[)[\w.$-]*[A-Za-z][\w.$-]*'),
     # Colon form also without leading zeros, as macOS arp prints it (a4:83:e7:1:2:3).
     # Cisco writes it dotted (a483.e79a.bc03).
     'mac_address': re.compile(r'(?<![\w:.-])(?:[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}'
