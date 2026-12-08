@@ -30,7 +30,8 @@ SCRUB_PATTERNS = {
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
     # not once per URL. The delimiter is kept, so a fragment still reads as a fragment.
     'url_query': re.compile(
-        # An apostrophe inside a word (Bob's-guide) is part of the URL; one before a space or the end closes a quote.
+        # An apostrophe inside a word (Bob's-guide) is part of the URL; one before a space or the end closes
+        # a quote.
         r'(\bhttps?://(?:[^\s?#<>"\':]|:(?!//)|\'(?=\w))++)([?#])'
         r'(?!\[URL_QUERY\]'
         # a KB article number followed only by closing punctuation or the end of the URL
@@ -61,8 +62,10 @@ SCRUB_PATTERNS = {
                          re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
-    # An apostrophe may sit inside the local part (o'brien@) but never starts it, so a quoted address keeps its quote.
-    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?<![\w.+%-]')[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
+    # An apostrophe may sit inside the local part (o'brien@) but never starts it, so a quoted address keeps
+    # its quote; the second lookbehind stops a match starting after an inner apostrophe.
+    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?<![\w.+%-]')[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+",
+                        re.IGNORECASE),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
     'phone': re.compile(r"""
         (?<![\w.-])

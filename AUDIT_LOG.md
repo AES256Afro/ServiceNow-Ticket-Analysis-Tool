@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #42
+Current category / sweep: bugs #36
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -141,6 +141,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 34 | 4 | 4 | 0 | no |
 | 2 | code quality | 41 | 1 | 1 | 0 | no |
 | 2 | bugs | 35 | 6 | 6 | 0 | no |
+| 2 | code quality | 42 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -747,6 +748,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - A quoted address lost its opening quote; the email local part can no longer start with an apostrophe. Two lookbehinds keep "'a'a'a..." cells linear (first attempt was 1.08 s per 32k cell; now 7 ms).
 - Export and overview screens: reviewer found builds dropped on filter change, reload, rules save and folder switch; no-Mac windows render.
 - Tests: 12 new cases. 273 pass, check PASS, lint clean.
+
+### S2 code quality #42
+- Reviewed 7e716e9. The email entry had grown to 140 characters and two comment lines past 120; wrapped. The second email lookbehind had no explanation; one line added.
+- 273 pass, check PASS.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
