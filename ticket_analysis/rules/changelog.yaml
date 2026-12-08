@@ -66,3 +66,18 @@
     example-11); sub-theme "Linked to macOS update" takes updating and "after the
     update"; account_unlock takes "reinstated the user''s account". Comments in themes.yaml,
     subthemes.yaml and tags.yaml explain the exclusions. No synthetic ticket changes.'
+- version: example-13
+  previous: example-12
+  author: audit
+  saved: '2026-12-08T09:28:05'
+  note: 'Fixes found against hand-written titles (now ticket_analysis/tests/test_rule_corpus.py):
+    follow-up takes "status on/for/check", "replacement status", "any updates"; dock
+    takes docked and undock; print takes reprint and ePrint; loginwindow counts as
+    a login problem; hardwired is a network word; pin to the dock is not a smart card
+    PIN; update display name is not a macOS update; account is a whole word and accounts
+    payable is not lockout; Printing runs before Network so a network printer is a
+    printing ticket; sub-theme "Linked to macOS update" takes macOS names and "updated
+    overnight"; the Refresh sub-theme skips refresh rate; smartcard_pairing takes
+    repaired CAC or card and any unpair; account_unlock needs the account, so FileVault,
+    disk and keychain unlocks do not count; mobile chat with support is not a chat
+    app ticket. No synthetic ticket changes.'

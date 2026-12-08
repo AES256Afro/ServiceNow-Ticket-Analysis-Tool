@@ -1,6 +1,6 @@
 # Ordered per theme; matched against short description + first 400 chars of description.
 # '.*' is the fallback. Mobile sub-theme is the device type parsed from the description.
-version: 'example-12'
+version: 'example-13'
 device_pattern: 'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
 subthemes:
   Smart card login & exemptions:
@@ -16,7 +16,7 @@ subthemes:
     - {name: Office apps,            pattern: '.*'}
   # "updated" alone is left out: "I updated my password" is a password change, not a macOS update.
   FileVault recovery & password sync:
-    - {name: Linked to macOS update,       pattern: '(?i)\bupdat(?:es?|ing)\b|\bupgrad|updated (?:to )?macos|after (?:the |an? )?update'}
+    - {name: Linked to macOS update,       pattern: '(?i)\bupdat(?:es?|ing)\b|\bupgrad|updated (?:to )?(?:macos|sonoma|ventura|sequoia|monterey|tahoe|\d{2}\b)|macos (?:was )?updated|updated overnight|after (?:the |an? )?update'}
     - {name: Linked to badge / smart card, pattern: '(?i)badge'}
     - {name: Password out of sync,         pattern: '(?i)differ|no longer match'}
     - {name: Forgot password,              pattern: '(?i)forgot'}
@@ -38,7 +38,7 @@ subthemes:
     - {name: Wi-Fi,        pattern: '.*'}
   Hardware, peripherals & refresh:
     - {name: Damage / failure,               pattern: '(?i)crack|battery'}
-    - {name: Refresh / migration,            pattern: '(?i)refresh'}
+    - {name: Refresh / migration,            pattern: '(?i)\brefresh(?:e[ds])?\b(?![ -](?:rate|token))'}
     - {name: Docks / monitors / peripherals, pattern: '.*'}
   Account lockout & password reset:
     - {name: Suspended account,           pattern: '(?i)suspend'}

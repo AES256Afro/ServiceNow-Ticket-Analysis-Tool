@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 70
+Current category / sweep: code quality 78
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -211,6 +211,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 76 | 6 | 6 | 0 | no |
 | 2 | bugs | 69 | 9 | 9 | 0 | no |
 | 2 | code quality | 77 | 9 | 9 | 0 | no |
+| 2 | bugs | 70 | 17 | 17 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1298,6 +1299,25 @@ Review of the bugs 61 narrowing for holes it opened.
 - Test lines over 120, decorator style. Wrapped; regression cases added.
 - Synthetic export: 0 theme, sub-theme, mobile theme or tag changes from example-11 to example-12.
 - Not changed here, logged for Stage 3 QoL: the keyword table on Rule tuning rewrites themes.yaml without its comments (the caption says so); it could replace only the keyword_rules block.
+
+### S2 bugs #70
+- REGRESSION example-12: "status on/for", "Laptop replacement status", "Checking status - INC", "Request for status" fell out of Ticket follow-up. Pattern takes status on/for/check, replacement/order status, for/checking/get/need the status.
+- REGRESSION: docked, undocked, undocking. \b(?:un|re)?dock(?:s|ed|ing)?\b.
+- REGRESSION: reprint, ePrint. \b(?:re|e)?print.
+- REGRESSION: loginwindow. Added to lockout.
+- REGRESSION: hardwired. Network takes it.
+- REGRESSION: sub-theme "Linked to macOS update" missed Sonoma/Ventura names, "macOS updated", "updated overnight". Added.
+- REGRESSION: account_unlock missed "Reinstated AD account"; smartcard_pairing missed "repaired CAC/card", "sc_auth unpair". Fixed.
+- "Pin Outlook to the dock" went to Smart card. pin excludes "pin X to the dock/taskbar/menu bar".
+- "Network printer offline" went to Network. Printing now runs before Network.
+- "Any updates" went to macOS updates. Follow-up takes the plural.
+- "Update display name" went to macOS updates. Excluded.
+- "Accounting app", "Accounts payable" went to lockout. \baccounts?\b, payable excluded.
+- Sub-theme Refresh / migration took "refresh rate". Bounded, rate and token excluded.
+- account_unlock fired on FileVault, disk and keychain unlocks. Now needs the account.
+- Mobile "chat with support" went to Mail & chat. Excluded.
+- Not changed (low): "Wi-Fi certificate expired" goes to Keychain, SSO & certificates; "Wi-Fi asks for password after I updated it" goes to macOS updates.
+- New ticket_analysis/tests/test_rule_corpus.py: hand-written titles with the theme, sub-theme, tag or mobile theme they must or must not get; the keyword tests added in sweeps 69 and 77 moved into it. Synthetic export: 0 changes from example-12 to example-13.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

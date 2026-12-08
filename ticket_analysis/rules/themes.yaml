@@ -1,6 +1,6 @@
 # Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
 # Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
-version: 'example-12'
+version: 'example-13'
 
 platform:
   # Evaluated first, in order. A ticket matching none of these is macOS.
@@ -52,19 +52,19 @@ ignore_patterns:
 # A text that starts with "Status" asks for one ("Status?", "Status of INC..."); "Status: ..." is a form field.
 # The Rule tuning keyword table rewrites this file without comments; the Raw YAML tab keeps them.
 keyword_rules:
-  - {theme: Ticket follow-up & admin,            pattern: '(?i)status (?:of|update)|(?:ticket|request|case|incident) status|^\s*status\b(?!\s*:)|\bany (?:status|update)\b'}
+  - {theme: Ticket follow-up & admin,            pattern: '(?i)\bstatus (?:of|on|for|update|check)\b|(?:ticket|request|case|incident|replacement|order) status|\b(?:for|checking|get|need|the) (?:a |the )?status\b(?! of (?:the )?(?:battery|filevault|disk))|^\s*status\b(?!\s*:)|\bany (?:status|updates?)\b'}
   - {theme: FileVault recovery & password sync, pattern: '(?i)file ?vault|recovery key'}
   - {theme: 'Keychain, SSO & certificates',      pattern: '(?i)keychain|kerberos|\bsso\b|certificate'}
-  - {theme: Smart card login & exemptions,       pattern: '(?i)smart ?card|(?<!sd )card ?reader|(?<!notification )badge|\bpin\b|exemption'}
+  - {theme: Smart card login & exemptions,       pattern: '(?i)smart ?card|(?<!sd )card ?reader|(?<!notification )badge|\bpin\b(?! (?:\w+ )?to (?:the |my )?(?:dock|taskbar|menu bar|sidebar))|exemption'}
   - {theme: Microsoft 365 apps on Mac,           pattern: '(?i)outlook|\be-?mail|teams|onedrive|sharepoint|\bword\b|\bexcel\b|\boffice(?:365)?\b|chat message|\bbot\b'}
-  - {theme: macOS updates & compliance,          pattern: '(?i)\bupdate|\bupgrad|compliant|compliance|macos version|\bpatch'}
+  - {theme: macOS updates & compliance,          pattern: '(?i)\bupdate(?! (?:my |the |your )?(?:display |user ?)?name)|\bupgrad|compliant|compliance|macos version|\bpatch'}
   - {theme: Elevated privileges & software installs, pattern: '(?i)elevat|admin rights|install(ing)? software'}
-  - {theme: 'Network access: Wi-Fi, NAC & VPN',  pattern: '(?i)\bvpn\b|wi-?fi|\bwired\b(?![ -](?:head|ear))|network'}
-  - {theme: Printing (Mac side),                 pattern: '(?i)\bprint'}
+  - {theme: Printing (Mac side),                 pattern: '(?i)\b(?:re|e)?print'}
+  - {theme: 'Network access: Wi-Fi, NAC & VPN',  pattern: '(?i)\bvpn\b|wi-?fi|\b(?:hard)?wired\b(?![ -](?:head|ear))|network'}
   - {theme: Backup,                              pattern: '(?i)backup'}
-  - {theme: 'Hardware, peripherals & refresh',     pattern: '(?i)\bdock(?:s|ing)?\b|keyboard|\bscreens?\b(?![ -](?:shar|record))|battery|\brefresh(?:e[ds])?\b(?![ -]token)|(?<!activity )\bmonitors?\b'}
+  - {theme: 'Hardware, peripherals & refresh',     pattern: '(?i)\b(?:un|re)?dock(?:s|ed|ing)?\b|keyboard|\bscreens?\b(?![ -](?:shar|record))|battery|\brefresh(?:e[ds])?\b(?![ -]token)|(?<!activity )\bmonitors?\b'}
   - {theme: Other applications,                  pattern: '(?i)pdf|browser|software'}
-  - {theme: Account lockout & password reset,    pattern: '(?i)account|password reset|\blog(?:ged|ging)? ?(?:in|on)(?:to|s)?\b|\bsign(?:ed|ing)? ?in(?:to|s)?\b'}
+  - {theme: Account lockout & password reset,    pattern: '(?i)\baccounts?\b(?! payable)|password reset|\bloginwindow\b|\blog(?:ged|ging)? ?(?:in|on)(?:to|s)?\b|\bsign(?:ed|ing)? ?in(?:to|s)?\b'}
 
 unclassified_theme: Other / unclassified
 
