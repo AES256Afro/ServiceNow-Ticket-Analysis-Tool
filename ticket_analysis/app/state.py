@@ -77,20 +77,25 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
     return out, info, rep
 
 
+def _mtime(p: Path) -> float | None:
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return None  # removed by another session's prune since the glob
+
+
 def prune_cache(keep: int = CACHE_KEEP) -> None:
     """Each analysis pickle holds the full ticket text; keep only the most recent few."""
-    runs = sorted((p for p in CACHE_DIR.glob('*.pkl') if p.name != LAST), key=lambda p: p.stat().st_mtime,
-                  reverse=True)
-    for old in runs[keep:]:
+    runs = [(m, p) for p in CACHE_DIR.glob('*.pkl') if p.name != LAST and (m := _mtime(p)) is not None]
+    for _, old in sorted(runs, reverse=True)[keep:]:
         old.unlink(missing_ok=True)
     # A process killed mid-write leaves its temp file, which holds full ticket text. An hour is far longer than
     # any write, so a live write is never removed.
+    cutoff = time.time() - 3600
     for tmp in CACHE_DIR.glob('.*.tmp'):
-        try:
-            if time.time() - tmp.stat().st_mtime > 3600:
-                tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
+        m = _mtime(tmp)
+        if m is not None and m < cutoff:
+            tmp.unlink(missing_ok=True)
 
 
 def default_window(df: pd.DataFrame) -> tuple:

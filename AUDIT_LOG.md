@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #35
+Current category / sweep: bugs #29
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -127,6 +127,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 27 | 5 | 5 | 0 | no |
 | 2 | code quality | 34 | 2 | 2 | 0 | no |
 | 2 | bugs | 28 | 3 | 3 | 0 | no |
+| 2 | code quality | 35 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -642,6 +643,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Cache writes: the temp name used the pid, which every Streamlit session shares (sessions are threads), so two sessions writing one key raced and one got FileNotFoundError. Now tempfile.mkstemp per write. A failed cache write (for example racing "Clear cached data") no longer fails the load; remember_files likewise.
 - prune_cache now removes temp files older than an hour, so one left by a killed process does not keep ticket text around.
 - Tests: 6 new, each failing on the old code. 191 pass, check PASS, lint clean.
+
+### S2 code quality #35
+- Reviewed 058f14f. CLI input check and mkstemp write are fine.
+- prune_cache sorted by p.stat() straight after the glob, so a concurrent prune in another session could raise FileNotFoundError mid-load (the same race class as bugs #28). A small _mtime() returns None for a vanished file; both the run list and the temp sweep use it, and the clock is read once.
+- 191 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
