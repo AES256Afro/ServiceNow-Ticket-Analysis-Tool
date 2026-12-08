@@ -162,3 +162,15 @@ def test_short_version_does_not_hide_pii_from_the_gate():
     with pytest.raises(SnapshotPrivacyError):
         check_snapshot(html)
     assert scrub('call 07700 900123 or +33 1 23 45 67 89') == 'call [PHONE] or [PHONE]'
+
+
+@pytest.mark.parametrize('text', ['+44 (0)7700 900123', '+1-555-123-4567x89', '0044 7700 900123',
+                                  'phone 555-123-4567 ext. 12'])
+def test_more_phone_forms_scrubbed(text):
+    assert not any(ch.isdigit() for ch in scrub(text))
+
+
+@pytest.mark.parametrize('text', ['01.02.2031 12:30', '01-02-2031 12:30', '12-31-2031 20:46:39 - Tech 32',
+                                  'macOS 14.4.1 build 23E224', 'IP 10.20.30.40'])
+def test_dates_and_versions_not_scrubbed(text):
+    assert scrub(text) == text

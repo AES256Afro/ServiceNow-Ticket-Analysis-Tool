@@ -18,10 +18,17 @@ PII_PATTERNS = {
 SCRUB_PATTERNS = {
     'email': re.compile(r"(?:mailto:)?[\w.+'%-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+", re.IGNORECASE),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
-    'phone': re.compile(r'(?<![\w.-])(?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}(?![\w-])'
-                        r'|(?<![\w.-])\+?\d{10,13}(?![\w-])'
-                        # International or trunk-prefixed numbers in any grouping (07700 900123, +33 1 23 45 67 89).
-                        r'|(?<![\w.-])(?:\+\d{1,3}|0)(?:[ .-]?\d){8,12}(?![\w-])'),
+    'phone': re.compile(r"""
+        (?<![\w.-])
+        (?!\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b)          # a day-first date is not a number to hide
+        (?:
+            (?:\+\d{1,3}(?:\ ?\(0\))?|00\d{1,3}|0)(?:[ .-]?\d){8,13}   # +44 (0)7700 900123, 0044 ..., 07700 900123
+          | (?:\+\d{1,3}[ .-]?)?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}   # (555) 012-3456, 555-0123
+          | \+?\d{10,13}                                                   # 5550123456
+        )
+        (?:\ ?(?:x|ext\.?)\ ?\d{1,5})?                  # extension
+        (?![\w:-])
+        """, re.VERBOSE | re.IGNORECASE),
 }
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
