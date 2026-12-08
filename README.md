@@ -49,6 +49,20 @@ matches `reference/reference_results.json` exactly.
 The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen.
 Release impact ignores the date window, because baselines reach back before it.
 
+### Screenshots
+
+All from the bundled synthetic export.
+
+| | |
+|---|---|
+| ![Overview](docs/screenshots/overview.png) Overview | ![Theme detail](docs/screenshots/theme-detail.png) Theme detail |
+| ![Release impact](docs/screenshots/release-impact.png) Release impact | ![Repeat devices](docs/screenshots/repeat-devices.png) Repeat devices |
+| ![Ticket explorer](docs/screenshots/ticket-explorer.png) Ticket explorer | ![Rule tuning](docs/screenshots/rule-tuning.png) Rule tuning |
+| ![Load data](docs/screenshots/load-data.png) Load data | |
+
+Regenerate them with `.venv/bin/python scripts/screenshots.py` (needs Google Chrome; it starts its own
+server and drives headless Chrome).
+
 ## Rules
 
 `ticket_analysis/rules/` holds the active rule set: `themes.yaml`, `subthemes.yaml`, `tags.yaml`,
@@ -104,6 +118,7 @@ synthetic_data/  generator, 6,000-row export (seed 7), ground truth, expected re
 rules_example/   kit rules, version example-1
 reference/       kit reference pipeline and its results
 docs/HANDOFF.md  build spec
+docs/screenshots/  README images (scripts/screenshots.py regenerates them)
 ```
 
 ## Decisions on the spec's open questions
