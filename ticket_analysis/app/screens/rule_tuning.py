@@ -118,7 +118,7 @@ def render():
                 st.stop()
             c = st.columns(3)
             c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
-                        delta_color='off')
+                        delta_color='off', delta_arrow='off')
             c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')
             c[2].metric('Tags whose count changes', len(tag_delta))
             if moved:
@@ -179,7 +179,7 @@ def render():
             wrong = sum(v == 'wrong' for v in marks.values())
             if right + wrong:
                 st.metric('Spot-check accuracy', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
-                          delta_color='off')
+                          delta_color='off', delta_arrow='off')
                 wrong_ids = [k for k, v in marks.items() if v == 'wrong']
                 if wrong_ids:
                     st.write('Marked wrong: ' + ', '.join(wrong_ids))

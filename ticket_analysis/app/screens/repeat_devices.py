@@ -1,6 +1,7 @@
 """Screen 5: repeat devices and 30-day follow-up chains."""
 from __future__ import annotations
 
+import pandas as pd
 import plotly.express as px
 import streamlit as st
 
@@ -21,19 +22,23 @@ def render():
     left, right = st.columns(2)
     with left:
         dist = M.tickets_per_asset(d)
-        fig = px.bar(dist, x='tickets_per_asset', y='assets', text='assets',
-                     labels={'tickets_per_asset': 'tickets per asset', 'assets': 'assets'},
-                     title='Assets by number of tickets')
+        # A long tail of single assets at 15, 22, 30 tickets made the axis unreadable; bucket it.
+        bucket = pd.cut(dist['tickets_per_asset'], [0, 1, 2, 3, 4, 5, 9, float('inf')],
+                        labels=['1', '2', '3', '4', '5', '6-9', '10+'])
+        bd = dist.groupby(bucket, observed=False)['assets'].sum().rename_axis('tickets per asset').reset_index()
+        fig = px.bar(bd, x='tickets per asset', y='assets', text='assets', title='Assets by number of tickets')
         fig.update_traces(marker_color=charts.BAR, textposition='outside', cliponaxis=False)
-        fig.update_xaxes(dtick=1)
+        fig.update_xaxes(type='category')
         charts.layout(fig, 320)
         st.plotly_chart(fig, width='stretch')
+        with st.expander('Exact counts'):
+            state.table(dist)
     with right:
         n_assets = d.loc[d['asset_id'] != '', 'asset_id'].nunique()
         multi = int((dist.loc[dist['tickets_per_asset'] > 1, 'assets']).sum())
         st.metric('Assets with tickets', f'{n_assets:,}')
-        st.metric('Assets with more than one ticket', f'{multi:,}', f'{multi / max(n_assets, 1):.1%} of assets',
-                  delta_color='off')
+        st.metric('Assets with more than one ticket', f'{multi:,}')
+        st.caption(f'{multi / max(n_assets, 1):.1%} of assets with tickets')
         st.metric('Tickets that repeat within 30 days', f'{d["repeat_30d"].mean():.1%}')
 
     st.subheader('Top assets')

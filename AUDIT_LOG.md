@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #3
+Current category / sweep: quality of life #3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -26,6 +26,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 2 | 3 | 3 | 0 | no |
 | 1 | function | 2 | 4 | 4 | 0 | no |
 | 1 | usability | 2 | 2 | 2 | 0 | no |
+| 1 | design | 3 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -76,6 +77,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 usability #2
 - On-screen tables showed raw field names (`baseline_per_day`, `pct_change`, `excess_tickets`, `unique_assets`, `gap_days`) and rates as decimals (0.603) everywhere except the Overview theme table. A shared `state.table()` now applies readable headers and percent formats on every screen; CSV and workbook keep raw names.
 - `pct_change` (already in percent units) was shown as a bare number; it now reads "+26.4%".
+
+### S1 design #3
+- Repeat devices "Assets by number of tickets" had one tick per count up to 30, with single assets far out on the tail; labels were unreadable. Counts are now bucketed (1, 2, 3, 4, 5, 6-9, 10+), with exact counts in an expander.
+- "Assets with more than one ticket" showed "↑ 43.0% of assets" as a metric delta: the arrow reads as a rise. Now a plain caption.
+- Rule tuning metrics ("x% of loaded tickets", "N of 30 marked") had the same arrow; `delta_arrow='off'`.
 
 ## Plan and milestones
 
