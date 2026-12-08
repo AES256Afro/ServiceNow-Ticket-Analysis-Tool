@@ -91,6 +91,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 15 | 0 | 0 | 0 | yes |
 | 2 | bugs | 10 | 2 | 2 | 0 | no |
 | 2 | code quality | 16 | 1 | 1 | 0 | no |
+| 2 | code quality | 17 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -422,6 +423,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #16
 - The two preview metrics added in bugs #10 were written before the first three (c[3], c[4] then c[0..2]) and repeated the dict keys by hand; now in column order and driven by the dict.
+
+### S2 code quality #17
+- __main__._load returned the load report, which no caller used; dropped.
+- CLI options other than --start/--end had no help text (--export, --rules, --out, --truth, --expected, --json); added, including that check defaults to rules_example because the reference results use it.
 
 ## Plan and milestones
 

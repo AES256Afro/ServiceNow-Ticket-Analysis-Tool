@@ -24,7 +24,7 @@ def _load(args):
     for w in rep.warnings():
         print('warning:', w, file=sys.stderr)
     out, info = analyze(df, rules)
-    return out, info, rules, rep
+    return out, info, rules
 
 
 
@@ -60,19 +60,21 @@ def _main(argv=None):
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     c = sub.add_parser('check', help='score the pipeline against synthetic ground truth')
-    c.add_argument('--export', nargs='+', default=[str(SYN / 'synthetic_export.xlsx')])
-    c.add_argument('--truth', default=str(SYN / 'ground_truth.csv'))
-    c.add_argument('--expected', default=str(SYN / 'expected_results.json'))
-    c.add_argument('--rules', default=str(PROJECT_DIR / 'rules_example'))
-    c.add_argument('--json')
+    c.add_argument('--export', nargs='+', default=[str(SYN / 'synthetic_export.xlsx')],
+                   help='export(s) to score (default: the bundled synthetic export)')
+    c.add_argument('--truth', default=str(SYN / 'ground_truth.csv'), help='ground-truth CSV')
+    c.add_argument('--expected', default=str(SYN / 'expected_results.json'), help='planted values JSON')
+    c.add_argument('--rules', default=str(PROJECT_DIR / 'rules_example'),
+                   help='rules folder (default: rules_example, which the reference results use)')
+    c.add_argument('--json', help='also write the full result, per-tag scores included, to this file')
 
     for name, hlp in (('snapshot', 'write the aggregates-only static HTML snapshot'),
                       ('workbook', 'write the multi-sheet xlsx of every table'),
                       ('methodology', 'write the methodology note')):
         p = sub.add_parser(name, help=hlp)
-        p.add_argument('--export', nargs='+', required=True)
-        p.add_argument('--rules', default=str(DEFAULT_RULES_DIR))
-        p.add_argument('--out', required=True)
+        p.add_argument('--export', nargs='+', required=True, help='one or more incident exports (.xlsx)')
+        p.add_argument('--rules', default=str(DEFAULT_RULES_DIR), help='rules folder (default: the active rules)')
+        p.add_argument('--out', required=True, help='file to write')
         p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: all data')
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
 
@@ -88,7 +90,7 @@ def _main(argv=None):
         return 0 if res['passed'] else 1
 
     from .export.common import ExportContext
-    out, info, rules, _ = _load(a)
+    out, info, rules = _load(a)
     if a.start and a.end and a.start > a.end:
         raise SystemExit(f'error: --start {a.start} is after --end {a.end}')
     ctx = ExportContext.build(out, info, rules, a.start, a.end)
