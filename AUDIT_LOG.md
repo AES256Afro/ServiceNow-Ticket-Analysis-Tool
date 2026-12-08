@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 82
+Current category / sweep: code quality 90
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -240,6 +240,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 88 | 11 | 11 | 0 | no |
 | 2 | bugs | 81 | 8 | 8 | 0 | no |
 | 2 | code quality | 89 | 17 | 17 | 0 | no |
+| 2 | bugs | 82 | 7 | 7 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1548,6 +1549,17 @@ Review of the bugs 61 narrowing for holes it opened.
 - The converter notes listed "no mobile.yaml written" under "Not carried over", counted in the CLI's "fields not carried over"; moved to what was mapped. The list helper is as_list (items shadowed a local and read like dict.items)
 - Tests: test_convert_rules_command checked "pass --overwrite" against the earlier success output, so it could not fail; it now checks the refusal's own stderr. A success case in the "refuses" test moved to the version test. _explorer duplicated conftest.app_screen and is gone. A kit_analyzed fixture replaces two reruns of the converted-kit analysis (the kit count test uses compare_counts; the CLI tests still cover run_count_check). test_template_cleaning_accepts_every_text_field renamed to what it checks (the description). A branch in the platform-theme test that could never run is gone
 - 1,027 tests pass (179 s); check PASS; lint clean
+
+### S2 bugs #82
+- convert-rules --overwrite wrote through a link in --to: a themes.yaml linked to the source kit replaced the onsite source rules, and a dangling CONVERSION_NOTES.md link created a file elsewhere. Any link among the files it writes is refused, with its target. Test added (fails on the old code)
+- convert-rules --overwrite into a converted folder later saved from the app replaced the saved version without archiving it (history only holds earlier versions) and left the next save blocked. A folder holding changelog.yaml or history/ is refused. README says so. Test added (fails on the old code)
+- The mobile.yaml/playbook.yaml refusal (code quality 89) also refused a mobile.yaml the user had added under the converted version, as the notes suggest, with a false "their version differs". It now refuses only a file whose version differs, naming both versions. Tests added (fail on the old code)
+- A category under both platform themes, Windows listed later, became mobile here (the mobile rule runs first) while onsite the later theme wins, with no warning. The conflict check now works out which theme wins here (mobile rule, then Windows rule, then the first in the category map) and warns when it is not the later one, naming it. Test added (fails on the old code)
+- False conflict warnings: two spellings of one category in the same theme (365 and '365', a trailing space) were reported as a theme conflicting with itself, and a generic category under two themes was reported although neither tool routes generic categories through the map. Both skipped. Test added (fails on the old code)
+- '^.*$' counted as a catch-all sub-theme rule, so no default rule was added after it; without a multiline flag it misses sub-theme text with a line break, which then fell to Unspecified where onsite gives a name. Dropped from CATCH_ALL. Test added (fails on the old code)
+- The source version was read through YAML typing, so 2.10 became 2.1 in the default version, the header and the notes, and sources 2.1 and 2.10 converted to one version. It is read as written. Test added (fails on the old code)
+- Checked clean: pinned counts through the CLI (kit JSON, aliases given together, timestamp windows including Z, blank and Unspecified sub-themes, bad values failing before analysis); converter refusals from bugs 81; a folder holding only CONVERSION_NOTES.md; cleaned_fields in the workbook, note and snapshot (escaped, passes the privacy gate) and all four CLI exports with converted rules; VERSION_HELP; the themes.yaml comment edit (only effect is one cache miss)
+- 1,034 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

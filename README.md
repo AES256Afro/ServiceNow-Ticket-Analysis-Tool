@@ -262,7 +262,9 @@ converted, not copied in.
    `CONVERSION_NOTES.md`, which lists what had no place in this schema, where the two pipelines still behave
    differently, and warnings about these rules. It checks the result with this tool's rule check and refuses
    to replace files in `--to` unless `--overwrite` is given, or to write next to a `mobile.yaml` or
-   `playbook.yaml` from another rule set, which would not load with them. It also refuses source rules it would read
+   `playbook.yaml` from another rule set, which would not load with them. It does not write through a link, and
+   does not convert over a folder holding versions saved from the app (`changelog.yaml`, `history/`), whose
+   current version would be lost. It also refuses source rules it would read
    differently from the onsite tool: a theme key, theme name, tag name or sub-theme block given twice, and a
    single value where the onsite schema has a list. Only the mobile and Windows themes leave the Mac analysis
    here; another theme marked out of scope stays a Mac theme, and the notes warn about it. Rule files can hold

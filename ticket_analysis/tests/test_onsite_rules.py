@@ -217,9 +217,59 @@ def test_conversion_refuses_a_folder_holding_another_rule_sets_optional_files(tm
     shutil.copytree(RULES_EXAMPLE, dst)
     (dst / 'mobile.yaml').write_text('version: example-1\n')
     before = (dst / 'themes.yaml').read_text()
-    with pytest.raises(ConversionError, match='holds mobile.yaml from another rule set'):
+    with pytest.raises(ConversionError, match=re.escape('holds mobile.yaml (version example-1); it would not load '
+                                                        'with the converted files (version example-1-repo)')):
         convert_folder(KIT_RULES, dst, overwrite=True)
     assert (dst / 'themes.yaml').read_text() == before
+
+
+def test_conversion_keeps_a_mobile_yaml_added_under_the_converted_version(tmp_path, package_rules):
+    """The notes suggest adding a mobile.yaml; converting again must not refuse it."""
+    from ticket_analysis.pipeline.rules import set_version
+    out = tmp_path / 'out'
+    convert_folder(KIT_RULES, out)
+    (out / 'mobile.yaml').write_text(set_version(package_rules.texts['mobile'], 'example-1-repo'))
+    assert load_rules(out).mobile
+    convert_folder(KIT_RULES, out, overwrite=True)
+    assert load_rules(out).mobile
+
+
+def test_conversion_never_writes_through_a_link(tmp_path):
+    src = source_copy(tmp_path, lambda d: None)
+    before = (src / 'themes.yaml').read_text()
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'themes.yaml').symlink_to(src / 'themes.yaml')
+    with pytest.raises(ConversionError, match='themes.yaml is a link to'):
+        convert_folder(src, out, overwrite=True)
+    assert (src / 'themes.yaml').read_text() == before
+    # A dangling link would create its target somewhere else.
+    (out / 'themes.yaml').unlink()
+    (out / NOTES_FILE).symlink_to(tmp_path / 'elsewhere.md')
+    with pytest.raises(ConversionError, match='is a link to'):
+        convert_folder(src, out)
+    assert not (tmp_path / 'elsewhere.md').exists()
+
+
+def test_conversion_refuses_a_folder_with_versions_saved_from_the_app(tmp_path):
+    from ticket_analysis.pipeline.rules import save_rules
+    out = tmp_path / 'out'
+    convert_folder(KIT_RULES, out)
+    save_rules(load_rules(out).texts, out, 'org-2', note='tuned')
+    with pytest.raises(ConversionError, match='saved from the app'):
+        convert_folder(KIT_RULES, out, overwrite=True)
+    assert load_rules(out).version == 'org-2'
+
+
+def test_source_version_is_read_as_written(tmp_path):
+    """Read as YAML, 2.10 is the number 2.1, and 2.1 and 2.10 would convert to one version."""
+    src = source_copy(tmp_path, lambda d: None)
+    for f in src.glob('*.yaml'):
+        f.write_text(f.read_text().replace('version: example-1', 'version: 2.10'))
+    _, version = convert_folder(src, tmp_path / 'out')
+    assert version == '2.10-repo' == load_rules(tmp_path / 'out').version
+    assert 'Source: onsite schema, version `2.10`' in (tmp_path / 'out' / NOTES_FILE).read_text()
+    assert (tmp_path / 'out' / 'themes.yaml').read_text().startswith('# Converted from onsite rules version 2.10 ')
 
 
 def test_category_under_a_platform_theme_and_a_mac_theme_is_a_conflict(tmp_path):
@@ -238,12 +288,41 @@ def test_category_under_a_platform_theme_and_a_mac_theme_is_a_conflict(tmp_path)
     assert notes.warnings[1].startswith("Category '365' is listed under both")
 
 
-def test_category_repeated_in_one_theme_is_not_a_conflict(tmp_path):
+@pytest.mark.parametrize('first, warned', [('MOB', True), ('WIN', False)])
+def test_category_under_both_platform_themes(tmp_path, first, warned):
+    """The mobile platform rule runs first here; onsite the later theme wins."""
     def edit(d):
-        cats = next(t for t in d['themes']['themes'] if t.get('categories'))['categories']
-        cats.append(cats[0])
+        themes = d['themes']['themes']
+        plat = [t for t in themes if t['key'] in ('MOB', 'WIN')]
+        for t in plat:
+            themes.remove(t)
+            t['categories'] = ['Shared Device']
+        themes[:0] = sorted(plat, key=lambda t: t['key'] != first)
+    notes, _ = convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
+    assert [w.split('.')[0] for w in notes.warnings] == (
+        ["Category 'Shared Device' is listed under both 'iOS / iPadOS / Android mobile (out of scope)' and "
+         "'Windows / PC (out of scope)'"] if warned else [])
+    assert classify_one(load_rules(tmp_path / 'out'), 'x', '', category='Shared Device')['platform'] == 'mobile'
+
+
+def test_category_repeated_in_one_theme_or_generic_is_not_a_conflict(tmp_path):
+    def edit(d):
+        themes = [t for t in d['themes']['themes'] if t.get('categories')]
+        cats = themes[0]['categories']
+        cats += [cats[0], 365, '365', cats[0] + ' ']
+        for t in themes[:2]:
+            t['categories'] = [*t['categories'], 'Other']   # a generic category
     notes, _ = convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
     assert notes.warnings == []
+
+
+def test_line_anchored_last_rule_is_not_a_catch_all(tmp_path):
+    """The sub-theme text can hold a line break, which '^.*$' does not match without a multiline flag."""
+    def edit(d):
+        d['subthemes']['themes'][0]['rules'][-1]['pattern'] = '^.*$'
+    convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
+    rules = load_rules(tmp_path / 'out')
+    assert rules.subthemes['subthemes']['Smart card login & exemptions'][-1] == {'name': 'Other', 'pattern': '.*'}
 
 
 @pytest.mark.parametrize('edit, where', [

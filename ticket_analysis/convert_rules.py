@@ -24,7 +24,8 @@ from .pipeline.rules import (DEFAULT_TAG_FIELDS, OPTIONAL_FILES, REQUIRED_FILES,
                              VERSION_RE, RulesError, _read_rule_file, load_rules)
 from .pipeline.subthemes import DESCRIPTION_CHARS
 
-CATCH_ALL = {'.*', '.+', '(?s).*', '^.*', '^.*$'}
+# '^.*$' is not here: without a multiline flag it misses text with a line break, and the sub-theme text can have one.
+CATCH_ALL = {'.*', '.+', '(?s).*', '^.*'}
 DEFAULT_DEVICE_PATTERN = r'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
 FLAGS = re.compile(r'^\(\?([aiLmsux]+)\)')
 NOTES_FILE = 'CONVERSION_NOTES.md'
@@ -92,6 +93,24 @@ class Notes:
                 + '\n' + block('Warnings about these rules', self.warnings))
 
 
+def version_as_written(path: Path) -> str:
+    """The version line's value as text. Read as YAML it would be a number for 2.10, which becomes 2.1."""
+    try:
+        doc = yaml.load(_read_rule_file(path), Loader=yaml.BaseLoader)
+    except (yaml.YAMLError, RecursionError, RulesError, OSError):
+        return 'None'
+    return str(doc.get('version')) if isinstance(doc, dict) else 'None'
+
+
+def loaded_version(path: Path) -> str:
+    """The version as this tool's rule check reads it, to compare with the version being written."""
+    try:
+        doc = yaml.safe_load(_read_rule_file(path))
+    except (yaml.YAMLError, RecursionError, RulesError, OSError):
+        return 'unreadable'
+    return str(doc.get('version')) if isinstance(doc, dict) else 'unreadable'
+
+
 def load(src: Path) -> dict:
     if not src.is_dir():
         raise ConversionError(f'rules folder not found: {src}')
@@ -135,9 +154,11 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
 
     plat = th.get('platform') or {}
     platform_keys = {plat.get('mobile_theme'), plat.get('windows_theme')}
+    mobile_name, windows_name = (name.get(plat.get(f'{k}_theme')) for k in ('mobile', 'windows'))
     fallback = th['fallback_theme']
     generic = ['' if g is None else str(g)
                for g in as_list('themes.yaml generic_categories', th.get('generic_categories'))]
+    generic_keys = {g.strip() for g in generic}
 
     # Platform: mobile first, then Windows, as onsite.
     platform = []
@@ -192,11 +213,20 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
         for c in cats:
             # Keyed as both classifiers read Category 3: 365 and '365' are one category.
             k = str(c).strip()
-            # A platform rule runs before the category map, so a platform theme listed first always wins here.
-            if k in cats_seen and t['key'] not in platform_keys:
-                notes.warnings.append(f'Category {c!r} is listed under both {cats_seen[k]!r} and {t["name"]!r}. '
-                                      f'Onsite the later theme wins; here the first does.')
-            cats_seen.setdefault(k, t['name'])
+            # Neither tool sends a generic category through the category map.
+            if k in generic_keys:
+                continue
+            first = cats_seen.get(k)
+            if first is None or first == t['name']:
+                cats_seen[k] = t['name']
+                continue
+            # Onsite the later theme wins. Here the mobile platform rule runs first, then the Windows one, then
+            # the category map, where the first theme listed wins.
+            here = next((n for n in (mobile_name, windows_name) if n in (first, t['name'])), first)
+            if here != t['name']:
+                notes.warnings.append(f'Category {c!r} is listed under both {first!r} and {t["name"]!r}. '
+                                      f'Onsite the later theme wins; here {here!r} does.')
+            cats_seen[k] = here
         # The platform themes' categories went to the platform rules above.
         if t['key'] in platform_keys or not cats:
             continue
@@ -357,15 +387,24 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
     taken = [n for n in names if (dst / n).exists()]
     if taken and not overwrite:
         raise ConversionError(f'{dst} already holds {", ".join(taken)}; pick a new folder or pass --overwrite')
-    others = [f'{n}.yaml' for n in OPTIONAL_FILES if (dst / f'{n}.yaml').exists()]
-    if others:
-        raise ConversionError(f'{dst} holds {", ".join(others)} from another rule set; they would not load with the '
-                              'converted files (their version differs). Move them out or pick a new folder')
-    src_version = str(docs['themes'].get('version'))
+    links = [n for n in names if (dst / n).is_symlink()]
+    if links:
+        raise ConversionError(f'{dst / links[0]} is a link to {(dst / links[0]).resolve()}; writing would change '
+                              'that file. Replace the link with a copy, or pick a new folder')
+    if (dst / 'changelog.yaml').exists() or (dst / 'history').exists():
+        raise ConversionError(f'{dst} holds rules saved from the app (changelog.yaml or history/); converting over '
+                              'them would discard the current version without archiving it. Pick a new folder')
+    src_version = version_as_written(src / 'themes.yaml')
     # The characters the rule check accepts, starting with one it accepts first.
     version = version or re.sub(r'^\W+', '', re.sub(r'[^\w.-]', '-', f'{src_version}-repo'))
     if not VERSION_RE.fullmatch(version):
         raise ConversionError(f'version {version!r}: {VERSION_HELP}')
+    others = {f'{n}.yaml': loaded_version(dst / f'{n}.yaml') for n in OPTIONAL_FILES if (dst / f'{n}.yaml').exists()}
+    other = {n: v for n, v in others.items() if v != version}
+    if other:
+        held = ', '.join(f'{n} (version {v})' for n, v in other.items())
+        raise ConversionError(f'{dst} holds {held}; it would not load with the converted files (version {version}). '
+                              'Move it out, give it the same version, or pick a new folder')
     notes = Notes()
     out = convert(docs, version, notes)
     header = f'# Converted from onsite rules version {src_version} by `{COMMAND}`. See {NOTES_FILE}.\n'
