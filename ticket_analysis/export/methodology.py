@@ -10,7 +10,7 @@ def methodology_note(ctx: ExportContext) -> str:
     files = '\n'.join(f'- {escape(f, links_only=True)}' for f in m['source_files']) or '- (none recorded)'
     n_ignore = len(ctx.rules.themes.get('ignore_patterns') or [])
     ignore = (f'\n   Before steps 2 and 3, text matching {n_ignore} ignore pattern(s) in themes.yaml (contact details '
-              'such as email addresses) was removed from the description and close notes.' if n_ignore else '')
+              'such as email addresses) was removed from the short description, description and close notes.' if n_ignore else '')
     return f"""# Methodology
 
 - Rules version: {m['rules_version']}

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 53
+Current category / sweep: code quality 60
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -176,6 +176,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 58 | 1 | 1 | 0 | no |
 | 2 | bugs | 52 | 2 | 2 | 0 | no |
 | 2 | code quality | 59 | 0 | 0 | 0 | yes |
+| 2 | bugs | 53 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -994,6 +995,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #59
 - Reviewed 39b2ef1. esc() is now the one place that blanks missing values for the snapshot; fmt reaches it for non-numbers. Caption, docstring and test read cleanly. Nothing to change.
+
+### S2 bugs #53
+- Full pre-release regression pass: CLI on the bundled export, seed-11 12,000 rows and an adversarial export (PII planted in 300 rows across every column); all 19 workbook sheets, the snapshot and the methodology note scanned with pii_in_text (no hits); explorer CSV as the screen builds it (no hits); input guards; 10 README claims. Last commit (esc/fmt) clean. Defects fixed:
+- App tests loaded data through state.load_and_analyze, prune_cache and remember_files against the real PROJECT_DIR/.cache, replacing "reopen last files" and pruning cached runs. conftest has an autouse fixture that points state.CACHE_DIR at a session temp folder; a full run now leaves .cache unchanged (checked by mtimes). The folder currently holds only this session's test runs (last files: synthetic_export.xlsx).
+- The methodology note said ignore patterns strip the description and close notes; they strip the short description too.
+- README timing said 6,000 rows classify in 0.3 s; it is about 0.8 s since evidence context is scrubbed, and 12,000 rows about 2.5 s.
+- synthetic_data generator crashed when --out did not exist; it creates the folder.
+- 420 tests pass, check passes.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

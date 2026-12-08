@@ -111,7 +111,8 @@ Covers the section 10 pipeline checks (exact match with the reference), a regene
 (`--seed 11 --rows 12000`, also timed against the 30 s limit), rule order, a missing column, split
 files, scrubbing and the snapshot PII test, plus a headless render of every screen.
 
-Measured on the synthetic data: 6,000 rows classify in 0.3 s; 12,000 rows load and classify in about 2 s.
+Measured on the synthetic data: 6,000 rows classify in about 0.8 s (most of it scrubbing the text around each tag
+match for the evidence snippets); 12,000 rows load and classify in about 2.5 s.
 
 ## Layout
 

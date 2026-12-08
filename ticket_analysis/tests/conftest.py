@@ -19,6 +19,18 @@ REFERENCE = PROJECT_DIR / 'reference' / 'reference_results.json'
 
 
 @pytest.fixture(scope='session')
+def _test_cache_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp('cache')
+
+
+@pytest.fixture(autouse=True)
+def _private_cache(monkeypatch, _test_cache_dir):
+    # The app's cache holds the user's own runs and "reopen last files"; tests share a throwaway one instead.
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', _test_cache_dir)
+
+
+@pytest.fixture(scope='session')
 def example_rules():
     return load_rules(RULES_EXAMPLE)
 

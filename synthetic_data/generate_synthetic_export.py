@@ -6,7 +6,7 @@ Writes: synthetic_export.xlsx       (17 columns, same layout as a real export)
         ground_truth.csv            (true platform, device, theme, sub-theme, tags)
         expected_results.json       (counts derived from ground truth, planted surges)
 """
-import argparse, json, random, datetime as dt
+import argparse, json, os, random, datetime as dt
 from collections import Counter
 import pandas as pd
 
@@ -107,6 +107,7 @@ def business_days(start, n):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--rows', type=int, default=6000); ap.add_argument('--seed', type=int, default=7); ap.add_argument('--out', default='.')
     a = ap.parse_args(); rng = random.Random(a.seed)
+    os.makedirs(a.out, exist_ok=True)
     days = [dt.date(2031,1,6) + dt.timedelta(days=i) for i in range(360)]
     day_w = [1.0 if d.weekday() < 5 else 0.05 for d in days]
     mac_assets = [f'MAC-{i:06d}' for i in range(1, 2601)]; mac_w = [1/(i**0.55) for i in range(1, 2601)]
