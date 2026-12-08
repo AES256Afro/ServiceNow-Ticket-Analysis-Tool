@@ -29,6 +29,11 @@ _IPV6 = (r'(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)'
 _LISTED_CODE = r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{{{},{}}})'
 _LIST_MARK = r'[ \t]*+(?:[-*•]|\d{1,2}[.)])?[ \t]*+'
 SCRUB_PATTERNS = {
+    # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
+    # a dotless host is never an email, and the email pattern would keep the user name. The lookbehind starts
+    # a scheme only at the start of a run of scheme characters, so a long word is read once.
+    'url_userinfo': re.compile(r'((?<![a-z0-9+.-])[a-z][a-z0-9+.-]*+://)(?!\[URL_USER\]@)[^\s/@<>"\'?#]++@',
+                               re.IGNORECASE),
     # A query string or fragment can carry a reset or OAuth token (#access_token=); the host and path stay,
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
     # not once per URL. The delimiter is kept, so a fragment still reads as a fragment.
@@ -135,7 +140,7 @@ def _user_path(m: re.Match) -> str:
 
 
 # Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
-KEEP_PREFIX = {'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': _serial}
+KEEP_PREFIX = {'url_userinfo': r'\1[URL_USER]@', 'url_query': r'\1\2[URL_QUERY]', 'user_path': _user_path, 'serial': _serial}
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 

@@ -82,7 +82,8 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
     if _head(source).startswith(OLE_MAGIC):
         raise ValueError('password-protected, or an old .xls file renamed: open it in Excel and save as .xlsx')
     try:
-        df = pd.read_excel(source, sheet_name=0, dtype=str)
+        # Only an empty cell is missing: NA is a site code (North America) and None or N/A can be real note text.
+        df = pd.read_excel(source, sheet_name=0, dtype=str, keep_default_na=False, na_values=[''])
     except (ImportError, ParseError) as e:
         # pandas asks for another engine when openpyxl does not recognise the file, and a damaged
         # sheet inside a valid zip fails in the XML parser; both mean the file cannot be read.
@@ -92,6 +93,12 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
             raise ValueError('empty, or not an Excel workbook') from None
         raise
     df.columns = [str(c).strip() for c in df.columns]
+    # pandas renames an exact repeat (Description.1), but "Description " and "Description" meet only after the
+    # strip; a column read twice would hand the classifiers a frame instead of a column.
+    dupes = sorted({c for c in df.columns if (df.columns == c).sum() > 1})
+    if dupes:
+        raise ValueError('more than one column named ' + ', '.join(f'"{c}"' for c in dupes)
+                         + ': rename or delete the extra one in Excel')
     # Fully blank rows between blocks of data are layout, not tickets with a bad date.
     return df.dropna(how='all').reset_index(drop=True), name or 'upload.xlsx'
 
@@ -128,7 +135,7 @@ def parse_created(values: pd.Series) -> pd.Series:
 
 
 # Filler some service desks type when the asset is unknown. Left as an ID, every such ticket would be one
-# "device" with a long repeat chain. pandas already reads N/A, NA and None as blank; these it does not.
+# "device" with a long repeat chain. read_export keeps such words as text, so they are listed here.
 ASSET_PLACEHOLDERS = {'', '-', '--', '?', 'unknown', 'tbd', 'tba', 'none', 'null', 'n/a', 'na', 'not available'}
 
 

@@ -231,3 +231,42 @@ def test_history_lists_versions_in_number_order(tmp_path):
     for v in ('example-10', 'example-9', 'example-2'):
         (tmp_path / 'history' / v).mkdir(parents=True)
     assert history_versions(tmp_path) == ['example-2', 'example-9', 'example-10']
+
+
+def test_case_only_versions_never_share_a_history_folder(tmp_path, package_rules):
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'a')
+    with pytest.raises(RulesError, match='already the current version'):
+        save_rules(dict(package_rules.texts), d, 'A')
+    save_rules(dict(package_rules.texts), d, 'b')
+    with pytest.raises(RulesError, match='already exists in history'):
+        save_rules(dict(package_rules.texts), d, 'A')
+    assert "version: 'a'" in history_texts(d, 'a')['themes']
+
+
+def test_save_refuses_to_overwrite_an_archive(tmp_path, package_rules):
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    (d / 'history' / 'v1').mkdir(parents=True)
+    with pytest.raises(RulesError, match='history already holds a version named v1'):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    assert load_rules(d).version == 'v1'
+
+
+@pytest.mark.parametrize('log', ['note: x\n', 'a: [\n'])
+def test_bad_changelog_stops_the_save_before_any_write(tmp_path, package_rules, log):
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    (d / 'changelog.yaml').write_text(log)
+    with pytest.raises(RulesError, match='changelog.yaml'):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    assert load_rules(d).version == 'v1'
+    assert history_versions(d) == []
+
+
+def test_theme_names_must_be_text(package_rules):
+    texts = dict(package_rules.texts)
+    first = next(iter(yaml.safe_load(texts['themes'])['category_map']))
+    texts['themes'] = texts['themes'].replace(f'{first}:', '2031:', 1)
+    with pytest.raises(RulesError, match="2031 is not text"):
+        rules_from_texts(texts)

@@ -41,10 +41,11 @@ def _json_safe(o):
 
 def _date(s: str) -> str:
     try:
-        dt.date.fromisoformat(s)
+        d = dt.date.fromisoformat(s)
     except ValueError:
         raise argparse.ArgumentTypeError(f'{s!r} is not a date in YYYY-MM-DD form') from None
-    return s
+    # fromisoformat also reads 20310105 and 2031-W10-1; the rest of the CLI compares and parses YYYY-MM-DD.
+    return d.isoformat()
 
 
 def main(argv=None):
@@ -59,22 +60,26 @@ def main(argv=None):
 
 
 def _overwrites_input(a) -> str | None:
-    """Name the input file the output would replace, if any."""
+    """Why the output path would damage an input, if it would."""
     target = getattr(a, 'out', None) or getattr(a, 'json', None)
     if not target:
         return None
     t = Path(target)
+    rules = Path(a.rules)
+    # Any new file in the rules folder is read on the next load, so an export there breaks it even when the
+    # name is new.
+    if rules.is_dir() and t.resolve().is_relative_to(rules.resolve()):
+        return f'the output would go into the rules folder {rules}, which every load reads: {t}'
     if not t.exists():
         return None
     inputs = [Path(e) for e in a.export] + [Path(getattr(a, n)) for n in ('truth', 'expected') if hasattr(a, n)]
-    rules = Path(a.rules)
     if rules.is_dir():
         inputs += [p for p in rules.rglob('*') if p.is_file()]
     # samefile compares device and inode, so another case on macOS or a hard link is caught too.
     for p in inputs:
         try:
             if p.exists() and os.path.samefile(p, t):
-                return str(p)
+                return f'the output would overwrite an input file: {p}'
         except OSError:
             continue
     return None
@@ -106,7 +111,7 @@ def _main(argv=None):
     a = ap.parse_args(argv)
     clash = _overwrites_input(a)
     if clash:
-        print(f'error: the output would overwrite an input file: {clash}', file=sys.stderr)
+        print(f'error: {clash}', file=sys.stderr)
         return 2
     if a.cmd == 'check':
         from .acceptance import run_check

@@ -116,7 +116,25 @@ def _structure_problems(r: Rules) -> list[str]:
                 if _shape(problems, f'subthemes.yaml subthemes.{theme} entry', s, dict) and \
                         not ({'name', 'pattern'} <= set(s)):
                     problems.append(f'subthemes.yaml subthemes.{theme}: entry needs name and pattern')
+    if not problems:
+        problems += _name_problems(r)
     return problems
+
+
+def _name_problems(r: Rules) -> list[str]:
+    # YAML reads an unquoted 2031 or true as a number or boolean; a theme name that is not text loads fine and
+    # then breaks sorting and the snapshot's labels.
+    th, names = r.themes, []
+    names += [('themes.yaml category_map', k) for k in th['category_map'] or {}]
+    names += [('themes.yaml keyword_rules theme', kr.get('theme')) for kr in th['keyword_rules']
+              if isinstance(kr, dict) and 'theme' in kr]
+    names += [(f'themes.yaml platform_theme.{k}', v) for k, v in th['platform_theme'].items()]
+    names.append(('themes.yaml unclassified_theme', th['unclassified_theme']))
+    for theme, rules in (r.subthemes.get('subthemes') or {}).items():
+        names.append(('subthemes.yaml subthemes', theme))
+        names += [(f'subthemes.yaml subthemes.{theme} name', e['name']) for e in rules]
+    return [f'{where}: {name!r} is not text; put it in quotes' for where, name in names
+            if not isinstance(name, str)]
 
 
 def _pattern_problems(r: Rules) -> list[str]:
@@ -238,6 +256,15 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
         raise RulesError('version may contain letters, digits, ".", "-" and "_" only')
     stamped = {n: set_version(t, new_version) for n, t in texts.items()}
     new_rules = rules_from_texts(stamped, source=str(dest))
+    # Read before anything is written: a changelog that cannot take the entry must not leave the folder saved
+    # at a version the log never mentions.
+    log_path = dest / 'changelog.yaml'
+    try:
+        log = (yaml.safe_load(log_path.read_text()) if log_path.exists() else None) or []
+    except yaml.YAMLError as e:
+        raise RulesError(f'changelog.yaml cannot be read ({type(e).__name__}); fix or move it first') from None
+    if not isinstance(log, list):
+        raise RulesError('changelog.yaml is not a list of entries; fix or move it first')
     old_version = None
     if (dest / 'themes.yaml').exists():
         old_version = str(yaml.safe_load((dest / 'themes.yaml').read_text()).get('version'))
@@ -246,12 +273,18 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
         if base_version is not None and old_version != str(base_version):
             raise RulesError(f'the rules folder is now at version {old_version}, saved since this draft started from '
                              f'{base_version}; load the folder again (Load data, Rules) and reapply the change')
-        if old_version == new_version:
+        # Compared without case: on macOS and Windows "A" and "a" are one history folder, and archiving into it
+        # would overwrite the other version's files.
+        if old_version.casefold() == new_version.casefold():
             raise RulesError(f'version {new_version} is already the current version; pick a new one')
-        if (dest / 'history' / new_version).exists():
-            raise RulesError(f'version {new_version} already exists in history')
+        taken = {v.casefold(): v for v in history_versions(dest)}
+        if new_version.casefold() in taken:
+            raise RulesError(f'version {taken[new_version.casefold()]} already exists in history; pick a new one')
         archive = dest / 'history' / old_version
-        archive.mkdir(parents=True, exist_ok=True)
+        if archive.exists():
+            raise RulesError(f'history already holds a version named {old_version}; rename the current version in '
+                             'themes.yaml, or move that history folder, before saving')
+        archive.mkdir(parents=True)
         for n in REQUIRED_FILES + OPTIONAL_FILES:
             if (dest / f'{n}.yaml').exists():
                 shutil.copy2(dest / f'{n}.yaml', archive / f'{n}.yaml')
@@ -262,9 +295,6 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
             (dest / f'{n}.yaml').unlink(missing_ok=True)
     for n, t in stamped.items():
         (dest / f'{n}.yaml').write_text(t)
-    log_path = dest / 'changelog.yaml'
-    log = yaml.safe_load(log_path.read_text()) if log_path.exists() else None
-    log = log or []
     log.append({'version': new_version, 'previous': old_version, 'author': author or getpass.getuser(),
                 'saved': dt.datetime.now().isoformat(timespec='seconds'), 'note': note})
     log_path.write_text(yaml.safe_dump(log, sort_keys=False, allow_unicode=True))

@@ -32,7 +32,8 @@ python -m ticket_analysis methodology --export export.xlsx --out methodology.md
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
-but never one of the command's inputs (an export, the truth or expected file, or a file in the rules folder).
+but never one of the command's inputs (an export, the truth or expected file), and they never write
+into the rules folder, which every load reads.
 
 ## Screens
 
@@ -95,7 +96,7 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
 - Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and DOMAIN accounts, phone numbers,
-  ticket numbers, IP and MAC addresses, URL query strings and fragments, labelled serial numbers, and the user name in home or
+  ticket numbers, IP and MAC addresses, URL query strings and fragments, user names and passwords in URLs, labelled serial numbers, and the user name in home or
   profile paths (/Users/name, C:\Users\name, \\server\home\name).
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
   phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.

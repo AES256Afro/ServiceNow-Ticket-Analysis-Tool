@@ -157,6 +157,11 @@ def test_cli_rejects_reversed_or_empty_window(tmp_path):
     assert r.returncode == 2 and 'reversed' in r.stderr
     r = subprocess.run(base + ['--start', '2031-12-31', '--end', '2031-12-31'], capture_output=True, text=True)
     assert r.returncode in (0, 2) and 'Traceback' not in r.stderr
+    # Basic and week-date ISO forms are read as dates, not compared as text.
+    r = subprocess.run(base + ['--start', '20310105', '--end', '2031-01-31'], capture_output=True, text=True)
+    assert 'after --end' not in r.stderr and 'Traceback' not in r.stderr
+    r = subprocess.run(base + ['--start', '2031-01-01', '--end', '2031-W10-1'], capture_output=True, text=True)
+    assert 'Traceback' not in r.stderr
 
 
 def test_short_version_does_not_hide_pii_from_the_gate():
@@ -395,6 +400,20 @@ def test_lower_case_export_file_name_does_not_block_the_snapshot(analyzed, packa
 def test_scrubbed_url_keeps_its_delimiter_and_quote():
     assert scrub("<a href='https://x/a?t=1'>") == "<a href='https://x/a?[URL_QUERY]'>"
     assert scrub('https://x/cb#access_token=abc&t=1') == 'https://x/cb#[URL_QUERY]'
+
+
+@pytest.mark.parametrize('text, want', [
+    ('https://jsmith:Secr3t@intranet/x', 'https://[URL_USER]@intranet/x'),
+    ('http://admin:hunter2@printer01:8080/', 'http://[URL_USER]@printer01:8080/'),
+    ('https://jsmith:Secr3t@10.0.0.5/x', 'https://[URL_USER]@[IP]/x'),
+    ('https://jsmith:Secr3t@intranet.corp/x', 'https://[URL_USER]@intranet.corp/x'),
+    ('smb://CORP;jsmith:pw@fs01/share', 'smb://[URL_USER]@fs01/share'),
+    ('ftp://anon@files.corp/pub', 'ftp://[URL_USER]@files.corp/pub'),
+    ('see https://intranet/x and mail jsmith@corp.com', 'see https://intranet/x and mail [EMAIL]'),
+])
+def test_url_user_and_password_scrubbed(text, want):
+    assert scrub(text) == want
+    assert scrub(want) == want
     assert scrub("path '/Users/jsmith' gone") == "path '/Users/[USER_PATH]' gone"
     assert scrub("'jsmith@corp.com'") == "'[EMAIL]'" and scrub("o'brien@corp.com") == '[EMAIL]'
 
@@ -507,3 +526,15 @@ def test_scrub_frame_rebuilds_categories():
 ])
 def test_serial_on_the_next_line_without_colon(text, want):
     assert scrub(text) == want
+
+
+def test_cli_refuses_a_new_file_in_the_rules_folder(tmp_path, capsys):
+    import shutil
+    from ticket_analysis import DEFAULT_RULES_DIR
+    from ticket_analysis.__main__ import _main
+    rules = tmp_path / 'rules'
+    shutil.copytree(DEFAULT_RULES_DIR, rules)
+    out = rules / 'mobile_new.yaml'
+    assert _main(['snapshot', '--export', str(EXPORT), '--rules', str(rules), '--out', str(out)]) == 2
+    assert 'rules folder' in capsys.readouterr().err
+    assert not out.exists()

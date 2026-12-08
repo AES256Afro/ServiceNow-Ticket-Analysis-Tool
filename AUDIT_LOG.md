@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 44
+Current category / sweep: code quality 51
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -158,6 +158,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 49 | 0 | 0 | 0 | yes |
 | 2 | bugs | 43 | 1 | 1 | 0 | no |
 | 2 | code quality | 50 | 0 | 0 | 0 | yes |
+| 2 | bugs | 44 | 7 | 7 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -859,6 +860,19 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #50
 - Reviewed b50cb3a: the two end-of-line lookaheads share one form, the comment above the continuation branch still describes it, tests sit with the other next-line cases. Nothing to change.
+
+### S2 bugs #44
+- Independent review of load, rules, exports, CLI, cache and the non-serial privacy patterns. Seven defects, all fixed:
+- URL user names and passwords leaked (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/); a new url_userinfo pattern runs first and gives [URL_USER]@. Linear on 32k cells. README and explorer help list it.
+- A header repeated once its spaces were stripped ("Description " beside "Description") crashed analyze or gave every ticket the description "Description"; read_export now reports it as an unreadable file naming the column.
+- Case-only versions (a, then A) shared one history folder on macOS and overwrote the archive; versions compare casefolded against the current one and history, and archiving refuses an existing folder.
+- A changelog.yaml that is not a list, or not YAML, failed after the files were written; it is now read and checked first and raises RulesError, so the rule-tuning screen shows the reason and nothing is saved.
+- Excel cells reading NA, None, NULL or N/A became blank in every column (an NA site merged with blank); only empty cells are missing now. Asset filler words still go through ASSET_PLACEHOLDERS.
+- Numeric or boolean theme names (an unquoted 2031:) passed validation and crashed the snapshot; rules validation now asks for quotes.
+- CLI --start/--end accepted 20310105 and 2031-W10-1 but compared or parsed the raw text; _date returns YYYY-MM-DD.
+- Also from the report: --out into the rules folder with a new name broke the next load; the CLI now refuses any target inside the rules folder.
+- Noted, not changed: bit-flip pickle corruption raising TypeError/MemoryError (writes are atomic); cache key without the pandas version; C:\Documents and Settings\<user>; /var/home/x over-scrubbed. These go to Stage 3 candidates.
+- 359 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

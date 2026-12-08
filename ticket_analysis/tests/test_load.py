@@ -273,3 +273,20 @@ def test_split_asset_placeholders_and_case(raw, want):
 def test_bare_model_name_keeps_its_case():
     from ticket_analysis.pipeline.load import split_asset
     assert split_asset('MacBook Pro') == ('MACBOOK PRO', 'MacBook Pro')
+
+
+def test_header_repeated_after_strip_is_reported():
+    df = pd.read_excel(EXPORT, dtype=str)
+    df['Description '] = 'second copy'
+    out, rep = load_exports([('dupe.xlsx', _xlsx(df))])
+    assert out is None
+    assert 'more than one column named "Description"' in rep.unreadable['dupe.xlsx']
+
+
+def test_na_words_stay_text():
+    df = pd.read_excel(EXPORT, dtype=str).head(3)
+    df['Location'] = ['NA', 'None', '']
+    df['Close notes'] = ['N/A', 'NULL', 'fixed']
+    out, _ = load_exports([('na.xlsx', _xlsx(df))])
+    assert list(out['Location']) == ['NA', 'None', '']
+    assert list(out['Close notes']) == ['N/A', 'NULL', 'fixed']
