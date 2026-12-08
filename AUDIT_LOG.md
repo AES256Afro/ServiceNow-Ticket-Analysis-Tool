@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: quality of life #7
+Current category / sweep: function #7
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -43,6 +43,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | function | 6 | 1 | 1 | 0 | no |
 | 1 | usability | 6 | 3 | 3 | 0 | no |
 | 1 | design | 7 | 1 | 1 | 0 | no |
+| 1 | quality of life | 7 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -161,6 +162,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 design #7
 - The workbook opened with every column at Excel's default width (theme names and KB titles cut off) and a header row that scrolled away. Each sheet now has a frozen bold header and columns sized to content (10 to 60 characters). Test: `test_workbook_headers_frozen_and_sized`.
+
+### S1 quality of life #7
+- Clean. Re-walked Load, Overview, Explorer and Export for repeated steps after the sweep 6 changes; nothing new.
 
 ## Plan and milestones
 
