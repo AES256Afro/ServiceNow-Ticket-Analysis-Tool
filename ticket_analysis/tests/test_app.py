@@ -315,6 +315,18 @@ def test_prune_removes_stale_temp_files_only(tmp_path, monkeypatch):
     assert not stale.exists() and live.exists()
 
 
+def test_followup_pairs_open_from_the_picker():
+    at = AppTest.from_function(_screen, args=('repeat_devices',), default_timeout=60)
+    at.run()
+    pick = next(s for s in at.selectbox if s.label == 'Show the pairs for')
+    assert pick.value is None and len(pick.options) > 1
+    pick.select_index(1).run()
+    assert not at.exception, [e.value for e in at.exception]
+    frm, _ = at.selectbox(key='rd_pair').value
+    assert any(set(t.value.columns) >= {'from', 'to'} and (t.value['from'] == frm).all() and len(t.value)
+               for t in at.dataframe)
+
+
 def test_new_data_drops_built_exports(analyzed):
     import streamlit as st
 

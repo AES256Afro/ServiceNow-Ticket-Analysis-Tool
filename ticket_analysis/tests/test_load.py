@@ -2,6 +2,7 @@
 import io
 
 import pandas as pd
+import pytest
 
 from ticket_analysis.acceptance import score
 from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, load_exports, normalize, parse_created
@@ -258,3 +259,12 @@ def test_daily_chart_breaks_on_missing_weekday_not_weekend():
     days = pd.to_datetime(['2031-04-17', '2031-04-18', '2031-04-21', '2031-05-01', '2031-05-02'])
     y = chart(pd.DataFrame({'day': days, 'tickets': [5, 6, 7, 8, 9]}), 'day').data[0].y
     assert sum(v is None for v in y) == 1
+
+
+@pytest.mark.parametrize('raw,want', [
+    ('Unknown', ('', '')), ('TBD', ('', '')), ('-', ('', '')), ('unknown - MacBook Pro', ('', 'MacBook Pro')),
+    ('mac-000001 - Standard Laptop', ('MAC-000001', 'Standard Laptop')), ('MAC-000001', ('MAC-000001', 'MAC-000001')),
+])
+def test_split_asset_placeholders_and_case(raw, want):
+    from ticket_analysis.pipeline.load import split_asset
+    assert split_asset(raw) == want

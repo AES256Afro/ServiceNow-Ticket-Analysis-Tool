@@ -51,15 +51,15 @@ def render():
     if fm.empty:
         st.info('No follow-up pairs in the current selection.')
     else:
-        ev2 = st.plotly_chart(charts.heatmap(fm, 'Rows: ticket theme. Columns: the same asset\'s next ticket within '
-                                                 '30 days. Click a cell for the pairs.'),
-                              on_select='rerun', selection_mode='points', key='rd_fm', width='stretch')
-        pts = state.selected_points(ev2)
+        st.plotly_chart(charts.heatmap(fm, 'Rows: ticket theme. Columns: the same asset\'s next ticket within '
+                                           '30 days.'), width='stretch')
+        # Plotly heatmaps send no click selection to Streamlit, so the pairs are picked from a list instead.
         pairs = M.followup_pairs(d)
-        if pts:
-            frm, to = pts[0]['y'], pts[0]['x']
-            st.write(f'**{frm} → {to}**')
-            state.table(pairs[(pairs['from'] == frm) & (pairs['to'] == to)])
+        counts = pairs.groupby(['from', 'to']).size().sort_values(ascending=False)
+        pick = st.selectbox('Show the pairs for', [None] + list(counts.index), key='rd_pair',
+                            format_func=lambda k: 'Choose a cell…' if k is None else f'{k[0]} → {k[1]} ({counts[k]:,})')
+        if pick:
+            state.table(pairs[(pairs['from'] == pick[0]) & (pairs['to'] == pick[1])])
         with st.expander('Matrix as a table'):
             st.dataframe(fm, width='stretch')
 
@@ -71,8 +71,7 @@ def render():
     typed = st.text_input('…or type any asset ID', help='Not case-sensitive; a model suffix such as '
                           '" - Standard Laptop" is ignored.')
     if typed.strip():
-        want = typed.split(' - ', 1)[0].strip().upper()
-        asset = next((a for a in d['asset_id'].unique() if a.upper() == want), want)
+        asset = typed.split(' - ', 1)[0].strip().upper()  # asset IDs are stored upper-cased
     if asset:
         tl = d[d['asset_id'] == asset].sort_values('Created')
         if tl.empty:

@@ -42,7 +42,7 @@ but never one of the command's inputs (an export, the truth or expected file, or
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes; weekly trend with release markers. Bars and points open the explorer. |
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
-| Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days, timeline for any asset. |
+| Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days (pick a pair to list its tickets), timeline for any asset. Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
 | Ticket explorer | Search and filter; shows platform, theme, sub-theme, basis, tags; full text of a selected row; CSV export scrubbed by default. |
 | Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, save as a new version. Spot-check mode for accuracy on real data. |
 | Export | Workbook of every table, static HTML snapshot, methodology note. |

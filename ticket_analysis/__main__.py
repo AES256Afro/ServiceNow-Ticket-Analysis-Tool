@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -62,14 +63,20 @@ def _overwrites_input(a) -> str | None:
     target = getattr(a, 'out', None) or getattr(a, 'json', None)
     if not target:
         return None
-    t = Path(target).resolve()
+    t = Path(target)
+    if not t.exists():
+        return None
     inputs = [Path(e) for e in a.export] + [Path(getattr(a, n)) for n in ('truth', 'expected') if hasattr(a, n)]
     rules = Path(a.rules)
     if rules.is_dir():
         inputs += [p for p in rules.rglob('*') if p.is_file()]
+    # samefile compares device and inode, so another case on macOS or a hard link is caught too.
     for p in inputs:
-        if p.resolve() == t:
-            return str(p)
+        try:
+            if p.exists() and os.path.samefile(p, t):
+                return str(p)
+        except OSError:
+            continue
     return None
 
 

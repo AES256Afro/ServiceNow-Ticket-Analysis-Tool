@@ -127,12 +127,19 @@ def parse_created(values: pd.Series) -> pd.Series:
     return pd.to_datetime(s.map(_one_timestamp), errors='coerce')
 
 
+# Filler some service desks type when the asset is unknown. Left as an ID, every such ticket would be one
+# "device" with a long repeat chain. pandas already reads N/A, NA and None as blank; these it does not.
+ASSET_PLACEHOLDERS = {'', '-', '--', '?', 'unknown', 'tbd', 'tba', 'none', 'null', 'n/a', 'na', 'not available'}
+
+
 def split_asset(asset: str) -> tuple[str, str]:
+    """(asset ID, model). The ID is upper-cased: exports mix 'mac-000001' and 'MAC-000001' for one device."""
     asset = asset or ''
-    if ' - ' in asset:
-        a, m = asset.split(' - ', 1)
-        return a.strip(), m.strip()
-    return asset.strip(), asset.strip()
+    a, m = (asset.split(' - ', 1) if ' - ' in asset else (asset, asset))
+    a, m = a.strip(), m.strip()
+    if a.lower() in ASSET_PLACEHOLDERS:
+        return '', '' if m.lower() in ASSET_PLACEHOLDERS else m
+    return a.upper(), m
 
 
 def normalize(df: pd.DataFrame) -> pd.DataFrame:

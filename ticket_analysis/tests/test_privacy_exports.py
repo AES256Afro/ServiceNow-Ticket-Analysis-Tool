@@ -304,3 +304,16 @@ def test_cli_refuses_to_write_over_a_rules_file(tmp_path, capsys):
                '--rules', str(rules), '--out', str(rules / 'themes.yaml')])
     assert rc == 2 and (rules / 'themes.yaml').read_text() == before
     assert main(['check', '--json', str(PROJECT_DIR / 'synthetic_data' / 'ground_truth.csv')]) == 2
+
+
+def test_cli_refuses_a_hard_link_or_other_case_of_an_input(tmp_path, capsys):
+    import os
+    import shutil
+    src = tmp_path / 'exp.xlsx'
+    shutil.copy(EXPORT, src)
+    before = src.read_bytes()
+    os.link(src, tmp_path / 'hard.xlsx')
+    assert main(['methodology', '--export', str(src), '--out', str(tmp_path / 'hard.xlsx')]) == 2
+    if (tmp_path / 'EXP.xlsx').exists():  # case-insensitive filesystem, as on macOS by default
+        assert main(['methodology', '--export', str(src), '--out', str(tmp_path / 'EXP.xlsx')]) == 2
+    assert src.read_bytes() == before
