@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 72
+Current category / sweep: bugs 65
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -200,6 +200,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 63 | 5 | 5 | 0 | no |
 | 2 | code quality | 71 | 9 | 8 | 0 | no |
 | 2 | bugs | 64 | 5 | 5 | 0 | no |
+| 2 | code quality | 72 | 11 | 11 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1168,6 +1169,19 @@ Review of the bugs 61 narrowing for holes it opened.
 - Over-redaction: 8-digit build numbers (23121017, 20231215) read as phones. An unbroken 7-8 digit run is no longer a phone.
 - Coverage added: pass/pw labels (= any value, : credential-like), curl -u user:pass, AWS key IDs, psk, session id, "password set/reset to X".
 - Left open (logged for M2): mysql -pSECRET, a value on the next line with no separator, PIN/OTP codes, multi-word passphrases (only the first word goes).
+
+### S2 code quality #72
+- "Six characters or more" lookahead written three times in two orders. Named _LONG_VALUE with its reason.
+- "=" separator written twice. Named _EQUALS.
+- password comment said ":" takes any value, not true for pass/pw. Comment now says why bare pass/pw are stricter.
+- "reset to X" branch comment only listed examples. Now says why the gap stops at a full stop.
+- _LOOSE value-start rule had no reason. Comment says it keeps "=" on the second pass.
+- Phone comment said 8 digits; the rule is 7 or 8. Fixed.
+- cli_user value class ate trailing ",;<>". Uses the shared class.
+- New scrub test duplicated two existing tests. Cases moved into _GLUED_AND_QUOTED (also checked by the snippet test); extra blank lines gone.
+- Keep test name said numbers but holds other cases. Renamed test_prose_builds_and_status_values_are_kept.
+- AWS key case had a misleading "key" prefix. Bare key now.
+- README lacked pass/pw labels and "password reset to x". Added.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

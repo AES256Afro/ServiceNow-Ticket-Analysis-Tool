@@ -99,7 +99,7 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
   user names after /user:), phone numbers, ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
   forms), URL query strings and fragments, user names and passwords in URLs, token and secret parameters, password, passphrase,
   secret, API key, PSK, session ID and token values (also as DB_PASSWORD=, "password": "x", <password>, --password,
-  'password' => x, table cells), curl -u passwords, AWS access key IDs, Authorization headers under any scheme, Cookie
+  'password' => x, table cells, "password reset to x"), pass/pw labels (DB_PASS=, PW=), curl -u passwords, AWS access key IDs, Authorization headers under any scheme, Cookie
   headers, BitLocker and FileVault recovery keys, JWTs, labelled serial numbers, and the user name in home or
   profile paths (/Users/name, C:\Users\name, \\server\home\name). Asset IDs are kept in the internal workbook and
   explorer CSV, and redacted from the snapshot and methodology note.

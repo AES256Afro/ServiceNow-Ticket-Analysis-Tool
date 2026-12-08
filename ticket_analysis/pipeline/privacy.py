@@ -44,6 +44,9 @@ _NOT_SECRET = (rf'(?:{_STATUS_WORDS})(?=[.,;:!)]?(?:[\s"\'<]|$))|0x[0-9a-f]{{4,8
 _DOMAIN_SUFFIX = r'com|net|org|local|lan|corp|internal|intra|ad|edu|gov|mil|int|io|[a-z]{2}'
 # A value that looks like a credential: it holds a digit or a symbol, or is long. "token: expired" does not.
 _CREDENTIAL = r'(?=[^\s,;"\'<>]*[\d!@#$%^&*?_+=~]|[^\s,;"\'<>]{16})'
+# Where a separator is loose (a space, "is", a dash), short values are prose: "forgot password 3 times", "token is
+# 401", "Password 2FA". Passwords under six characters are rare enough to let those through.
+_LONG_VALUE = r'(?=[^\s,;"\'<>]{6})'
 # A label may be glued to a prefix by "_", "-" or a camelCase step (DB_PASSWORD, --password, newPassword).
 _LABEL_START = r'(?<![\w-])(?:[\w-]*?(?:[_-]|(?-i:(?<=[a-z])(?=[A-Z]))))?'
 _PASSWORD_NAMES = r'pass(?:word|wd|code|phrase)|pwd'
@@ -56,12 +59,14 @@ _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:to
                      r'|code|key|sig|signature|sas|session|sid|jsessionid')
 # Between a label and its value: ":" or "=" and the code forms "=>", ":=", "::" (with the value allowed on one of
 # the next three lines, as mail lays it out, when it looks like a credential), or ">" (XML), "->", "is", a dash, a
-# table cell border or plain space, where the value must look like a credential and be six characters or more,
-# so "forgot password 3 times" and "token is 401" stay. An opening quote belongs to the label, so the closing
-# one stays balanced.
+# table cell border or plain space, where the value must look like a credential and be _LONG_VALUE. A loose value
+# never starts with a separator character, so a second pass leaves the "=" of "password = [SECRET]" alone. An
+# opening quote belongs to the label, so the closing one stays balanced.
 _COLON = rf'[ \t]*(?:=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
 _LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b|-|–|—|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
-          rf'(?=[^\s,;"\'<>=:|-]){_CREDENTIAL}(?=[^\s,;"\'<>]{{6}})')
+          rf'(?=[^\s,;"\'<>=:|-]){_CREDENTIAL}{_LONG_VALUE}')
+# "=" takes any value: in key=value text the label is a setting name, not prose.
+_EQUALS = r'[ \t]*=[ \t]*+["\']?'
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
     # a dotless host is never an email, and the email pattern would keep the user name. As in a browser, the
@@ -88,15 +93,17 @@ SCRUB_PATTERNS = {
     'secret_param': re.compile(rf'([?&#;](?:{_URL_SECRET_NAMES})=)(?!\[SECRET\])[^&;\s#"\'<>]+', re.IGNORECASE),
     # Password labels anywhere: "Password: x", DB_PASSWORD=x, "password": "x", <password>x<, -Password x,
     # "password is x". After ":" or "=" any value counts but diagnostic content; otherwise it must look like one.
+    # Bare "pass" and "pw" are words too ("pass the ticket to L2"), so after ":" their value must look like a
+    # credential, and they take no loose separator.
     'password': re.compile(rf'({_LABEL_START}(?:(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE})'
-                           rf'|(?:pass|pw)["\']?(?:[ \t]*=[ \t]*+["\']?|{_COLON}{_CREDENTIAL}(?=[^\s,;"\'<>]{{6}}))'
-                           # "password was reset to X", "password set to X"
+                           rf'|(?:pass|pw)["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}{_LONG_VALUE})'
+                           # "password was reset to X": the gap stops at a full stop, so it stays in one sentence
                            rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:set|reset|changed)[ \t]+to[ \t]+["\']?'
-                           rf'(?=[^\s,;"\'<>]{{6}}){_CREDENTIAL}))'
+                           rf'{_CREDENTIAL}{_LONG_VALUE}))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
     # separators only one that looks like a credential, so "token: expired" stays.
-    'secret_label': re.compile(rf'({_LABEL_START}(?:{_SECRET_NAMES})["\']?(?:[ \t]*=[ \t]*+["\']?|{_COLON}{_CREDENTIAL}'
+    'secret_label': re.compile(rf'({_LABEL_START}(?:{_SECRET_NAMES})["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}'
                                rf'|{_LOOSE}))(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # An Authorization header's value under any scheme (Bearer, Basic, NTLM, Negotiate, Digest); elsewhere a
     # bearer value must look like a token, so "Bearer token expired" keeps its words.
@@ -116,7 +123,7 @@ SCRUB_PATTERNS = {
     # An AWS access key ID names the key pair; it needs no label.
     'aws_key': re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b'),
     # curl -u user:password, --user user:password: the password after the first colon.
-    'cli_user': re.compile(r'((?<!\S)(?:-u|--user)[ \t]+[^\s:]+:)(?!\[SECRET\])[^\s"\']+'),
+    'cli_user': re.compile(r'((?<!\S)(?:-u|--user)[ \t]+[^\s:]+:)(?!\[SECRET\])[^\s,;"\'<>]+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
     'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\\\?(?:Users|Documents and Settings)\\\\?'
@@ -196,7 +203,7 @@ SCRUB_PATTERNS = {
         (?:
             \+\d{1,3}\ ?(?:\(\d{1,4}\)\ ?)?(?:[ .-]?\d){6,13}            # +44 (0)7700 900123, +7 (495) 123-45-67
           | (?:00\d{1,3}|0)(?:[ .-]?\d){8,13}                          # 0044 7700 900123, 07700 900123, 01.23.45.67.89
-          | (?!\d{7,8}(?!\d))                                          # an unbroken 8 digits is a build or date
+          | (?!\d{7,8}(?!\d))                                          # an unbroken 7 or 8 digits is a build or date
             (?:\d{1,3}[ .-])?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}   # 1-555-012-3456, 555-0123
           | \d{5}\ \d{5}                                               # 98765 43210
           | \d{10,13}                                                   # 5550123456
