@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #11
+Current category / sweep: code quality #18
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -92,6 +92,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 10 | 2 | 2 | 0 | no |
 | 2 | code quality | 16 | 1 | 1 | 0 | no |
 | 2 | code quality | 17 | 2 | 2 | 0 | no |
+| 2 | bugs | 11 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -427,6 +428,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #17
 - __main__._load returned the load report, which no caller used; dropped.
 - CLI options other than --start/--end had no help text (--export, --rules, --out, --truth, --expected, --json); added, including that check defaults to rules_example because the reference results use it.
+
+### S2 bugs #11
+- The analysis cache key sorted the files, but the first copy of a duplicate incident number wins in load order, so loading [new, old] after [old, new] returned the old export's text for every overlapping ticket. Files are hashed in the order given.
+- Two uploads with the same name (same file name from different folders) overwrote each other in rows_per_file and could not be told apart in source_file. The second becomes 'a.xlsx (2)'.
+- Round 11 also recounted theme detail, snapshot tiles, Tag matrix and Top assets, and round-tripped rules save/history/changelog with 1.9/1.10/1.11: all agree.
+- 2 tests added (114 total).
 
 ## Plan and milestones
 

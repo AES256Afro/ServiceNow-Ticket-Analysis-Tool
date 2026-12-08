@@ -6,6 +6,7 @@ import yaml
 
 from ticket_analysis.acceptance import score
 from ticket_analysis.app.screens.rule_tuning import preview
+from ticket_analysis.app.state import _cache_key
 from ticket_analysis.pipeline.classify import ThemeClassifier
 from ticket_analysis.pipeline.metrics import add_repeat_flags
 from ticket_analysis.pipeline.rules import (RulesError, history_texts, history_versions, load_rules, rules_from_texts,
@@ -152,3 +153,8 @@ def test_preview_reports_mobile_theme_changes(analyzed, package_rules):
     draft = dict(package_rules.texts, mobile=yaml.safe_dump(mb, sort_keys=False))
     *_, other = preview(add_repeat_flags(out), draft)
     assert other['Mobile theme'] > 0
+
+
+def test_cache_key_depends_on_file_order(package_rules):
+    a, b = ('old.xlsx', b'1'), ('new.xlsx', b'2')
+    assert _cache_key([a, b], package_rules) != _cache_key([b, a], package_rules)

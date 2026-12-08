@@ -135,6 +135,9 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
             rep.files.append(shown)
             rep.unreadable[shown] = str(e).splitlines()[0][:200]
             continue
+        if name in rep.files:
+            # Two uploads may share a name (same file name from different folders); keep them apart.
+            name = next(f'{name} ({i})' for i in range(2, len(rep.files) + 3) if f'{name} ({i})' not in rep.files)
         rep.files.append(name)
         rep.rows_per_file[name] = len(raw)
         missing = [c for c in REQUIRED_COLUMNS if c not in raw.columns]

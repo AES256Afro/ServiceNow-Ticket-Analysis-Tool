@@ -38,7 +38,8 @@ def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
     h = hashlib.sha256()
     for src in sorted((PACKAGE_DIR / 'pipeline').glob('*.py')):
         h.update(src.read_bytes())
-    for name, data in sorted(files):
+    # In load order: the first copy of a duplicate incident number wins, so order changes the data.
+    for name, data in files:
         h.update(name.encode())
         h.update(hashlib.sha256(data).digest())
     for n in sorted(rules.texts):

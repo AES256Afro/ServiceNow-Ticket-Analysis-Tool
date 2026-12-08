@@ -106,3 +106,11 @@ def test_escalation_counts_any_value():
     row.update(Asset='MAC-000001 - Standard Laptop (macOS)', Number='INC1', Created='2031-03-03 09:00')
     rows = [dict(row, **{'Time to first escalation': v}) for v in ['3600', '1 Day 2 Hours', '02:30:00', '', '  ']]
     assert normalize(pd.DataFrame(rows))['escalated'].tolist() == [True, True, True, False, False]
+
+
+def test_same_name_uploads_are_kept_apart():
+    raw = pd.read_excel(EXPORT, dtype=str)
+    a, b = raw.head(10), raw.iloc[10:25]
+    df, rep = load_exports([('a.xlsx', _xlsx(a)), ('a.xlsx', _xlsx(b))])
+    assert rep.rows_per_file == {'a.xlsx': 10, 'a.xlsx (2)': 15}
+    assert sorted(df['source_file'].unique()) == ['a.xlsx', 'a.xlsx (2)']
