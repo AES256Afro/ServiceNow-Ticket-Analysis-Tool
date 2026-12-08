@@ -39,18 +39,19 @@ def _snippet(text: str, start: int, end: int, spans: list[tuple[int, int]]) -> s
 def _cover(a: int, b: int, spans: list[tuple[int, int]]) -> tuple[int, int]:
     """Widen [a, b) over every span it partly overlaps. spans are disjoint (pii_spans), so one widening never
     reaches into another span."""
-    return _outside(a, spans), _outside_end(b, spans)
+    sa, sb = _span_around(a, spans), _span_around(b, spans)
+    return (sa[0] if sa else a), (sb[1] if sb else b)
 
 
 def _outside(i: int, spans: list[tuple[int, int]]) -> int:
     """Move a cut position back to the start of the span it falls inside, if any."""
-    k = bisect.bisect_right(spans, (i, float('inf'))) - 1
-    return spans[k][0] if k >= 0 and spans[k][0] < i < spans[k][1] else i
+    s = _span_around(i, spans)
+    return s[0] if s else i
 
 
-def _outside_end(i: int, spans: list[tuple[int, int]]) -> int:
+def _span_around(i: int, spans: list[tuple[int, int]]) -> tuple[int, int] | None:
     k = bisect.bisect_right(spans, (i, float('inf'))) - 1
-    return spans[k][1] if k >= 0 and spans[k][0] < i < spans[k][1] else i
+    return spans[k] if k >= 0 and spans[k][0] < i < spans[k][1] else None
 
 
 def _word_edges(text: str, a: int, b: int, lo: int, hi: int) -> tuple[int, int]:

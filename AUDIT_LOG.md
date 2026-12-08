@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 56
+Current category / sweep: bugs 50
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -169,6 +169,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 48 | 7 | 7 | 0 | no |
 | 2 | code quality | 55 | 0 | 0 | 0 | yes |
 | 2 | bugs | 49 | 5 | 5 | 0 | no |
+| 2 | code quality | 56 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -955,6 +956,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - rollout_business_days accepted true (1 day) and 2.9 (2 days); it must be a whole number.
 - scripts/screenshots.py started Streamlit before its try; both processes now start inside it.
 - analyze on the synthetic export: 0.56 s to 0.81 s (spans over each ticket's full text, so a long label is never cut off). 411 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #56
+- Reviewed 3b5b9c4. _outside and _outside_end repeated the same bisect lookup; one _span_around helper serves both. pii_spans, split_asset's separator and the rollout check read cleanly. 411 tests, check pass.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
