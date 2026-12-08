@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 58
+Current category / sweep: bugs 52
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -173,6 +173,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 50 | 1 | 1 | 0 | no |
 | 2 | code quality | 57 | 1 | 1 | 0 | no |
 | 2 | bugs | 51 | 3 | 3 | 0 | no |
+| 2 | code quality | 58 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -978,6 +979,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - rank_releases used an unstable sort and gave tied and unmeasured releases distinct ranks (20 equal releases came out R00, R01, R18, R17...). It sorts stably by excess then start, ties share a rank (method min), and a release with no window in the data has no rank and goes last.
 - fmt(0.001) printed "0." and pd.NA printed "<NA>"; it strips the trailing dot and prints a missing value as blank (the unranked release).
 - 419 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #58
+- Reviewed c8f8591. The Rollout ranking caption still implied one rank per release; it now says ties share a rank and releases with no days in the loaded data are listed last without one. pii_spans' URL runs and rank_releases read cleanly. Tests pass.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
