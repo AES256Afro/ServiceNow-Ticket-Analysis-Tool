@@ -488,3 +488,66 @@ def test_sentence_citing_a_kb_keeps_its_tags(package_rules, raw):
     out, _ = analyze(df, package_rules)
     assert 'keychain_reset' in out.loc[0, 'tags']
     assert not out.loc[0, 'low_info']
+
+
+def test_business_days_back_ends_the_day_before_start():
+    # 2032-01-01 is a Thursday; the three weekdays before it run Mon 29 to Wed 31 December.
+    assert business_days(dt.date(2032, 1, 1), 3, forward=False) == [dt.date(2031, 12, 29), dt.date(2031, 12, 30),
+                                                                     dt.date(2031, 12, 31)]
+
+
+def test_one_day_window_keeps_the_next_day_out_of_its_baseline():
+    days = pd.bdate_range('2031-03-03', '2031-03-14')
+    rows = [d for d in days for _ in range(2)] + [pd.Timestamp('2031-03-11')] * 10
+    df = pd.DataFrame({'Created': rows, 'theme': 'T'})
+    rel = {'name': 'r', 'start': '2031-03-10', 'rollout_business_days': 1}
+    ph = phase_days(rel, windows_for([rel]), baseline_days=3, after_days=3)
+    assert ph['baseline'] == [dt.date(2031, 3, 5), dt.date(2031, 3, 6), dt.date(2031, 3, 7)]
+    row = release_impact(df, [rel], baseline_days=3, after_days=3).iloc[0]
+    assert row['excess_tickets'] == 0
+
+
+@pytest.mark.parametrize('notes, want', [
+    ('Followed Knowledge article KB0012345.', (('KB0012345', ''),)),
+    ('(Knowledge article KB0012345)', (('KB0012345', ''),)),
+    ('Knowledge article KB0012345, then reset keychain', (('KB0012345', ''),)),
+    ('Used Knowledge article KB1.\nKnowledge article KB1: Real Title', (('KB1', 'Real Title'),)),
+    ('Knowledge article KB3:\n  Next line title', (('KB3', 'Next line title'),)),
+    ('Knowledge article KB4\nNext line title', (('KB4', 'Next line title'),)),
+    ('Knowledge article KB5: Title\rnext note line', (('KB5', 'Title'),)),
+])
+def test_kb_title_follows_a_colon_or_a_line_break(notes, want):
+    assert knowledge_articles(notes) == want
+
+
+def test_long_word_at_either_end_of_the_text_is_kept_whole():
+    t = Tagger({'tags': {'k': 'keychain'}})
+    assert t('keychain ' + 'z' * 70)[1]['k'] == 'keychain ' + 'z' * 70
+    assert t('w' * 70 + ' keychain')[1]['k'] == 'w' * 70 + ' keychain'
+
+
+def test_rule_categories_with_stray_spaces_still_match():
+    from ticket_analysis.pipeline.classify import ThemeClassifier
+    tc = ThemeClassifier({'Net': ['Wi-Fi '], 'Other app': ['Other']}, ['Other ', ' '],
+                         [{'theme': 'Print', 'pattern': 'print'}], 'Unc')
+    assert tc('Wi-Fi', 'printer down', '') == ('Net', 'category')
+    assert tc('Other', 'printer down', '') == ('Print', 'keyword-short')
+    assert PlatformClassifier([{'platform': 'mobile', 'categories': ['Mobile MDM ']}])('MacBook', 'Mobile MDM', '') \
+        == 'mobile'
+
+
+def test_trend_marks_partial_from_coverage_and_only_on_sides_given():
+    days = pd.to_datetime(['2031-03-03', '2031-03-12', '2031-03-19'])
+    df = pd.DataFrame({'Created': days, 'week': days.to_period('W-SUN').start_time})
+    # Coverage starts mid-week: that week is partial even with no start or end.
+    t = M.trend(df, 'week', ranges=[(dt.date(2031, 3, 5), dt.date(2031, 3, 23))])
+    assert t['partial'].tolist() == [True, False, False]
+    # Start only: the last week is not cut short.
+    t = M.trend(df, 'week', start='2031-03-03')
+    assert not t['partial'].any()
+
+
+def test_tag_matrix_keeps_a_theme_without_tags():
+    df = pd.DataFrame({'theme': ['A', 'A', 'B'], 'tags': [('x',), (), ()]})
+    m = M.tag_matrix(df)
+    assert m.index.tolist() == ['A', 'B'] and m.loc['B', 'x'] == 0.0

@@ -238,7 +238,6 @@ def test_cli_export_context_uses_the_whole_export_range(analyzed, package_rules)
 
 
 def test_export_uses_after_days(analyzed, package_rules):
-    from ticket_analysis.export.common import ExportContext
     out, info = analyzed
     a = ExportContext.build(out, info, package_rules, baseline_days=30).releases()
     b = ExportContext.build(out, info, package_rules, baseline_days=30, after_days=20).releases()
@@ -248,8 +247,6 @@ def test_export_uses_after_days(analyzed, package_rules):
 
 
 def test_snapshot_states_after_days(analyzed, package_rules):
-    from ticket_analysis.export.common import ExportContext
-    from ticket_analysis.export.static_html import build_snapshot
     out, info = analyzed
     doc = build_snapshot(ExportContext.build(out, info, package_rules, baseline_days=30, after_days=12))
     assert 'after phase 12 business days' in doc
@@ -286,9 +283,6 @@ def test_export_odds_and_ends(ctx):
 
 
 def test_workbook_empty_sheets_say_so(ctx):
-    import openpyxl
-    from ticket_analysis.export.common import ExportContext
-    from ticket_analysis.export.workbook import build_workbook
     mobile = ctx.full[ctx.full['platform'] == 'mobile']
     wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ExportContext.build(mobile, ctx.info, ctx.rules))))
     for ws in wb.worksheets:
@@ -308,9 +302,6 @@ def test_methodology_defines_repeat_share(ctx):
 
 
 def test_snapshot_and_workbook_define_repeat_share(ctx):
-    import openpyxl
-
-    from ticket_analysis.export.workbook import build_workbook
     from ticket_analysis.pipeline.metrics import REPEAT_DEFINITION
     assert 'Repeat 30d: ' + REPEAT_DEFINITION.split(';')[0] in build_snapshot(ctx)
     ws = openpyxl.load_workbook(io.BytesIO(build_workbook(ctx)))['Methodology']
@@ -581,15 +572,12 @@ def test_span_replay_gives_the_same_text_as_scrub():
 
 
 def test_fmt_edge_values():
-    import pandas as pd
     from ticket_analysis.export.static_html import fmt
     assert [fmt(x) for x in (0.001, -0.001, 1.5, 3.0, pd.NA, float('nan'))] == ['0', '0', '1.5', '3', '', '']
 
 
 def test_snapshot_shows_an_unranked_release_with_a_blank_rank(tmp_path):
     import shutil
-    import subprocess
-    import sys
     from ticket_analysis import DEFAULT_RULES_DIR
     rules = tmp_path / 'rules'
     shutil.copytree(DEFAULT_RULES_DIR, rules)
@@ -636,7 +624,6 @@ def test_asset_id_with_a_comma_is_redacted_in_filters_and_caught_by_the_gate():
 
 
 def test_numeric_asset_tags_survive_the_workbook_scrub():
-    from ticket_analysis.pipeline.privacy import scrub_frame
     t = pd.DataFrame({'asset_id': ['1000101'], 'model': ['call 07700 900123']})
     out = scrub_frame(t, keep=('asset_id',))
     assert out.at[0, 'asset_id'] == '1000101' and '07700' not in out.at[0, 'model']
@@ -664,7 +651,6 @@ def test_snapshot_tables_are_not_cut():
     ('url=%2FUsers%2Fjsmith%2FDesktop', 'jsmith'),
 ])
 def test_red_team_canaries_are_scrubbed(raw, gone):
-    from ticket_analysis.pipeline.privacy import scrub
     out = scrub(raw)
     assert gone not in out
     assert scrub(out) == out
@@ -674,12 +660,10 @@ def test_red_team_canaries_are_scrubbed(raw, gone):
                                   r'\\fs01\share\dept', 'macOS 14.2.1 update', 'error code 0x80070005',
                                   'User forgot password and reset it'])
 def test_ordinary_paths_and_words_are_kept(text):
-    from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
 
 
 def test_asset_id_in_a_file_name_is_redacted_in_the_methodology(analyzed, package_rules):
-    from ticket_analysis.export.methodology import methodology_note
     out, info = analyzed
     aid = out.loc[out['asset_id'] != '', 'asset_id'].iloc[0]
     info = type(info)(**{**info.__dict__, 'source_files': [f'export_{aid.lower()}.xlsx', f'{aid} history.xlsx']})
@@ -698,7 +682,6 @@ def test_asset_id_in_a_file_name_is_redacted_in_the_methodology(analyzed, packag
     'Bearer token expired, re-authenticated', 'Bearer authentication failed', '%2FUsers%2FShared',
 ])
 def test_new_patterns_keep_ordinary_it_text(text):
-    from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
 
 
@@ -723,7 +706,6 @@ def test_asset_ids_joined_by_dashes_are_found(name):
     (r'net use Z: \\fs\s /user:Corp\jsmith', 'jsmith'),
 ])
 def test_narrowed_patterns_still_catch_credentials(raw, gone):
-    from ticket_analysis.pipeline.privacy import scrub
     out = scrub(raw)
     assert gone not in out
     assert scrub(out) == out
@@ -738,7 +720,6 @@ def test_narrowed_patterns_still_catch_credentials(raw, gone):
     'api key rotation scheduled',
 ])
 def test_credential_labels_keep_status_words(text):
-    from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
 
 
@@ -784,7 +765,6 @@ _URL_FRAGMENT_SECRETS = [('portal.example.com/sso?code=abc123xyz', 'abc123xyz'),
 
 @pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED)
 def test_glued_quoted_and_header_credentials_are_scrubbed(raw, gone):
-    from ticket_analysis.pipeline.privacy import scrub
     out = scrub(raw)
     assert gone not in out
     assert scrub(out) == out
@@ -801,7 +781,6 @@ def test_snippet_ranges_cover_every_secret_value(raw, gone):
 @pytest.mark.parametrize('raw, want', [('password = Hunter2!', 'password = [SECRET]'), ('token = abc123', 'token = [SECRET]'),
                                        ('$password = "Hunter2!";', '$password = "[SECRET]";')])
 def test_spaced_equals_keeps_its_sign(raw, want):
-    from ticket_analysis.pipeline.privacy import scrub
     assert scrub(raw) == want
 
 
@@ -818,12 +797,31 @@ def test_spaced_equals_keeps_its_sign(raw, want):
     'sshpass -p "$PW" ssh host',
 ])
 def test_prose_builds_and_status_values_are_kept(text):
-    from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
 
 
 @pytest.mark.parametrize('text', ['Updated Outlook to 16.89.24091630 and restarted', 'MAU 4.76.24091630'])
 def test_office_build_versions_are_not_phone_numbers(text):
-    from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
     check_snapshot(f'<p>{text}</p>', set())
+
+
+def test_snapshot_says_why_a_short_window_has_no_trend_chart(analyzed, package_rules):
+    df, info = analyzed
+    day = df['Created'].max().normalize()
+    ctx = ExportContext.build(df, info, package_rules, day, day)
+    assert 'Fewer than two full weeks of Mac tickets in the window' in build_snapshot(ctx)
+
+
+def test_tagless_selection_gets_the_no_data_tag_matrix_sheet(analyzed, package_rules):
+    df, info = analyzed
+    df = df.assign(tags=[() for _ in range(len(df))])
+    ctx = ExportContext.build(df, info, package_rules)
+    sheet = pd.read_excel(io.BytesIO(build_workbook(ctx)), sheet_name='Tag matrix')
+    assert sheet.columns.tolist() == ['note']
+
+
+def test_snapshot_without_mac_tickets_says_so_in_the_theme_card(analyzed, package_rules):
+    df, info = analyzed
+    ctx = ExportContext.build(df[df['platform'] != 'macOS'], info, package_rules)
+    assert 'No Mac tickets in this selection.' in build_snapshot(ctx)

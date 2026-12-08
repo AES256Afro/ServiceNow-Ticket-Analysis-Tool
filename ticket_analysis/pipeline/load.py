@@ -268,7 +268,9 @@ def split_asset(asset: str) -> tuple[str, str]:
 
 
 def normalize(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.copy()
+    # Readers compute repeat_30d only when it is missing (ExportContext.build, theme_table), so an export column
+    # of that name would stand in for the flag. Every other derived column is overwritten below or in analyze.
+    df = df.drop(columns=['repeat_30d'], errors='ignore').copy()
     for c in REQUIRED_COLUMNS:
         if c != 'Created':
             df[c] = df[c].fillna('').astype(str)

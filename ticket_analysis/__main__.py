@@ -24,7 +24,7 @@ def _load(args):
         print('warning:', w, file=sys.stderr)
     if df is None:
         print('error: cannot analyze: ' + '; '.join(rep.problems()), file=sys.stderr)
-        sys.exit(2)
+        return None
     out, info = analyze(df, rules, rep.files)
     return out, info, rules, rep.coverage
 
@@ -73,8 +73,8 @@ def _overwrites_input(a) -> str | None:
     t = Path(target)
     rules = Path(a.rules)
     # Any new file in the rules folder is read on the next load, so an export there breaks it even when the
-    # name is new.
-    # samefile on each parent, as resolve() keeps the typed case and macOS folders ignore it (RULES/ is rules/).
+    # name is new. samefile on each parent, as resolve() keeps the typed case and macOS folders ignore it
+    # (RULES/ is rules/).
     if rules.is_dir() and any(_same(parent, rules) for parent in t.resolve().parents):
         return f'the output would go into the rules folder {rules}, which every load reads: {t}'
     if not t.exists():
@@ -119,8 +119,7 @@ def _main(argv=None):
         return 2
     if a.cmd == 'check':
         from .acceptance import run_check
-        res = run_check(a.export, a.truth, a.expected, a.rules)
-        res = _json_safe(res)
+        res = _json_safe(run_check(a.export, a.truth, a.expected, a.rules))
         if a.json:
             Path(a.json).write_text(json.dumps(res, indent=2, default=str, allow_nan=False))
         print(json.dumps({k: v for k, v in res.items() if k not in ('per_tag', 'mac_by_theme')}, indent=2, default=str,
@@ -128,18 +127,20 @@ def _main(argv=None):
         return 0 if res['passed'] else 1
 
     from .export.common import ExportContext
-    out, info, rules, cov = _load(a)
     if a.start and a.end and a.start > a.end:
         print(f'error: --start {a.start} is after --end {a.end}', file=sys.stderr)
         return 2
+    loaded = _load(a)
+    if loaded is None:
+        return 2
+    out, info, rules, cov = loaded
     ctx = ExportContext.build(out, info, rules, a.start, a.end, data_range=cov)
+    covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
     if ctx.start > ctx.end:
-        print(f'error: the window {ctx.start} to {ctx.end} is reversed (data covers '
-              f'{out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d})', file=sys.stderr)
+        print(f'error: the window {ctx.start} to {ctx.end} is reversed ({covers})', file=sys.stderr)
         return 2
     if ctx.df.empty:
-        print(f'error: no tickets between {ctx.start} and {ctx.end} '
-              f'(data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d})', file=sys.stderr)
+        print(f'error: no tickets between {ctx.start} and {ctx.end} ({covers})', file=sys.stderr)
         return 2
     target = Path(a.out)
     if a.cmd == 'snapshot':

@@ -211,8 +211,8 @@ def test_cache_keeps_only_recent_runs(tmp_path, monkeypatch):
         f = tmp_path / f'run{i}.pkl'
         f.write_bytes(b'x')
         os.utime(f, (1000 + i, 1000 + i))
-    (tmp_path / state.LAST).write_bytes(b'x')
-    os.utime(tmp_path / state.LAST, (1, 1))
+    (tmp_path / state.LAST_FILES).write_bytes(b'x')
+    os.utime(tmp_path / state.LAST_FILES, (1, 1))
     state.prune_cache(keep=3)
     assert sorted(p.name for p in tmp_path.iterdir()) == ['last_files.pkl', 'run3.pkl', 'run4.pkl', 'run5.pkl']
 
@@ -237,7 +237,7 @@ def test_damaged_cache_entry_is_computed_again(tmp_path, monkeypatch):
 def test_remember_files_makes_an_old_file_private(tmp_path, monkeypatch):
     from ticket_analysis.app import state
     monkeypatch.setattr(state, 'CACHE_DIR', tmp_path)
-    old = tmp_path / state.LAST
+    old = tmp_path / state.LAST_FILES
     old.write_bytes(b'x')
     old.chmod(0o644)
     state.remember_files([('a.xlsx', b'1')])
@@ -464,7 +464,7 @@ def test_cache_pickles_are_read_only_when_private(tmp_path, monkeypatch, how):
     cache.mkdir(mode=0o700)
     monkeypatch.setattr(state, 'CACHE_DIR', cache)
     monkeypatch.setenv('PLANT_MARK', str(mark))
-    target = cache / state.LAST
+    target = cache / state.LAST_FILES
     if how == 'link':
         real = tmp_path / 'elsewhere.pkl'
         real.write_bytes(pickle.dumps(_Plant()))
@@ -494,3 +494,31 @@ def test_cache_folder_can_be_moved_by_environment(tmp_path):
                          env={'TICKET_ANALYSIS_CACHE': str(tmp_path), 'PYTHONPATH': '.'},
                          capture_output=True, text=True, check=True)
     assert out.stdout.strip() == str(tmp_path)
+
+
+def test_repeat_devices_says_no_mac_tickets_when_others_match():
+    at = AppTest.from_function(_screen, args=('repeat_devices', {'f_platform': ['mobile']}), default_timeout=60)
+    at.run()
+    assert any('No Mac tickets match' in w.value for w in at.warning)
+
+
+def test_old_version_in_draft_lists_only_files_that_differ():
+    from ticket_analysis.app.state import current_rules
+    from ticket_analysis.pipeline.rules import set_version
+    texts = {n: set_version(t, 'older-1') for n, t in current_rules().texts.items()}
+    texts['themes'] += '\n# changed\n'
+    at = AppTest.from_function(_screen, args=('rule_tuning', {'draft_texts': texts}), default_timeout=60)
+    at.run()
+    line = next(m.value for m in at.markdown if 'Draft changes in' in m.value)
+    assert 'Draft changes in: **themes**.' in line
+
+
+def test_hand_written_version_line_is_not_a_draft_change():
+    import dataclasses
+
+    from ticket_analysis.app.screens.rule_tuning import _changed
+    from ticket_analysis.app.state import current_rules
+    live = current_rules()
+    edited = live.texts['tags'].replace(f"version: '{live.version}'", f'version: {live.version}  # hand edit')
+    rules = dataclasses.replace(live, texts={**live.texts, 'tags': edited})
+    assert _changed(dict(live.texts), rules) == []

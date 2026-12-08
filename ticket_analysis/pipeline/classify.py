@@ -10,11 +10,13 @@ BASIS_NONE = 'none'
 BASIS_PLATFORM = 'platform'
 
 
+# Category values from the rules are stripped because load.normalize strips Category 3 in the data: a quoted
+# 'Mobile MDM ' or 'Wi-Fi ' would otherwise never match.
 class PlatformClassifier:
     def __init__(self, prules: list[dict]):
         self.rules = [(p['platform'],
                        re.compile(p['model_pattern']) if p.get('model_pattern') else None,
-                       {str(c) for c in p.get('categories') or []},
+                       {str(c).strip() for c in p.get('categories') or []},
                        re.compile(p['description_pattern']) if p.get('description_pattern') else None)
                       for p in prules]
 
@@ -36,14 +38,14 @@ class ThemeClassifier:
         self.cat_to_theme = {}
         for theme, cats in category_map.items():
             for c in cats or []:
-                # Category 3 is text; an unquoted YAML number (365) would otherwise never match it.
-                self.cat_to_theme.setdefault(str(c), theme)
-        self.generic = {('' if g is None else str(g)) for g in generic_categories}
+                # str(): an unquoted YAML number (365) would otherwise never equal the text in Category 3.
+                self.cat_to_theme.setdefault(str(c).strip(), theme)
+        self.generic = {('' if g is None else str(g).strip()) for g in generic_categories}
         self.keyword_rules = [(kr['theme'], re.compile(kr['pattern'])) for kr in keyword_rules]
         self.unclassified = unclassified
 
     @classmethod
-    def from_rules(cls, th: dict) -> 'ThemeClassifier':
+    def from_rules(cls, th: dict) -> ThemeClassifier:
         return cls(th['category_map'], th['generic_categories'], th['keyword_rules'], th['unclassified_theme'])
 
     def __call__(self, category3: str, short: str, long: str) -> tuple[str, str]:

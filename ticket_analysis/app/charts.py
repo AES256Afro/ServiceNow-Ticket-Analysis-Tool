@@ -8,9 +8,12 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-BAR = '#2f6f9f'
-MARK = '#b44d12'
+# The snapshot's palette, so the app and the exported page draw the same series in the same colours.
+from ..export.static_html import BAR, MARK
+
 FALL = '#7b8794'
+ZERO_LINE = '#9aa5b1'
+GRID_LINE = '#e4e7eb'
 FONT = dict(family='-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif', size=13)
 
 
@@ -45,49 +48,51 @@ def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: st
                            customdata=names, hovertemplate='%{customdata}: %{x}<extra></extra>'))
     fig.update_layout(title=title)
     # Every bar carries its value, so axis numbers only add clutter (they rotate in narrow columns).
-    fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=True, zerolinecolor='#9aa5b1')
+    fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=True, zerolinecolor=ZERO_LINE)
     fig.update_yaxes(automargin=True)
     return layout(fig, max(220, 34 * len(d) + 60))
 
 
-def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.date, str]] = (),
-          title: str = '', color: str | None = None) -> go.Figure:
-    if color:
-        fig = px.line(df, x=x, y=y, color=color, markers=True)
+def _break_at_gaps(full: pd.DataFrame, x: str, y: str) -> pd.DataFrame:
+    """Insert an empty point where periods are missing (no file covers them, or only partly), so a straight
+    segment never stands in for weeks that were not measured. Daily series hold business days, so a weekend
+    between two points is not a gap but a missing weekday is."""
+    step = {'week': pd.Timedelta(days=7), 'month': pd.Timedelta(days=31)}.get(x)
+    if len(full) < 2 or (step is None and x != 'day'):
+        return full
+    xs = pd.to_datetime(full[x])
+    if step is not None:
+        jump = xs.diff() > step
     else:
-        part = df['partial'] if 'partial' in df else pd.Series(False, index=df.index)
-        full = df[~part]
-        step = {'week': pd.Timedelta(days=7), 'month': pd.Timedelta(days=31)}.get(x)
-        if len(full) > 1 and (step is not None or x == 'day'):
-            # Break the line where periods are missing (no file covers them, or only partly), so a
-            # straight segment never stands in for weeks that were not measured. Daily series hold
-            # business days, so a weekend between two points is not a gap but a missing weekday is.
-            xs = pd.to_datetime(full[x])
-            if step is not None:
-                jump = xs.diff() > step
-            else:
-                after_prev = xs.shift() + pd.Timedelta(days=1)
-                jump = pd.Series([pd.notna(p) and np.busday_count(p.date(), c.date()) > 0
-                                  for p, c in zip(after_prev, xs)], index=full.index)
-            if jump.any():
-                gaps = full.loc[jump, [x]].assign(**{y: None})
-                gaps[x] = pd.to_datetime(gaps[x]) - pd.Timedelta(days=1)
-                full = pd.concat([full[[x, y]], gaps[[x, y]]]).sort_values(x)
-        fig = go.Figure(go.Scatter(x=full[x], y=full[y], mode='lines+markers', line_color=BAR, name='full period',
-                                   hovertemplate='%{x|%d %b %Y}: %{y}<extra></extra>'))
-        if part.any():
-            # Open markers, not just a colour, set off periods the window only partly covers.
-            fig.add_trace(go.Scatter(x=df.loc[part, x], y=df.loc[part, y], mode='markers', name='partial period',
-                                     marker=dict(symbol='circle-open', size=9, color=FALL),
-                                     hovertemplate='%{x|%d %b %Y}: %{y} (partial)<extra></extra>'))
-            fig.update_layout(legend=dict(orientation='h', yanchor='bottom', y=-0.3, x=0))
+        after_prev = xs.shift() + pd.Timedelta(days=1)
+        jump = pd.Series([pd.notna(p) and np.busday_count(p.date(), c.date()) > 0
+                          for p, c in zip(after_prev, xs)], index=full.index)
+    if not jump.any():
+        return full
+    gaps = full.loc[jump, [x]].assign(**{y: None})
+    gaps[x] = pd.to_datetime(gaps[x]) - pd.Timedelta(days=1)
+    return pd.concat([full[[x, y]], gaps[[x, y]]]).sort_values(x)
+
+
+def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.date, str]] = (),
+          title: str = '') -> go.Figure:
+    part = df['partial'] if 'partial' in df else pd.Series(False, index=df.index)
+    full = _break_at_gaps(df[~part], x, y)
+    fig = go.Figure(go.Scatter(x=full[x], y=full[y], mode='lines+markers', line_color=BAR, name='full period',
+                               hovertemplate='%{x|%d %b %Y}: %{y}<extra></extra>'))
+    if part.any():
+        # Open markers, not just a colour, set off periods the window only partly covers.
+        fig.add_trace(go.Scatter(x=df.loc[part, x], y=df.loc[part, y], mode='markers', name='partial period',
+                                 marker=dict(symbol='circle-open', size=9, color=FALL),
+                                 hovertemplate='%{x|%d %b %Y}: %{y} (partial)<extra></extra>'))
+        fig.update_layout(legend=dict(orientation='h', yanchor='bottom', y=-0.3, x=0))
     for i, (d, name) in enumerate(markers):
         ts = pd.Timestamp(d)
         fig.add_shape(type='line', x0=ts, x1=ts, y0=0, y1=1, yref='paper', line=dict(color=MARK, dash='dash'))
         fig.add_annotation(x=ts, y=1 - 0.08 * (i % 2), yref='paper', text=f'▼ {name}', showarrow=False,
                            xanchor='left', font=dict(color=MARK, size=11))
     fig.update_layout(title=title)
-    fig.update_yaxes(rangemode='tozero', gridcolor='#e4e7eb')
+    fig.update_yaxes(rangemode='tozero', gridcolor=GRID_LINE)
     return layout(fig, 340)
 
 

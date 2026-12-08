@@ -12,9 +12,11 @@ SNIPPET_CHARS = 60
 # Scrubbed around a match before cutting: more than the snippet plus the word-edge allowance on each side.
 SCRUB_WINDOW = 4 * SNIPPET_CHARS
 _SPACE = re.compile(r'\s')
-# The title sits on the same line or the next one; \s* here used to run across blank lines and
-# take the next sentence of the note (names, numbers) as the title.
-KB_RE = re.compile(r'Knowledge article (KB\d+):?[ \t]*(?:\r?\n[ \t]*)?([^\n]*)')
+# The title follows a colon (on that line or the next) or starts the next line. Without either, what follows
+# the id is the note's own sentence ("KB0012345, then reset keychain"), not a title. \s* here used to run
+# across blank lines. A lone CR counts as a line break, as it does for the cleaner.
+_EOL = r'(?:\r\n|\r|\n)'
+KB_RE = re.compile(rf'Knowledge article (KB\d+)\b(?:(?::[ \t]*(?:{_EOL}[ \t]*)?|[ \t]*{_EOL}[ \t]*)([^\r\n]*))?')
 
 
 def _snippet(text: str, start: int, end: int, spans: list[tuple[int, int]]) -> str:
@@ -32,7 +34,7 @@ def _snippet(text: str, start: int, end: int, spans: list[tuple[int, int]]) -> s
     t = pre + mid + post
     lo, hi = len(pre), len(pre) + len(mid)
     a, b = _word_edges(t, max(0, lo - SNIPPET_CHARS), min(len(t), hi + SNIPPET_CHARS), lo, hi)
-    return (('…' if a or lo_raw else '') + re.sub(r'\r?\n|\r', ' ⏎ ', t[a:b])
+    return (('…' if a or lo_raw else '') + re.sub(_EOL, ' ⏎ ', t[a:b])
             + ('…' if b < len(t) or hi_raw < len(text) else ''))
 
 
@@ -57,10 +59,15 @@ def _span_around(i: int, spans: list[tuple[int, int]]) -> tuple[int, int] | None
 def _word_edges(text: str, a: int, b: int, lo: int, hi: int) -> tuple[int, int]:
     """Move a snippet's edges off the middle of a word. The snippet is scrubbed after cutting, and a cut
     address (john.smith@co…) no longer looks like one; a whole word does. A word longer than SNIPPET_CHARS is
-    dropped from the edge instead, never past the match itself."""
+    dropped from the edge instead, never past the match itself, unless the text starts or ends within reach."""
     if a > 0 and not text[a - 1].isspace():
-        back = _last_space(text, max(0, a - SNIPPET_CHARS), a)
-        a = back + 1 if back >= 0 else min(_next_space(text, a, lo), lo)
+        reach = max(0, a - SNIPPET_CHARS)
+        back = _last_space(text, reach, a)
+        # back is -1 when no space is in reach, so back + 1 is the start of the text when reach got there.
+        if back >= 0 or reach == 0:
+            a = back + 1
+        else:
+            a = _next_space(text, a, lo)
     if b < len(text) and not text[b].isspace():
         stop = min(len(text), b + SNIPPET_CHARS)
         fwd = _next_space(text, b, stop)
@@ -78,7 +85,8 @@ def _next_space(text: str, start: int, stop: int) -> int:
 
 
 def _last_space(text: str, start: int, stop: int) -> int:
-    return max(text.rfind(c, start, stop) for c in ' \t\r\n')
+    # The same notion of space as _next_space and the isspace() edge checks, no-break space included.
+    return max((m.start() for m in _SPACE.finditer(text, start, stop)), default=-1)
 
 
 class Tagger:

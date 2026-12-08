@@ -1,6 +1,6 @@
 """Aggregates-only, read-only HTML snapshot. Inline SVG charts, no scripts, works offline.
 
-Uses only the standard library and pandas so it still runs where Streamlit cannot be installed.
+Uses only the standard library and pandas (and its numpy) so it still runs where Streamlit cannot be installed.
 """
 from __future__ import annotations
 
@@ -23,6 +23,8 @@ VERSION_TOKEN, GENERATED_TOKEN = 'RULESVERSIONTOKEN', 'GENERATEDTOKEN'
 # snow-20261201.xlsx in the methodology section must not block the snapshot.
 ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
 INK, MUTED, BAR, GRID, MARK = '#1f2933', '#52606d', '#2f6f9f', '#d9e2ec', '#b44d12'
+# Characters of a bar label that fit the 300-pixel label column; a longer name is cut and kept whole in the tooltip.
+LABEL_CHARS = 40
 
 
 class SnapshotPrivacyError(RuntimeError):
@@ -48,11 +50,11 @@ def fmt(v) -> str:
     return esc(v)
 
 
-def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = ()) -> str:
+def table(df: pd.DataFrame, caption: str = '') -> str:
     if df is None or df.empty:
         return f'<p class="muted">No data for {esc(caption) or "this table"}.</p>'
     # No row limit: these are aggregates, and a cut weekly table dropped the latest weeks its chart showed.
-    pct_cols = tuple(pct_cols) + tuple(c for c in df.columns if c in PERCENT)
+    pct_cols = [c for c in df.columns if c in PERCENT]
     head = ''.join(f'<th scope="col">{esc(label(str(c)))}</th>' for c in df.columns)
     rows = []
     for _, r in df.iterrows():
@@ -65,7 +67,7 @@ def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = ()) -> str:
                 cells.append(f'<td class="num">{v:+.1f}%</td>')
             elif isinstance(v, (bool, np.bool_)):
                 cells.append(f'<td>{"yes" if v else ""}</td>')
-            elif isinstance(v, numbers.Real) and not isinstance(v, bool):
+            elif isinstance(v, numbers.Real):
                 cells.append(f'<td class="num">{fmt(v)}</td>')
             else:
                 cells.append(f'<td>{esc(v)}</td>')
@@ -73,8 +75,6 @@ def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = ()) -> str:
     cap = f'<caption>{esc(caption)}</caption>' if caption else ''
     return f'<div class="tbl"><table>{cap}<thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
-
-LABEL_CHARS = 40
 
 
 def hbar(labels: list[str], values: list[float], title: str, width: int = 760) -> str:
@@ -89,7 +89,6 @@ def hbar(labels: list[str], values: list[float], title: str, width: int = 760) -
     for i, (lab, v) in enumerate(zip(labels, values)):
         y = pad + i * row_h
         w = max(1.0, bar_w * v / vmax)
-        # About 40 characters fit the label column; a longer name is cut and kept whole in the tooltip.
         short = lab if len(lab) <= LABEL_CHARS else lab[:LABEL_CHARS - 1] + '…'
         parts.append(f'<text x="{label_w - 8}" y="{y + 17}" text-anchor="end" font-size="13" fill="{INK}">'
                      f'<title>{esc(lab)}</title>{esc(short)}</text>')
@@ -109,34 +108,34 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
                width: int = 760, height: int = 260, max_step_days: int | None = None) -> str:
     if len(values) < 2:
         return ''
-    l, r, t, b = 48, 16, 28, 34
+    left, right, top, bottom = 48, 16, 28, 34
     x0, x1 = min(dates), max(dates)
     span = max((x1 - x0).days, 1)
     step = nice_step(max(values) / 4 or 1)
     vmax = step * (int(max(values) / step) + 1)
 
-    def X(d):
-        return l + (width - l - r) * (d - x0).days / span
+    def x_of(d):
+        return left + (width - left - right) * (d - x0).days / span
 
-    def Y(v):
-        return height - b - (height - t - b) * v / vmax
+    def y_of(v):
+        return height - bottom - (height - top - bottom) * v / vmax
 
     parts = [f'<svg viewBox="0 0 {width} {height}" width="100%" role="img" aria-label="{esc(title)}">',
              f'<title>{esc(title)}</title>']
     for k in range(int(round(vmax / step)) + 1):
         v = step * k
-        parts.append(f'<line x1="{l}" x2="{width - r}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="{GRID}"/>')
-        parts.append(f'<text x="{l - 6}" y="{Y(v) + 4:.1f}" text-anchor="end" font-size="11" fill="{MUTED}">{v:g}</text>')
+        parts.append(f'<line x1="{left}" x2="{width - right}" y1="{y_of(v):.1f}" y2="{y_of(v):.1f}" stroke="{GRID}"/>')
+        parts.append(f'<text x="{left - 6}" y="{y_of(v) + 4:.1f}" text-anchor="end" font-size="11" fill="{MUTED}">{v:g}</text>')
     months = pd.date_range(x0, x1, freq='MS')
     for m in months:
-        parts.append(f'<text x="{X(m.date()):.1f}" y="{height - 12}" font-size="11" fill="{MUTED}" '
+        parts.append(f'<text x="{x_of(m.date()):.1f}" y="{height - 12}" font-size="11" fill="{MUTED}" '
                      f'text-anchor="middle">{m.strftime("%b %Y")}</text>')
     for i, (d, name) in enumerate(markers):
         if x0 <= d <= x1:
-            x = X(d)
-            parts.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{t - 6}" y2="{height - b}" stroke="{MARK}" '
+            x = x_of(d)
+            parts.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{height - bottom}" stroke="{MARK}" '
                          f'stroke-dasharray="4 3"/>')
-            parts.append(f'<text x="{x + 3:.1f}" y="{t - 10 + (i % 2) * 12}" font-size="11" fill="{MARK}">'
+            parts.append(f'<text x="{x + 3:.1f}" y="{top - 10 + (i % 2) * 12}" font-size="11" fill="{MARK}">'
                          f'&#9660; {esc(name)}</text>')
     # Points further apart than max_step_days start a new line: a straight segment would stand in
     # for periods no loaded file covers.
@@ -144,7 +143,7 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
     for i, (d, v) in enumerate(zip(dates, values)):
         if i and max_step_days is not None and (d - dates[i - 1]).days > max_step_days:
             runs.append([])
-        runs[-1].append((X(d), Y(v)))
+        runs[-1].append((x_of(d), y_of(v)))
     for run in runs:
         if len(run) == 1:
             parts.append(f'<circle cx="{run[0][0]:.1f}" cy="{run[0][1]:.1f}" r="2.5" fill="{BAR}"/>')
@@ -179,7 +178,7 @@ a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 
 
 def build_snapshot(ctx: ExportContext) -> str:
-    t = ctx.aggregate_tables()
+    tables = ctx.aggregate_tables()
     meth = ctx.methodology()
     # Version and timestamp are identifiers that can look like phone numbers. The page is checked
     # with placeholders in their place and they go in afterwards, so the check never has to skip
@@ -190,23 +189,35 @@ def build_snapshot(ctx: ExportContext) -> str:
     gap_note = ('' if meth['data_gaps'] == ['none'] else
                 f'<p class="meta">No loaded file covers {esc("; ".join(meth["data_gaps"]))}: those days are left '
                 'out of trends and release phases.</p>')
-    s = dict(zip(t['Summary']['measure'], t['Summary']['value']))
-    devices = ', '.join(f'{k[len("Mobile: "):]} {fmt(v)}' for k, v in s.items() if k.startswith('Mobile: '))
-    tiles = ''.join(f'<div class="tile"><b>{f"{v:.1%}" if k.startswith("Share") else fmt(v)}</b>'
-                    f'<span>{esc(k)}{f" ({esc(devices)})" if k == "Mobile tickets" and devices else ""}</span></div>'
-                    for k, v in s.items() if not k.startswith('Mobile: '))
-    themes = t['Themes']
-    weekly = t['Weekly trend']
+    summary = dict(zip(tables['Summary']['measure'], tables['Summary']['value']))
+    devices = ', '.join(f'{k.removeprefix("Mobile: ")} {fmt(v)}' for k, v in summary.items()
+                        if k.startswith('Mobile: '))
+    tiles = []
+    for k, v in summary.items():
+        if k.startswith('Mobile: '):
+            continue
+        value = f'{v:.1%}' if k.startswith('Share') else fmt(v)
+        name = esc(k) + (f' ({esc(devices)})' if k == 'Mobile tickets' and devices else '')
+        tiles.append(f'<div class="tile"><b>{value}</b><span>{name}</span></div>')
+    tiles = ''.join(tiles)
+    themes = tables['Themes']
+    weekly = tables['Weekly trend']
     full_weeks = weekly[~weekly['partial']] if 'partial' in weekly else weekly
     rel_cfg = ctx.rules.release_list
     markers = release_markers(rel_cfg)
+    # line_chart needs two points; an empty card would look like a rendering failure.
+    trend_chart = (line_chart(list(full_weeks['week']), full_weeks['tickets'].tolist(), markers,
+                              'Mac tickets per week; dashed lines mark release dates', max_step_days=7)
+                   or '<p class="muted">Fewer than two full weeks of Mac tickets in the window, so there is no chart.</p>')
+    theme_chart = (hbar(themes['theme'].tolist(), themes['tickets'].tolist(), 'Mac tickets by theme')
+                   or '<p class="muted">No Mac tickets in this selection.</p>')
 
     sub_sections = []
     for theme in themes['theme']:
-        subs = t['Sub-themes'][t['Sub-themes']['theme'] == theme][['subtheme', 'tickets']]
-        tg = t['Tag rates'][t['Tag rates']['theme'] == theme][['tag', 'tickets', 'rate']]
+        subs = tables['Sub-themes'][tables['Sub-themes']['theme'] == theme][['subtheme', 'tickets']]
+        tg = tables['Tag rates'][tables['Tag rates']['theme'] == theme][['tag', 'tickets', 'rate']]
         sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
-                            f'{table(subs, "Sub-themes")}{table(tg, "Tag rates", pct_cols=("rate",))}</div></details>')
+                            f'{table(subs, "Sub-themes")}{table(tg, "Tag rates")}</div></details>')
 
     focus_items = ''.join(
         f'<li><b>{fmt(r["rank"])}. {esc(r["subtheme"])}</b> <span class="muted">{esc(r["theme"])} · score '
@@ -217,8 +228,8 @@ def build_snapshot(ctx: ExportContext) -> str:
              else '<p class="muted">No Mac sub-theme has enough tickets in the window to rank.</p>')
 
     rel_detail = []
-    for name in t['Releases']['name'] if len(t['Releases']) else []:
-        bt = t['Release by theme']
+    bt = tables['Release by theme']
+    for name in tables['Releases'].get('name', []):
         rel_detail.append(f'<details><summary>{esc(name)}: change by theme</summary>'
                           f'{table(bt[bt["release"] == name].drop(columns="release"))}</details>')
 
@@ -233,11 +244,11 @@ def build_snapshot(ctx: ExportContext) -> str:
 {focus}
 
 <h2 id="themes">Mac themes</h2>
-<div class="card">{hbar(themes['theme'].tolist(), themes['tickets'].tolist(), 'Mac tickets by theme')}</div>
-<details><summary>Theme table</summary>{table(themes, pct_cols=('share', 'escalation_rate', 'repeat_share', 'reopen_rate', 'low_info_share'))}</details>
+<div class="card">{theme_chart}</div>
+<details><summary>Theme table</summary>{table(themes)}</details>
 
 <h2 id="trend">Weekly trend (Mac) with release markers</h2>
-<div class="card">{line_chart(list(full_weeks['week']), full_weeks['tickets'].tolist(), markers, 'Mac tickets per week; dashed lines mark release dates', max_step_days=7)}</div>
+<div class="card">{trend_chart}</div>
 <p class="muted">Weeks the data window only partly covers are left out of the chart and marked in the table.</p>
 <details><summary>Weekly data</summary>{table(weekly)}</details>
 
@@ -245,20 +256,20 @@ def build_snapshot(ctx: ExportContext) -> str:
 <p class="muted">Tickets per business day. Baseline up to {esc(meth['release_baseline_days'])} business days before
 the rollout window, skipping other release windows and days no file covers (the Baseline days column gives the
 days used); after phase {esc(meth['release_after_days'])} business days. Ranked by excess tickets.</p>
-{table(t['Releases'])}
+{table(tables['Releases'])}
 {''.join(rel_detail)}
 
 <h2 id="subthemes">Sub-themes and tags by theme</h2>
 {''.join(sub_sections)}
 
 <h2 id="mobile">Mobile</h2>
-{table(t['Mobile themes'], 'Mobile tickets by mobile theme and device')}
+{table(tables['Mobile themes'], 'Mobile tickets by mobile theme and device')}
 
 <h2 id="repeats">Repeat devices</h2>
-{table(t['Tickets per asset'], 'Tickets per Mac asset')}
+{table(tables['Tickets per asset'], 'Tickets per Mac asset')}
 <h3>Which theme follows which within 30 days</h3>
 <p class="muted">Rows: theme of a ticket. Columns: theme of the same asset's next ticket within 30 days.</p>
-{table(t['Follow-up 30d'])}
+{table(tables['Follow-up 30d'])}
 
 <h2 id="method">Methodology</h2>
 <div class="card">
@@ -266,8 +277,8 @@ days used); after phase {esc(meth['release_after_days'])} business days. Ranked 
 {fmt(meth['rows_loaded'])} tickets loaded; note lines matching a template were removed before tagging
 ({fmt(meth['template_lines'])} template lines found).
 Repeat 30d: {esc(meth['repeat_30d'])}.</p>
-{table(t['Classification basis'], 'Classification basis per theme')}
-{table(t['KB articles'], 'Knowledge articles cited (Mac)')}
+{table(tables['Classification basis'], 'Classification basis per theme')}
+{table(tables['KB articles'], 'Knowledge articles cited (Mac)')}
 </div>
 </main>"""
     doc = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'

@@ -567,7 +567,8 @@ def history_texts(dest: str | Path, version: str) -> dict[str, str]:
 
 def history_versions(dest: str | Path) -> list[str]:
     h = Path(dest) / 'history'
-    # Numbers compare as numbers, so example-10 lists after example-9.
+    # Numbers compare as numbers, so example-10 lists after example-9. isdecimal, not isdigit: re.split leaves
+    # a superscript digit such as ² in a text piece, and isdigit accepts it but int() does not.
     def key(name):
-        return [(0, int(t), '') if t.isdigit() else (1, 0, t) for t in re.split(r'(\d+)', name)]
+        return [(0, int(t), '') if t.isdecimal() else (1, 0, t) for t in re.split(r'(\d+)', name)]
     return sorted((p.name for p in h.iterdir() if p.is_dir()), key=key) if h.exists() else []

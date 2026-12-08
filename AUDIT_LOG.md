@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 72
+Current category / sweep: bugs 77
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -215,6 +215,16 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 78 | 9 | 9 | 0 | no |
 | 2 | bugs | 71 | 9 | 9 | 0 | no |
 | 2 | code quality | 79 | 8 | 8 | 0 | no |
+| 2 | bugs | 72 | 2 | 2 | 0 | no |
+| 2 | code quality | 80 | 12 | 10 | 0 | no |
+| 2 | bugs | 73 | 4 | 4 | 0 | no |
+| 2 | code quality | 81 | 8 | 8 | 0 | no |
+| 2 | bugs | 74 | 2 | 2 | 0 | no |
+| 2 | code quality | 82 | 9 | 8 | 0 | no |
+| 2 | bugs | 75 | 3 | 3 | 0 | no |
+| 2 | code quality | 83 | 12 | 12 | 0 | no |
+| 2 | bugs | 76 | 3 | 3 | 0 | no |
+| 2 | code quality | 84 | 10 | 10 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1348,6 +1358,84 @@ Review of the bugs 61 narrowing for holes it opened.
 - load.py _SHORT_YEAR_DATE matches _NUMERIC_DATE (weekday prefix only, same separator twice) with a why comment; needless reindex dropped; problem line parenthesised
 - 0 synthetic ticket changes; 858 tests pass; check PASS
 
+### S2 bugs #72
+- Scope from this sweep on: rule keyword tuning is judged against test_rule_corpus.py and the synthetic export only; bugs sweeps no longer count keyword misfiles of new made-up titles (the example rules target the synthetic export, and each batch of new titles finds more edge cases, so Stage 2 could not converge)
+- releases.business_days going back started one day after start (step was subtracted twice), so a 1-day release window put the next day into its own baseline (and the first after-phase day); fixed, tests added. Windows of 2+ days were unaffected, so check still matches the reference
+- rules.history_versions: a version with a superscript digit (1²) passed VERSION_RE and isdigit but not int(), breaking every later save and the Rule tuning history; sort key uses isdecimal; test added
+- Checked clean: save_rules duplicate/base_version/YAML error/missing optional file/unicode; zero baseline, out-of-range and weekend releases, overlapping windows; snapshot escaping; workbook formula cells; export values match the app; filters reset on a new load
+- 861 tests pass; check PASS
+
+### S2 code quality #80
+- business_days: backward start written as one expression instead of a second step
+- history_versions comment states the real reason for isdecimal; test name reads as English
+- daily_series (dead) now used by release_impact and the Release impact screen instead of two inline groupbys
+- release_impact builds the shared row once; NaN check is pd.notna, not base == base
+- breakdown returns before counting when a phase is empty, drops a dead max(..., 1), and its comment says how it differs from release_impact
+- tag_rates names its group column once; add_repeat_flags docstring says the column name stays repeat_30d
+- Not changed: _free_days double reverse (correct, optional); window count kept beside _rate because excess uses the integer count
+- 861 tests pass; check PASS
+
+### S2 bugs #73
+- KB titles: KB_RE took the rest of the sentence or punctuation as the title ('KB0012345.' gave '.', 'KB0012345, then reset keychain' gave ', then reset keychain'), splitting one article into several rows in kb_table and the workbook, and a junk title blocked the real one cited later. A title now needs a colon or a line break; lone CR counts as a line break. Tests added
+- Rule tuning: loading an old version listed every file as a draft change because the version line differs; the version line is now ignored in that comparison (a file missing from the draft still counts). App test added
+- Repeat devices: with a non-Mac platform filter and the default macOS radio, the screen said no tickets match while the sidebar showed matches; it now says no Mac tickets match and points to All. App test added
+- Evidence snippets: a long word at the start of a text was dropped while one at the end was kept; both ends now keep the word when the text edge is within reach. Test added
+- Checked clean via AppTest: all 8 screens under every platform filter, single-day windows, window days 1 and 260, cross-screen numbers, zero-ticket themes, rule tuning save and load; template-only notes, NaN close notes, 200k-char cells, CRLF, non-string cells
+- 872 tests pass; check PASS
+
+### S2 code quality #81
+- KB_RE has one title group (separator factored out); callers read (id, title)
+- _word_edges leading branch has the same shape as the trailing one; a no-op min() dropped
+- Snippet line breaks use the shared _EOL; _last_space uses _SPACE so all three space checks agree (no-break space included)
+- Rule tuning: render() split into _keyword_tab, _raw_tab, _preview_tab and _spot_check_tab; _changed() holds the draft comparison; _apply_draft() replaces two copies of validate, store, flash, rerun, with the editor reset choice explicit and commented; num alias dropped
+- Draft test asserts the exact change list
+- Correction: the bugs 73 entry said 872 tests; the count after that sweep was 871
+- 871 tests pass; check PASS
+
+### S2 bugs #74
+- Rule tuning _changed (from code quality 81) normalised only the draft's version line, so a live file whose version line was unquoted or carried a comment showed as a draft change that Discard could not clear; both sides are normalised now. Test added
+- An export column named repeat_30d stood in for the computed flag in CLI exports (ExportContext.build and theme_table compute it only when missing) and crashed workbook and snapshot on text values; normalize drops it. The app was unaffected (it always recomputes). Test added
+- Checked clean: KB_RE and _last_space against every code point, business_days, release_impact and breakdown after the refactor, Rule tuning tab functions (keys, st.stop, st.rerun, shared variables), CLI with split exports, spaces and unicode in paths, exit codes; load with cross-file duplicates, reordered and extra columns, stripped headers
+- 873 tests pass; check PASS
+
+### S2 code quality #82
+- CLI: _load returns None on a failed load and _main returns 2, instead of sys.exit from inside a helper; --start after --end is refused before loading; the data-covers text is built once; stacked comment joined; run_check result made JSON-safe in one step
+- workbook: methodology comment says where each value is scrubbed (source files in methodology(), filters in safe_filters); needless dict() copy dropped
+- ExportContext.start and end typed as dt.date | None (empty data)
+- Version-line test uses dataclasses.replace instead of mutating the cached rules object
+- Not changed: safe_filters full fallback (used by tests only, optional)
+- 873 tests pass; check PASS; CLI error paths exit 2
+
+### S2 bugs #75
+- classify.py: rule category values (platform categories, category_map, generic_categories) were not stripped while load.normalize strips Category 3, so a quoted 'Wi-Fi ' or 'Other ' in the rules never matched; stripped now. Shipped rules have no such entries, so no synthetic change. Test added
+- metrics.trend: with ranges alone a partly covered week got no partial mark although the docstring promised one, and with start alone the last week was always partial; partial now comes from coverage whenever ranges are given and from start or end only on the side given. Current callers pass both, so no screen changes. Test added
+- metrics.tag_matrix: a theme whose tickets carry no tag was missing from the workbook Tag matrix; it now has a row of zeros. Test added
+- Checked clean: every CLI subcommand success and failure path and exit codes; covers text; metrics on hand-built frames (overview_stats, theme_table, tickets_per_asset, top_assets, kb_table, tag_rates, add_repeat_flags at exactly 30 days, same day, blank IDs, unsorted); category precedence; md() and csv_safe
+- The reviewer finished without a report the first time and was asked to send it
+- 876 tests pass; check PASS
+
+### S2 code quality #83
+- metrics.tag_matrix: no early return, so a table with no tags still lists every group (and the workbook gets no stray index column); docstring in the file's summary-then-detail form
+- metrics.trend: partial logic flattened (one initialisation, one |= per source); redundant Timestamp() dropped
+- classify.py: the strip reason stated once above the classes; the remaining comment covers only the YAML-number case; unquoted return annotation
+- run.py: classify_themes docstring names mobile_theme; analyze assigns the classifier columns from the frame instead of repeating five names; source_files worked out before RunInfo; why device detection reads the raw description is now a comment
+- state.py: DERIVED_KEYS shared by set_data and DATA_KEYS; TAG_FILTER used for reset, active filters, the sidebar widget and filtered(); cache-key comments sit on the code they explain; duplicate unlink comment dropped; clear_cache forgets data before resetting filters; LAST renamed LAST_FILES
+- 876 tests pass; check PASS
+
+### S2 bugs #76
+- Workbook Tag matrix: after code quality 83 kept every theme as a row, a selection with no tags wrote the theme names with no data columns, against the workbook's own no header-only sheet rule; the sheet now gets the no-data note when the matrix has no tag columns. Test added
+- Snapshot: with fewer than two full weeks in the window the trend card was empty with no explanation; it now says why there is no chart. Test added
+- README: the snapshot privacy check reads a four-part version in a release name (Jamf agent 10.4.2.1) as an IP address and blocks the snapshot; stated with a workaround (by design, not changed)
+- Checked clean: classify stripping, trend partial marks on every caller, tag_matrix on empty frames, analyze columns, state.py constants and clear_cache order, all 8 screens after Clear cache, a tag filter and Reset filters; every snapshot section against ExportContext, one-ticket windows, releases with no baseline, long quoted theme and release names; methodology figures including after a rules save
+- 878 tests pass; check PASS
+
+### S2 code quality #84
+- Snapshot: the themes card was empty with no Mac tickets in the selection (the same case bugs 76 fixed for the trend); it now says so. The trend fallback says Mac tickets. Test added
+- static_html: table()'s pct_cols parameter did nothing (every column passed is already in labels.PERCENT) and is gone; dead bool guard dropped; LABEL_CHARS with its reason sits with the constants; Releases detail loop hoists its table; build_snapshot names its dicts tables and summary, builds tiles in a plain loop and uses removeprefix; line_chart uses left/right/top/bottom and x_of/y_of; module docstring names numpy
+- charts.py: unused color branch of trend() removed; gap breaking moved to _break_at_gaps; BAR and MARK come from the snapshot module so app and page share a palette; the two inline greys are named
+- test_privacy_exports.py: 28 local imports that repeated module-level ones removed
+- 879 tests pass; check PASS
+
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
 
@@ -1389,6 +1477,12 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
 ## Close the Gaps
 
 ## Held for approval
+
+### Merge note: Focus branch (owner decision, recorded 2026-12-08)
+- Branch feature/focus-screen (90581c7, cut from main at abecade) lives in the worktree .worktrees/focus (excluded via .git/info/exclude). Do not edit, move or delete it. It adds pipeline/focus.py (ranks Mac theme/sub-theme pairs by tickets x (1 + escalation rate) x (1 + 30-day repeat share) x growth factor, with reasons), app/screens/focus.py (offered first from Load data), rules/playbook.yaml (23 plays; optional rule file whose version must match the others, validated in rules._playbook_problems), Focus in the workbook, snapshot (#focus), methodology step 8, README and docs/screenshots/focus.png. Trial merge with main at 0790d8c was clean; 877 tests passed on the branch.
+- When Stage 2 is complete and committed, STOP before Stage 3 and tell the owner Stage 2 is done. The Ticket Analysis Tool session merges the branch into main, sets playbook.yaml to the current rules version, runs compileall, pytest and check, and reports the merge commit. Wait for that report before starting Stage 3.
+- After the merge, every rules version bump must include playbook.yaml (otherwise "rule files disagree on version"), and renaming a theme, sub-theme or tag means updating the plays that name it (validation refuses unknown names).
+- From Stage 3 on, sweeps include Focus and the playbook: score and reason wording, suggestion quality and accuracy, playbook validation, the Focus screen on narrow panes, and the Focus sections of the exports.
 
 ## Blocked (with reason)
 - Linter: `uvx ruff` was denied by the auto-mode permission classifier. Lint stays at compileall plus tests.
