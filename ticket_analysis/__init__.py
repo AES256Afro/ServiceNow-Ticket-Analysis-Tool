@@ -6,4 +6,4 @@ PROJECT_DIR = PACKAGE_DIR.parent
 DEFAULT_RULES_DIR = PACKAGE_DIR / 'rules'
 CACHE_DIR = PROJECT_DIR / '.cache'
 
-__version__ = '1.0.0'
+__version__ = '1.1.0'
