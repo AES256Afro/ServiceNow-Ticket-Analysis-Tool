@@ -4,7 +4,7 @@ import io
 import pandas as pd
 
 from ticket_analysis.acceptance import score
-from ticket_analysis.pipeline.load import load_exports, parse_created
+from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, load_exports, parse_created
 from ticket_analysis.pipeline.run import analyze
 
 from .conftest import EXPORT
@@ -94,3 +94,8 @@ def test_other_offset_notations_keep_wall_time():
     assert pd.isna(out[4])
     allz = parse_created(pd.Series(['2031-01-06 9:15 PM +01:00'] * 3))
     assert allz.dt.tz is None and str(allz[0]) == '2031-01-06 21:15:00'
+
+
+def test_header_only_export_is_not_loaded():
+    df, rep = load_exports([('empty.xlsx', _xlsx(pd.DataFrame([], columns=REQUIRED_COLUMNS)))])
+    assert df is None and 'no rows loaded' in rep.problems()

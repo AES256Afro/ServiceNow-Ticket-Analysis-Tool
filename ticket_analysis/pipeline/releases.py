@@ -68,16 +68,19 @@ def _rate(daily: pd.Series, days: list[dt.date]) -> float:
 
 def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 20,
                    window_days: int | None = None, after_days: int | None = None,
-                   data_end: dt.date | None = None) -> pd.DataFrame:
+                   data_end: dt.date | None = None, data_start: dt.date | None = None) -> pd.DataFrame:
     """One row per release: per-day rates per phase, percent change and excess tickets.
 
     df holds the tickets to count (normally macOS only), with a datetime 'Created' column.
-    After-phase days past the end of the data are dropped rather than counted as zero.
+    Days outside data_start..data_end are dropped rather than counted as zero. Pass the loaded
+    export's range when df is a filtered subset: the subset's own first and last ticket would
+    turn quiet days inside the export into "no data" and shrink the baseline.
     """
     daily = df.groupby(df['Created'].dt.date).size()
     if data_end is None and len(df):
         data_end = df['Created'].max().date()
-    data_start = df['Created'].min().date() if len(df) else None
+    if data_start is None and len(df):
+        data_start = df['Created'].min().date()
     wins = windows_for(releases, window_days)
     rows = []
     for r in releases:
@@ -109,11 +112,15 @@ def rank_releases(impact: pd.DataFrame) -> pd.DataFrame:
 
 
 def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | list[str] = 'theme',
-              baseline_days: int = 20, window_days: int | None = None) -> pd.DataFrame:
-    """Per-group baseline and window rates for one release, sorted by excess."""
+              baseline_days: int = 20, window_days: int | None = None,
+              data_range: tuple[dt.date, dt.date] | None = None) -> pd.DataFrame:
+    """Per-group baseline and window rates for one release, sorted by excess.
+
+    data_range is the loaded export's (first, last) day; see release_impact.
+    """
     wins = windows_for(releases if any(r['name'] == release['name'] for r in releases) else releases + [release],
                        window_days)
-    lo, hi = (df['Created'].min().date(), df['Created'].max().date()) if len(df) else (None, None)
+    lo, hi = data_range or ((df['Created'].min().date(), df['Created'].max().date()) if len(df) else (None, None))
     ph = phase_days(release, wins, baseline_days, data_start=lo, data_end=hi)
     by = [by] if isinstance(by, str) else list(by)
     day = df['Created'].dt.date

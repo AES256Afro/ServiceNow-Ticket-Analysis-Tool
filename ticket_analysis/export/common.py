@@ -48,19 +48,20 @@ class ExportContext:
     baseline_days: int = 20
     window_days: int | None = None
     filters: list[str] = field(default_factory=list)
+    data_range: tuple | None = None   # loaded export's first and last day, when `full` is filtered
     generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
 
     @classmethod
     def build(cls, full: pd.DataFrame, info: RunInfo, rules: Rules, start=None, end=None,
               baseline_days: int = 20, window_days: int | None = None,
-              filters: list[str] | None = None) -> 'ExportContext':
+              filters: list[str] | None = None, data_range: tuple | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
         df = window(full, start, end)
         s = pd.Timestamp(start).date() if start else full['Created'].min().date()
         e = pd.Timestamp(end).date() if end else full['Created'].max().date()
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
                    baseline_days=baseline_days, window_days=window_days,
-                   filters=safe_filters(list(filters or []), full))
+                   filters=safe_filters(list(filters or []), full), data_range=data_range)
 
     @property
     def mac(self) -> pd.DataFrame:
@@ -71,14 +72,16 @@ class ExportContext:
         if not rel:
             return pd.DataFrame()
         mac_all = self.full[self.full['platform'] == 'macOS']
-        return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days))
+        lo, hi = self.data_range or (None, None)
+        return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days, data_end=hi,
+                                            data_start=lo))
 
     def _release_breakdown(self, by) -> pd.DataFrame:
         rel = self.rules.releases.get('releases') or []
         mac_all = self.full[self.full['platform'] == 'macOS']
         parts = []
         for r in rel:
-            b = breakdown(mac_all, r, rel, by, self.baseline_days, self.window_days)
+            b = breakdown(mac_all, r, rel, by, self.baseline_days, self.window_days, self.data_range)
             b.insert(0, 'release', r['name'])
             parts.append(b)
         return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #7
+Current category / sweep: security #7
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -78,6 +78,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | security | 6 | 2 | 2 | 0 | no |
 | 2 | code quality | 9 | 1 | 1 | 0 | no |
 | 2 | code quality | 10 | 1 | 1 | 0 | no |
+| 2 | bugs | 7 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -362,6 +363,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #10
 - Trimming phases to the loaded data had spread over four places after bugs #1, #2 and #6 (phase_days for the baseline, release_impact for window and after, breakdown for the window, the release screen for its table and chart). phase_days now trims all three phases once; the others use its result. The release row's start column and the chart marker read the configured start (release_start) instead of the first in-data window day.
+
+### S2 bugs #7
+- Release impact trimmed phases to the first and last ticket of the filtered subset, so with a sparse filter (one tag, a small site) quiet days inside the export became 'no data': reimage on Release Alpha showed a 2-day baseline and -62.5% instead of a 20-day baseline and about +275%. release_impact, breakdown and phase_days now take the loaded export's range from the release screen and the Export screen (ExportContext.data_range).
+- A header-only export, or one whose dates were all unreadable, loaded as an empty frame: the app kept it and every screen then failed in the sidebar date input; the CLI printed a traceback. load_exports returns None (problem: no rows loaded), so both report it.
+- 2 tests added (108 total).
 
 ## Plan and milestones
 

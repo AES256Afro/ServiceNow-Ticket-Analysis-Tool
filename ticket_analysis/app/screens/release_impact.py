@@ -17,6 +17,8 @@ def render():
     # All loaded data, not only the analysis window: baselines reach back before the window.
     mac = state.filtered(df, use_window=False)
     mac = mac[mac['platform'] == 'macOS']
+    # Phases are trimmed to the loaded export, not to the first and last ticket the filters leave.
+    lo_d, hi_d = df['Created'].min().date(), df['Created'].max().date()
     if mac.empty:
         state.no_match('Mac tickets', 'Release impact counts Mac tickets only.')
         st.stop()
@@ -46,13 +48,12 @@ def render():
 
     rel = {**rel, 'rollout_business_days': int(window_days)}
     all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
-    imp = release_impact(mac, all_rel, int(baseline_days), None, int(after_days))
+    imp = release_impact(mac, all_rel, int(baseline_days), None, int(after_days), data_end=hi_d, data_start=lo_d)
     me = imp[imp['name'] == rel['name']].iloc[0]
 
     st.subheader('Phase comparison')
     wins = windows_for(all_rel)
-    ph = phase_days(rel, wins, int(baseline_days), int(after_days), mac['Created'].min().date(),
-                    mac['Created'].max().date())
+    ph = phase_days(rel, wins, int(baseline_days), int(after_days), lo_d, hi_d)
     if len(ph['baseline']) < int(baseline_days):
         st.warning(f'Only {len(ph["baseline"])} of {int(baseline_days)} baseline business days fall inside the '
                    'loaded data, so the baseline is short' + (' and the comparison is not possible.'
@@ -83,7 +84,7 @@ def render():
         st.plotly_chart(fig, width='stretch')
 
     st.subheader('Change by theme')
-    bt = breakdown(mac, rel, all_rel, 'theme', int(baseline_days))
+    bt = breakdown(mac, rel, all_rel, 'theme', int(baseline_days), data_range=(lo_d, hi_d))
     ev = st.plotly_chart(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
                                      '{:+,.0f}', diverging=True), on_select='rerun', selection_mode='points', key='ri_theme',
                          width='stretch')
@@ -94,10 +95,12 @@ def render():
                     platform='macOS', business_days=True)
     state.table(bt)
     with st.expander('Change by sub-theme'):
-        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], int(baseline_days)))
+        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], int(baseline_days),
+                              data_range=(lo_d, hi_d)))
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline length above and each release\'s own window, '
                'ranked by excess tickets.')
-    rank = rank_releases(release_impact(mac, configured, int(baseline_days))) if configured else pd.DataFrame()
+    rank = (rank_releases(release_impact(mac, configured, int(baseline_days), data_end=hi_d, data_start=lo_d))
+            if configured else pd.DataFrame())
     state.table(rank)

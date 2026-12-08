@@ -153,6 +153,7 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     df = df[~dup_mask].reset_index(drop=True)
     rep.rows = len(df)
     rep.rows_without_asset = int((df['asset_id'] == '').sum())
-    if len(df):
-        rep.date_min, rep.date_max = df['Created'].min(), df['Created'].max()
+    if not len(df):
+        return None, rep  # rep.problems() says "no rows loaded"
+    rep.date_min, rep.date_max = df['Created'].min(), df['Created'].max()
     return df, rep
