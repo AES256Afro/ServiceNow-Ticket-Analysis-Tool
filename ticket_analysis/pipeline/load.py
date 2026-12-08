@@ -155,8 +155,9 @@ FULL_DATE = re.compile(
     rf'|{_MONTH}\s*\d{{1,2}}(?:st|nd|rd|th)?,?\s*\d{{4}}')          # Jan 6, 2031
 # FULL_DATE only tests that a date is there; this one captures day, month and year to rewrite them. It is anchored
 # and needs the same separator twice so a version or a phone number in the cell is not taken for a date, and stops
-# before a space, T or comma so the time stays. A leading weekday (Mon 05/01/2031) is dropped with the rewrite.
-_NUMERIC_DATE = re.compile(r'^\s*(?:[A-Za-z]{3,9}\.?,?\s+)?(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?=$|[\sT,])')
+# before whitespace, T or a comma so the time stays. A leading weekday (Mon 05/01/2031) is dropped with the rewrite.
+_NUMERIC_DATE = re.compile(r'^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?'
+                           r'(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?=$|[\sT,])', re.IGNORECASE)
 EARLIEST, LATEST = pd.Timestamp('1990-01-01'), pd.Timestamp('2100-12-31 23:59:59')
 
 

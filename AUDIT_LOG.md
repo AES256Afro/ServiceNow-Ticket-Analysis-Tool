@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 76
+Current category / sweep: bugs 69
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -208,6 +208,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 67 | 2 | 2 | 0 | no |
 | 2 | code quality | 75 | 8 | 8 | 0 | no |
 | 2 | bugs | 68 | 5 | 5 | 0 | no |
+| 2 | code quality | 76 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1260,6 +1261,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - Cosmetic: snapshot said "31 template lines removed" (31 distinct lines found). Now "found and removed from notes".
 - Out of scope, fixed: theme keywords excel and office matched inside excellent, officer, OfficeJet. Rules example-10 (saved via save_rules, author audit) bounds them; no ticket in the synthetic export changes theme.
 - Not changed: .claude/.cc-writes folders under ticket_analysis/ are the Claude Code harness's write tracking, not project files; the follow-up matrix uses in-window Mac tickets while repeat share uses all data (documented behaviour, left for Stage 3 readability).
+
+### S2 code quality #76
+- Snapshot prose named the raw field baseline_days; readers see "Baseline days". Text names the column.
+- Snapshot said template lines "found and removed"; the count is distinct templates. Worded as the methodology note: note lines matching a template removed (N template lines found). Line wrapped.
+- themes.yaml listed exceptions (excel(?!l), office(?!rs?|jet)). Now \bexcel\b|\boffice(?:365)?\b like the file's other bounded keywords; "offices" also excluded; changelog note updated (example-10 not yet pushed, so edited in place).
+- _NUMERIC_DATE took any 3-9 letter word as a weekday. Limited to weekday names, case-blind; comment says whitespace.
+- New snapshot test passed only through the prose. Folded into test_snapshot_states_after_days, asserting the column header.
+- Two test lines over 120 characters. Wrapped.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

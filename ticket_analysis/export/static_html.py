@@ -230,8 +230,8 @@ def build_snapshot(ctx: ExportContext) -> str:
 
 <h2 id="releases">Release impact</h2>
 <p class="muted">Tickets per business day. Baseline up to {esc(meth['release_baseline_days'])} business days before
-the rollout window, skipping other release windows and days no file covers (baseline_days gives the days used);
-after phase {esc(meth['release_after_days'])} business days. Ranked by excess tickets.</p>
+the rollout window, skipping other release windows and days no file covers (the Baseline days column gives the
+days used); after phase {esc(meth['release_after_days'])} business days. Ranked by excess tickets.</p>
 {table(t['Releases'])}
 {''.join(rel_detail)}
 
@@ -250,7 +250,8 @@ after phase {esc(meth['release_after_days'])} business days. Ranked by excess ti
 <h2 id="method">Methodology</h2>
 <div class="card">
 <p>Rules version {esc(meth['rules_version'])}; source files: {esc(', '.join(meth['source_files']))};
-{fmt(meth['rows_loaded'])} tickets loaded, {fmt(meth['template_lines'])} template lines found and removed from notes before tagging.
+{fmt(meth['rows_loaded'])} tickets loaded; note lines matching a template were removed before tagging
+({fmt(meth['template_lines'])} template lines found).
 Repeat 30d: {esc(meth['repeat_30d'])}.</p>
 {table(t['Classification basis'], 'Classification basis per theme')}
 {table(t['KB articles'], 'Knowledge articles cited (Mac)')}

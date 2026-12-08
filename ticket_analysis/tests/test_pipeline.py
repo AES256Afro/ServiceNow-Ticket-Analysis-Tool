@@ -492,8 +492,10 @@ def test_sentence_citing_a_kb_keeps_its_tags(package_rules, raw):
     assert not out.loc[0, 'low_info']
 
 
-@pytest.mark.parametrize('short, m365', [('Excel crashes on open', True), ("Excel's ribbon is blank", True),
-                                         ('Office 365 activation fails', True), ('Excellent support, laptop slow', False),
-                                         ('Officer laptop running slow', False), ('OfficeJet will not print', False)])
+@pytest.mark.parametrize('short, m365', [
+    ('Excel crashes on open', True), ("Excel's ribbon is blank", True), ('Office 365 activation fails', True),
+    ('Office365 sign-in loops', True), ('Excellent support, laptop slow', False),
+    ('Officer laptop running slow', False), ('OfficeJet will not print', False), ('Offices moved, laptop slow', False),
+])
 def test_office_keywords_match_whole_words(package_rules, short, m365):
     assert (_classify(package_rules, short, '')['theme'] == 'Microsoft 365 apps on Mac') is m365

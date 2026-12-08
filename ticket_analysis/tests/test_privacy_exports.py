@@ -253,6 +253,8 @@ def test_snapshot_states_after_days(analyzed, package_rules):
     out, info = analyzed
     doc = build_snapshot(ExportContext.build(out, info, package_rules, baseline_days=30, after_days=12))
     assert 'after phase 12 business days' in doc
+    # The release table shows the baseline days actually used; the methodology line counts distinct templates.
+    assert '>Baseline days</th>' in doc and 'template lines found)' in doc
 
 
 def test_check_input_errors_exit_2(tmp_path, capsys):
@@ -825,11 +827,3 @@ def test_office_build_versions_are_not_phone_numbers(text):
     from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
     check_snapshot(f'<p>{text}</p>', set())
-
-
-def test_snapshot_release_table_shows_the_baseline_days_used(analyzed, package_rules):
-    from ticket_analysis.export.common import ExportContext
-    from ticket_analysis.export.static_html import build_snapshot
-    out, info = analyzed
-    doc = build_snapshot(ExportContext.build(out, info, package_rules))
-    assert 'baseline_days' in doc and 'template lines found and removed' in doc
