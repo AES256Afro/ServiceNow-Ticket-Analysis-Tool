@@ -1,3 +1,4 @@
+import functools
 import json
 import subprocess
 import sys
@@ -16,6 +17,8 @@ TRUTH = SYN / 'ground_truth.csv'
 EXPECTED = SYN / 'expected_results.json'
 RULES_EXAMPLE = PROJECT_DIR / 'rules_example'
 REFERENCE = PROJECT_DIR / 'reference' / 'reference_results.json'
+# Seconds per AppTest run. Each run loads and classifies the export; 60 ran out on a loaded machine.
+APP_TIMEOUT = 180
 
 
 @pytest.fixture(scope='session')
@@ -28,6 +31,8 @@ def _private_cache(monkeypatch, _test_cache_dir):
     # The app's cache holds the user's own runs and "reopen last files"; tests share a throwaway one instead.
     from ticket_analysis.app import state
     monkeypatch.setattr(state, 'CACHE_DIR', _test_cache_dir)
+    # The app keeps 3 runs; the tests load many rule variants and would keep classifying the same ones again.
+    monkeypatch.setattr(state, 'prune_cache', functools.partial(state.prune_cache, keep=100))
 
 
 @pytest.fixture(scope='session')
@@ -57,6 +62,37 @@ def raw():
 @pytest.fixture(scope='session')
 def analyzed(raw, package_rules):
     return analyze(raw, package_rules)
+
+
+@pytest.fixture(scope='session')
+def analyzed_example(raw, example_rules):
+    return analyze(raw, example_rules)
+
+
+def app_screen(name, state=None):
+    """AppTest script: load the synthetic export, apply state once, then draw one screen.
+
+    AppTest runs the function's source on its own, so every import is inside it. A test can switch screens
+    within one session by setting _screen in session state.
+    """
+    import importlib
+
+    import streamlit as st
+
+    from ticket_analysis.app import state as app_state
+    if 'data' not in st.session_state:
+        from ticket_analysis import PROJECT_DIR
+        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+        files = [(p.name, p.read_bytes())]
+        df, info, rep = app_state.load_and_analyze(files, app_state.current_rules())
+        app_state.set_data(df, info, rep, files)
+    if state and not st.session_state.get('_test_state_set'):
+        st.session_state['_test_state_set'] = True
+        st.session_state.update(state)
+    st.session_state['pages'] = {}
+    app_state.sidebar_filters(st.session_state['data'])
+    name = st.session_state.get('_screen', name)
+    importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
 
 
 @pytest.fixture(scope='session')

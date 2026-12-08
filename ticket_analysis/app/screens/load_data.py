@@ -30,8 +30,8 @@ def _show_report(rep, info=None):
     if not rep.warnings():
         st.success('No missing columns, duplicate incident numbers or rows without an asset.')
     if info:
-        st.caption(f'Classified with rules {info.rules_version} in {info.seconds}s; '
-                   f'{info.template_lines} template lines found, {info.template_lines_removed:,} note lines removed '
+        st.caption(f'Classified with rules {state.md(info.rules_version)} in {info.seconds}s; '
+                   f'{info.template_lines:,} template lines found, {info.template_lines_removed:,} note lines removed '
                    'before tagging.')
 
 
@@ -71,7 +71,7 @@ def render():
                 # A draft from the previous folder would show as changes against the new rules.
                 st.session_state.pop('draft_texts', None)
                 state.reanalyze()
-                st.session_state['ld_flash'] = (f'Loaded rules version {st.session_state["rules"].version} from `{d}`'
+                st.session_state['ld_flash'] = (f'Loaded rules version {state.md(st.session_state["rules"].version)} from `{d}`'
                                                 + ('; loaded data was classified again.' if state.data() is not None
                                                    else '.'))
                 # The sidebar was drawn before this screen and still names the old rules version.
@@ -85,14 +85,14 @@ def render():
     except (RulesError, OSError) as e:
         st.error(f'Rules could not be loaded: {e}')
         st.stop()
-    st.info(f'Rules version **{rules.version}** will be applied (from `{rules.source}`).')
+    st.info(f'Rules version **{state.md(rules.version)}** will be applied (from `{rules.source}`).')
 
     ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True)
     row = st.container(horizontal=True)
     go_upload = row.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload')
     go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
     last = state.last_files() if state.data() is None else None
-    go_last = row.button(f'Reopen last files: {", ".join(n for n, _ in last)}', key='ld_last',
+    go_last = row.button('Reopen last files: ' + state.md(', '.join(n for n, _ in last)), key='ld_last',
                         help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
 
     files = None
@@ -112,7 +112,9 @@ def render():
             st.session_state['ld_failed_report'] = rep
             st.rerun()
         if [n for n, _ in files] != [n for n, _ in st.session_state.get('files') or []]:
-            state.reset_filters()  # sites, groups and models from other files may not exist here
+            # Other files start unfiltered, even where a filtered site or model is in both: a filter set for
+            # one export would quietly hide tickets in the next.
+            state.reset_filters()
         state.set_data(df, info, rep, files)
         state.remember_files(files)
         st.rerun()

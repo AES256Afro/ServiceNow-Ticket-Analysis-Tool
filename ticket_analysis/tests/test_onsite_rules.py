@@ -19,7 +19,7 @@ from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, normalize
 from ticket_analysis.pipeline.rules import TEXT_FIELDS, RulesError, load_rules, rules_from_texts
 from ticket_analysis.pipeline.run import analyze
 
-from .conftest import EXPECTED, EXPORT, RULES_EXAMPLE, classify_one
+from .conftest import APP_TIMEOUT, EXPECTED, EXPORT, RULES_EXAMPLE, classify_one
 
 KIT = Path(__file__).parent / 'fixtures' / 'source_kit'
 KIT_RULES = KIT / 'rules'
@@ -453,7 +453,7 @@ def _explorer():
 
 def test_explorer_names_the_fields_the_tag_rules_read(converted):
     from streamlit.testing.v1 import AppTest
-    at = AppTest.from_function(_explorer, default_timeout=60)
+    at = AppTest.from_function(_explorer, default_timeout=APP_TIMEOUT)
     at.session_state['rules'] = load_rules(converted[0])
     # AppTest has no dataframe selection API; the widget state is what a click in the browser sends.
     at.session_state['ex_table'] = {'selection': {'rows': [0], 'columns': [], 'cells': []}}

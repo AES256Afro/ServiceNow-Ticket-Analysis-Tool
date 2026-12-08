@@ -20,6 +20,8 @@ from ticket_analysis.export.workbook import build_workbook
 from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.rules import RulesError, rules_from_texts, set_version
 
+from .conftest import APP_TIMEOUT
+
 SYN = PROJECT_DIR / 'synthetic_data'
 BUNDLED = SYN / 'synthetic_export.xlsx'
 COMMANDS = [('snapshot', 'html'), ('workbook', 'xlsx'), ('methodology', 'md'), ('findings', 'md')]
@@ -245,7 +247,7 @@ def _app(export=None, version=None, break_printing=False, share=None, screen=Non
 
 
 def _run(**kw):
-    at = st_testing.AppTest.from_function(_app, kwargs=kw, default_timeout=90)
+    at = st_testing.AppTest.from_function(_app, kwargs=kw, default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     return at

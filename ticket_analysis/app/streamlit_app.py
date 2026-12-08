@@ -44,7 +44,7 @@ if df is not None and nav.title != 'Load data':
         st.sidebar.caption('Filters do not apply on this screen: previews and spot-checks use all loaded tickets.')
 info = st.session_state.get('info')
 if info:
-    st.sidebar.caption(f'Rules {info.rules_version} · {info.rows:,} tickets loaded')
+    st.sidebar.caption(f'Rules {state.md(info.rules_version)} · {info.rows:,} tickets loaded')
 st.sidebar.caption(f'{APP_NAME} {__version__}')
 state.example_banner()
 nav.run()

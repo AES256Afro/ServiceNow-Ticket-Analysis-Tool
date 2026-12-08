@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from openpyxl import load_workbook
 
-from ticket_analysis.__main__ import main
+from ticket_analysis.__main__ import _date, main
 from ticket_analysis.app.state import csv_safe, md
 from ticket_analysis.export.common import ExportContext, safe_filters
 from ticket_analysis.export.methodology import methodology_note
@@ -149,19 +149,19 @@ def test_date_like_version_and_file_name_do_not_block_snapshot(analyzed, package
     assert '20310612' in meth['value'].astype(str).tolist()
 
 
-def test_cli_rejects_reversed_or_empty_window(tmp_path):
+def test_cli_rejects_reversed_or_empty_window(tmp_path, capsys):
     base = [sys.executable, '-m', 'ticket_analysis', 'methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md')]
     r = subprocess.run(base + ['--start', '2031-03-01', '--end', '2031-01-01'], capture_output=True, text=True)
     assert r.returncode == 2 and 'after --end' in r.stderr
     r = subprocess.run(base + ['--start', '2040-01-01'], capture_output=True, text=True)
     assert r.returncode == 2 and 'reversed' in r.stderr
     r = subprocess.run(base + ['--start', '2031-12-31', '--end', '2031-12-31'], capture_output=True, text=True)
-    assert r.returncode in (0, 2) and 'Traceback' not in r.stderr
-    # Basic and week-date ISO forms are read as dates, not compared as text.
-    r = subprocess.run(base + ['--start', '20310105', '--end', '2031-01-31'], capture_output=True, text=True)
-    assert 'after --end' not in r.stderr and 'Traceback' not in r.stderr
-    r = subprocess.run(base + ['--start', '2031-01-01', '--end', '2031-W10-1'], capture_output=True, text=True)
-    assert 'Traceback' not in r.stderr
+    assert r.returncode == 0, r.stderr
+    # Basic and week-date ISO forms are read as dates and written as YYYY-MM-DD, so the order check holds.
+    assert _date('20310105') == '2031-01-05' and _date('2031-W10-1') == '2031-03-03'
+    assert main(['methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md'),
+                 '--start', '20310301', '--end', '2031-01-01']) == 2
+    assert 'after --end 2031-01-01' in capsys.readouterr().err
 
 
 def test_short_version_does_not_hide_pii_from_the_gate():

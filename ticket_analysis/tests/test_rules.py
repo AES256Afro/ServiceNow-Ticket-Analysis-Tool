@@ -27,9 +27,9 @@ def _swap_first_two(texts):
     return dict(texts, themes=yaml.safe_dump(th, sort_keys=False))
 
 
-def test_rule_order_matters(raw, example_rules, truth):
+def test_rule_order_matters(raw, example_rules, analyzed_example, truth):
     exp = {'android_tickets': 15, 'planted_releases': []}
-    base_out, _ = analyze(raw, example_rules)
+    base_out, _ = analyzed_example
     swapped = rules_from_texts(_swap_first_two(example_rules.texts))
     new_out, _ = analyze(raw, swapped)
     before = score(base_out, example_rules, truth, exp, 0)['theme_accuracy']
@@ -172,8 +172,8 @@ def test_duplicate_release_names_rejected(package_rules):
         rules_from_texts(t)
 
 
-def test_check_fails_cleanly_when_planted_release_is_missing(raw, example_rules, truth):
-    out, _ = analyze(raw, example_rules)
+def test_check_fails_cleanly_when_planted_release_is_missing(analyzed_example, example_rules, truth):
+    out, _ = analyzed_example
     exp = {'android_tickets': 15, 'planted_releases': [{'name': 'Renamed', 'extra_tickets_total': 40}]}
     assert score(out, example_rules, truth, exp, 0)['checks']['release_excess_within_tolerance'] is False
     no_rel = rules_from_texts(dict(example_rules.texts, releases='version: example-1\n'))
@@ -185,9 +185,9 @@ def test_check_fails_cleanly_when_planted_release_is_missing(raw, example_rules,
     assert score(few, example_rules, truth, exp, 0)['checks']['release_excess_within_tolerance'] is False
 
 
-def test_check_with_one_unmeasurable_release(raw, example_rules, truth):
+def test_check_with_one_unmeasurable_release(analyzed_example, example_rules, truth):
     """Alpha measurable, Charlie outside the data: the missing numbers arrive as NaN, not None."""
-    out, _ = analyze(raw, example_rules)
+    out, _ = analyzed_example
     few = out[out['Created'] < '2031-06-30']
     exp = {'android_tickets': 0, 'planted_releases': [{'name': r['name'], 'extra_tickets_total': 40}
                                                        for r in example_rules.releases['releases']]}

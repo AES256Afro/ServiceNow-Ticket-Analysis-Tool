@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 88
+Current category / sweep: bugs 81
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -232,6 +232,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 79 | 7 | 7 | 0 | no |
 | 2 | code quality | 87 | 20 | 18 | 0 | no |
 | 2 | bugs | 80 | 3 | 3 | 0 | no |
+| 2 | code quality | 88 | 11 | 11 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1503,6 +1504,17 @@ Review of the bugs 61 narrowing for holes it opened.
 - Methodology note wrote the rules version unescaped (_org_1_ rendered in italics; the findings report and snapshot escape it); escaped now. A refused findings report said 'snapshot blocked'; check_snapshot and checked take the document's name. Tests added (fail on the old code)
 - Checked clean: the placeholder swap gives the same output as before for both documents; stamp texts unchanged apart from the intended methodology title; the empty-list sentence; F.NO_PLAY and F.signed_pct; play names in messages with long, quoted, multi-line, blank and non-string names; nothing reads a suggestion's name; base_days in Release impact; every state.drill caller; open_theme; the Focus table drill; CLI help and flags; EX.BUNDLED_EXPORT; _with_version_of; model shares
 - 955 tests pass; check PASS
+
+### S2 code quality #88
+- Ticket explorer: apply_drill documents every drill key; _drill_scope returns the starting tickets and one note for what the drill sets aside (all loaded tickets, release dates in place of the window, weekdays only), so the info line lists only filters and no longer shows business_days = True. Rows are sorted by Created once after the filters instead of three times (table, selected row, CSV). Theme, sub-theme and tag names in the selected-ticket line are escaped like the rest of the ticket text
+- CSV formula guard: state.csv_export passes every cell through csv_safe, so the explorer and the spot-check download no longer each remember to do it, and any later download gets it too
+- Rules version escaped wherever the app shows it (Load data caption, flash and info line, sidebar, Rule tuning header and save flash, Export summary), matching the exports since bugs 80; the Reopen last files button escapes the file names
+- Load data: the comment on clearing filters for other files gives the reason that holds (a filter set for one export would hide tickets in the next; values missing from the new files are already dropped by the sidebar)
+- Counts get a thousands separator where they were still bare: the Focus release reason and {release_excess} placeholder, the methodology note's window, loaded and template-line counts, the Load data template-line caption
+- check: run_check reads and validates the truth and expected files before loading and classifying the export, so a malformed file fails at once
+- Tests: one app_screen harness and APP_TIMEOUT (180 s) in conftest replace the two copies in test_app and test_focus and 41 hand-written timeouts; the autouse cache fixture keeps 100 runs so rule variants stop evicting each other; a session fixture analyzed_example replaces three reruns of the example-rules analysis in test_rules; the CLI window test checks _date on basic and week-date forms and the reversed-window refusal in process instead of two subprocess runs that asserted only "no traceback", and expects exit 0 for a one-day window
+- The Reopen last files test compares against the escaped label (labels are markdown and render the name as written)
+- 1,004 tests pass (full run 184 s, was 217 s); check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

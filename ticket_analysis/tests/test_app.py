@@ -1,6 +1,8 @@
 """Headless render of every screen with the synthetic export loaded."""
 import pytest
 
+from .conftest import APP_TIMEOUT, app_screen
+
 st_testing = pytest.importorskip('streamlit.testing.v1')
 AppTest = st_testing.AppTest
 
@@ -8,37 +10,15 @@ SCREENS = ['load_data', 'focus', 'overview', 'theme_detail', 'release_impact', '
            'export']
 
 
-def _screen(name, filters=None):
-    import importlib
-
-    import streamlit as st
-
-    from ticket_analysis.app import state
-    if 'data' not in st.session_state:
-        from ticket_analysis import PROJECT_DIR
-        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
-        files = [(p.name, p.read_bytes())]
-        df, info, rep = state.load_and_analyze(files, state.current_rules())
-        state.set_data(df, info, rep, files)
-    if filters and not st.session_state.get('_test_filters_set'):
-        st.session_state['_test_filters_set'] = True
-        st.session_state.update(filters)
-    st.session_state['pages'] = {}
-    state.sidebar_filters(st.session_state['data'])
-    # A test can switch screens within one session by setting _screen.
-    name = st.session_state.get('_screen', name)
-    importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
-
-
 @pytest.mark.parametrize('name', SCREENS)
 def test_screen_renders(name):
-    at = AppTest.from_function(_screen, args=(name,), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=(name,), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
 
 
 def test_release_screen_reproduces_reference_alpha():
-    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     vals = {m.label: m.value for m in at.metric}
     assert vals['Change vs baseline'] == '+26.4%'
@@ -46,7 +26,7 @@ def test_release_screen_reproduces_reference_alpha():
 
 
 def test_rule_preview_shows_moves():
-    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.run()
     rules = at.session_state['rules']
     at.session_state['draft_texts'] = dict(rules.texts, themes=rules.texts['themes'].replace(
@@ -61,13 +41,13 @@ def test_rule_preview_shows_moves():
 @pytest.mark.parametrize('name', SCREENS)
 def test_screen_renders_with_mobile_only_filter(name):
     """Screens that chart Mac tickets must not crash when the filters leave none."""
-    at = AppTest.from_function(_screen, args=(name, {'f_platform': ['mobile']}), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=(name, {'f_platform': ['mobile']}), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
 
 
 def test_reset_filters_clears_selection():
-    at = AppTest.from_function(_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=APP_TIMEOUT)
     at.run()
     assert 'match the window and filters' in ' '.join(c.value for c in at.sidebar.caption)
     reset = next(b for b in at.sidebar.button if b.label == 'Reset filters')
@@ -78,7 +58,7 @@ def test_reset_filters_clears_selection():
 
 
 def test_export_drops_build_after_filter_change():
-    at = AppTest.from_function(_screen, args=('export',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('export',), default_timeout=APP_TIMEOUT)
     at.run()
     next(b for b in at.button if b.label == 'Build workbook').click()
     at.run()
@@ -89,7 +69,7 @@ def test_export_drops_build_after_filter_change():
 
 
 def test_discard_draft_resets_raw_editor():
-    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.run()
     at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
     next(b for b in at.button if b.label == 'Apply YAML to draft').click()
@@ -108,7 +88,7 @@ def _load_screen():
 
 
 def test_load_sample_hides_first_run_guide():
-    at = AppTest.from_function(_load_screen, default_timeout=60)
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
     at.run()
     assert any(e.label == 'How this works' for e in at.expander)
     next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
@@ -151,7 +131,7 @@ def test_release_drill_matches_window_count(analyzed, package_rules):
 
 def test_release_switch_uses_each_release_window(reference):
     """Switching release must load that release's own rollout length, not keep the previous one."""
-    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     want = {r['name']: r for r in reference['releases']}
     for name in ('Release Bravo', 'Configuration Change Charlie', 'Release Alpha'):
@@ -167,7 +147,7 @@ def test_release_switch_uses_each_release_window(reference):
 def test_clear_cache_forgets_data_in_one_click(tmp_path, monkeypatch):
     from ticket_analysis.app import state
     monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / '.cache')
-    at = AppTest.from_function(_load_screen, default_timeout=60)
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
     at.run()
     next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
     at.run()
@@ -180,7 +160,7 @@ def test_clear_cache_forgets_data_in_one_click(tmp_path, monkeypatch):
 
 
 def test_no_match_lists_filters_and_offers_reset():
-    at = AppTest.from_function(_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=APP_TIMEOUT)
     at.run()
     assert any('Platform: mobile' in w.value.replace('\\', '') for w in at.warning)  # md() escapes
     assert any(b.label == 'Reset filters' for b in at.button)
@@ -189,15 +169,16 @@ def test_no_match_lists_filters_and_offers_reset():
 def test_reopen_last_files_after_refresh(tmp_path, monkeypatch):
     from ticket_analysis.app import state
     monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / '.cache')
-    at = AppTest.from_function(_load_screen, default_timeout=60)
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
     at.run()
     assert not any(b.label.startswith('Reopen last files') for b in at.button)
     next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
     at.run()
-    fresh = AppTest.from_function(_load_screen, default_timeout=60)  # a new browser session
+    fresh = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)  # a new browser session
     fresh.run()
     reopen = next(b for b in fresh.button if b.label.startswith('Reopen last files'))
-    assert 'synthetic_export.xlsx' in reopen.label
+    # Labels are markdown, so the file name arrives escaped and renders as written.
+    assert state.md('synthetic_export.xlsx') in reopen.label
     reopen.click()
     fresh.run()
     assert not fresh.exception, [e.value for e in fresh.exception]
@@ -268,7 +249,7 @@ def test_rules_folder_switch_back_takes_the_first_edit(tmp_path):
     from ticket_analysis import DEFAULT_RULES_DIR
     alt = tmp_path / 'alt'
     shutil.copytree(DEFAULT_RULES_DIR, alt)
-    at = AppTest.from_function(_load_screen_only, default_timeout=60)
+    at = AppTest.from_function(_load_screen_only, default_timeout=APP_TIMEOUT)
     at.run()
     box = next(t for t in at.text_input if t.label == 'Rules folder')
     box.input(str(alt))
@@ -318,7 +299,7 @@ def test_prune_removes_stale_temp_files_only(tmp_path, monkeypatch):
 
 
 def test_followup_pairs_open_from_the_picker():
-    at = AppTest.from_function(_screen, args=('repeat_devices',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
     at.run()
     pick = next(s for s in at.selectbox if s.label == 'Show the pairs for')
     assert pick.value is None and len(pick.options) > 1
@@ -342,9 +323,9 @@ def test_new_data_drops_built_exports(analyzed):
 def test_an_all_loaded_drill_skips_the_window_and_sidebar_filters():
     import datetime as dt
     drill = {'theme': 'Printing (Mac side)', 'platform': 'macOS', 'all_loaded': True}
-    at = AppTest.from_function(_screen, args=('explorer', {'f_Location': ['Site A'], 'drill': drill,
+    at = AppTest.from_function(app_screen, args=('explorer', {'f_Location': ['Site A'], 'drill': drill,
                                                          'window': (dt.date(2031, 12, 1), dt.date(2031, 12, 1))}),
-                               default_timeout=60)
+                               default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     df = at.session_state['data']
@@ -355,7 +336,7 @@ def test_an_all_loaded_drill_skips_the_window_and_sidebar_filters():
 
 def test_sidebar_filter_survives_lost_widget_state():
     """A drill's first run has no widget values; the filter must come back from its kept copy."""
-    at = AppTest.from_function(_screen, args=('overview',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('overview',), default_timeout=APP_TIMEOUT)
     at.run()
     site = next(m for m in at.sidebar.multiselect if m.label == 'Site')
     site.select(site.options[1]).run()
@@ -370,7 +351,7 @@ def test_sidebar_filter_survives_lost_widget_state():
 
 
 def test_theme_choice_kept_when_filter_reorders_themes():
-    at = AppTest.from_function(_screen, args=('theme_detail',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
     at.run()
     box = next(s for s in at.selectbox if s.label == 'Theme')
     pick = box.options[2]
@@ -385,7 +366,7 @@ def test_theme_choice_kept_when_filter_reorders_themes():
 
 
 def test_same_theme_drilled_twice_is_preselected_again():
-    at = AppTest.from_function(_screen, args=('theme_detail',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
     at.run()
     box = next(s for s in at.selectbox if s.label == 'Theme')
     first, other = box.options[0], box.options[1]
@@ -419,7 +400,7 @@ def _save(at, note):
 
 
 def test_save_note_starts_empty_after_a_save(tmp_path):
-    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.session_state['rules_dir'] = str(_rules_copy(tmp_path))
     at.run()
     at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
@@ -431,7 +412,7 @@ def test_save_note_starts_empty_after_a_save(tmp_path):
 
 def test_a_missing_playbook_can_be_added_in_raw_yaml(tmp_path):
     rules = _rules_copy(tmp_path, drop=('playbook',))
-    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.session_state['rules_dir'] = str(rules)
     at.run()
     next(s for s in at.selectbox if s.label == 'File').select('playbook').run()
@@ -446,7 +427,7 @@ def test_a_missing_playbook_can_be_added_in_raw_yaml(tmp_path):
 
 def test_an_older_version_loaded_into_the_draft_keeps_the_playbook(tmp_path):
     rules = _rules_copy(tmp_path)
-    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.session_state['rules_dir'] = str(rules)
     at.run()
     next(s for s in at.selectbox if s.label == 'Earlier version').select('example-13').run()
@@ -460,7 +441,7 @@ def test_an_older_version_loaded_into_the_draft_keeps_the_playbook(tmp_path):
 
 def test_release_phase_rate_matches_the_ranking():
     """Same release, same baseline: the phase table and the ranking must show the same per-day rate."""
-    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     phases, rank = at.dataframe[0].value, at.dataframe[-1].value
     pick = next(s for s in at.selectbox if s.label == 'Release').value
@@ -471,7 +452,7 @@ def test_release_phase_rate_matches_the_ranking():
 def test_release_chart_marks_other_release_in_its_span():
     import datetime as dt
     import json
-    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     next(s for s in at.selectbox if s.label == 'Release').select('Custom date…').run()
     next(d for d in at.date_input if d.label == 'Release or change date').set_value(dt.date(2031, 5, 28)).run()
@@ -483,7 +464,7 @@ def test_release_chart_marks_other_release_in_its_span():
 
 def test_keyword_editor_with_no_rules():
     import yaml
-    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.run()
     rules = at.session_state['rules']
     th = yaml.safe_load(rules.texts['themes'])
@@ -498,7 +479,7 @@ def test_keyword_editor_with_no_rules():
 def test_export_with_no_tickets_offers_nothing_to_build():
     import datetime as dt
     day = dt.date(2031, 1, 11)  # a Saturday with no tickets in the synthetic export
-    at = AppTest.from_function(_screen, args=('export', {'window_input': (day, day)}), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('export', {'window_input': (day, day)}), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert not [b for b in at.button if b.label.startswith('Build')]
@@ -552,7 +533,7 @@ def test_cache_folder_can_be_moved_by_environment(tmp_path):
 
 
 def test_repeat_devices_says_no_mac_tickets_when_others_match():
-    at = AppTest.from_function(_screen, args=('repeat_devices', {'f_platform': ['mobile']}), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('repeat_devices', {'f_platform': ['mobile']}), default_timeout=APP_TIMEOUT)
     at.run()
     assert any('No Mac tickets match' in w.value for w in at.warning)
 
@@ -562,7 +543,7 @@ def test_old_version_in_draft_lists_only_files_that_differ():
     from ticket_analysis.pipeline.rules import set_version
     texts = {n: set_version(t, 'older-1') for n, t in current_rules().texts.items()}
     texts['themes'] += '\n# changed\n'
-    at = AppTest.from_function(_screen, args=('rule_tuning', {'draft_texts': texts}), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('rule_tuning', {'draft_texts': texts}), default_timeout=APP_TIMEOUT)
     at.run()
     line = next(m.value for m in at.markdown if 'Draft changes in' in m.value)
     assert 'Draft changes in: **themes**.' in line
@@ -584,7 +565,7 @@ def _window_box(at):
 
 
 def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
-    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     second = at.selectbox(key='ri_pick').options[1]
     at.selectbox(key='ri_pick').select(second).run()
@@ -621,7 +602,7 @@ def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
 
 def test_sidebar_describes_the_data_loaded_in_this_run():
     from ticket_analysis.pipeline.run import RunInfo
-    at = AppTest.from_file('../app/streamlit_app.py', default_timeout=60)
+    at = AppTest.from_file('../app/streamlit_app.py', default_timeout=APP_TIMEOUT)
     at.session_state['info'] = RunInfo(rules_version='old-1', rows=1000, template_lines=0, template_lines_removed=0,
                                        seconds=0.0)
     at.run()
@@ -633,7 +614,7 @@ def test_sidebar_describes_the_data_loaded_in_this_run():
 
 
 def test_each_asset_pick_sticks():
-    at = AppTest.from_function(_screen, args=('repeat_devices',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
     at.run()
     opts = at.selectbox(key='rd_asset').options
     for i in (5, 7, 2, 9):
@@ -648,7 +629,7 @@ def _select_row(at, key, row):
 
 
 def test_a_newly_selected_row_moves_the_asset_box_once():
-    at = AppTest.from_function(_screen, args=('repeat_devices',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
     at.run()
     opts = at.selectbox(key='rd_asset').options
     _select_row(at, 'rd_top', 3)
@@ -661,7 +642,7 @@ def test_a_newly_selected_row_moves_the_asset_box_once():
 
 def test_rules_save_changes_the_release_window_shown():
     from ticket_analysis.pipeline.rules import rules_from_texts
-    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     first = at.selectbox(key='ri_pick').value
     configured = _window_box(at).value
@@ -679,7 +660,7 @@ def test_rules_save_changes_the_release_window_shown():
 
 def test_saved_custom_date_outside_the_data_is_not_used():
     import datetime as dt
-    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.session_state['ri_pick_value'] = 'Custom date…'
     at.session_state['ri_date_value'] = dt.date(2000, 1, 3)
     at.run()

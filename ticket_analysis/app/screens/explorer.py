@@ -15,6 +15,12 @@ SHOW = ['Number', 'Created', 'platform', 'theme', 'subtheme', 'mobile_theme', 't
 
 
 def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
+    """Narrow df to a drill from another screen.
+
+    Keys: theme, subtheme, platform, asset (exact match); tag (ticket carries it); week (week start);
+    start and end (Created dates, end inclusive); business_days (weekdays only). all_loaded is read by
+    _drill_scope, not here.
+    """
     out = df
     for key, col in (('theme', 'theme'), ('subtheme', 'subtheme'), ('platform', 'platform'), ('asset', 'asset_id')):
         if drill.get(key):
@@ -40,20 +46,31 @@ def _clear_own_filters() -> None:
         st.session_state.pop(k, None)
 
 
+FLAGS = ('all_loaded', 'business_days')
+
+
+def _drill_scope(drill: dict) -> tuple[pd.DataFrame, str]:
+    """The tickets a drill starts from, and a note on what it sets aside."""
+    if drill.get('all_loaded'):
+        # The unclassified warning counts every loaded ticket, so its drill skips the window and sidebar filters.
+        return state.require_data(), ' All loaded tickets: the window and sidebar filters are not applied.'
+    if drill.get('start'):
+        # A drill from the release screen targets a window that may lie outside the analysis window.
+        note = ' These dates replace the analysis window; sidebar filters apply.'
+    else:
+        note = ''
+    if drill.get('business_days'):
+        note += ' Weekdays only.'
+    return state.filtered(use_window=not drill.get('start')), note
+
+
 def render():
     st.title('Ticket explorer')
     drill = st.session_state.get('drill') or {}
-    if drill.get('all_loaded'):
-        # The unclassified warning counts every loaded ticket, so its drill skips the window and sidebar filters.
-        df = state.require_data()
-    else:
-        # A drill from the release screen targets a window that may lie outside the analysis window.
-        df = state.filtered(use_window=not drill.get('start'))
+    df, note = _drill_scope(drill)
     if drill:
-        shown = ', '.join(f'{k} = {v}' for k, v in drill.items() if k != 'all_loaded')
-        st.info('Opened from another screen: ' + state.md(shown)
-                + ('. All loaded tickets: the window and sidebar filters are not applied.'
-                   if drill.get('all_loaded') else ''))
+        shown = ', '.join(f'{k} = {v}' for k, v in drill.items() if k not in FLAGS)
+        st.info('Opened from another screen: ' + state.md(shown) + '.' + note)
         if st.button('Clear this filter'):
             st.session_state.pop('drill', None)
             st.rerun()
@@ -81,13 +98,14 @@ def render():
         hay = (df['Number'] + ' ' + df['Short description'] + ' ' + df['Description'] + ' ' + df['Close notes']
                + ' ' + df['Work notes'] + ' ' + df['Additional comments'])
         df = df[hay.str.contains(q, case=False, regex=False)]
+    df = df.sort_values('Created', ascending=False)
 
     h1, h2 = st.columns([3, 1])
     h1.write(f'**{len(df):,}** tickets. Select a row to read its full text below the table.')
     h2.button('Clear explorer filters', on_click=_clear_own_filters,
               disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
     st.caption(BASIS_HELP)
-    view = df.sort_values('Created', ascending=False)[SHOW].copy()
+    view = df[SHOW].copy()
     view['tags'] = view['tags'].map(', '.join)
     ev = st.dataframe(view, hide_index=True, width='stretch', height=420, on_select='rerun',
                       selection_mode='single-row', key='ex_table',
@@ -97,14 +115,14 @@ def render():
     # The selection survives a filter change, so its row number can point past the new table.
     rows = [i for i in rows if i < len(df)]
     if rows:
-        r = df.loc[df.sort_values('Created', ascending=False).index[rows[0]]]
+        r = df.iloc[rows[0]]
         st.divider()
         st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
         meta = [str(r['Created']), r['Location'], r['Assignment Group'], r['Asset'],
                 r['State'] + (f' ({r["State reason"]})' if r['State reason'] else ''), f'source {r["source_file"]}']
         st.caption(state.md(' · '.join(meta)))
-        st.write(f'**Platform** {r["platform"]} · **Theme** {r["theme"]} ({r["theme_basis"]}) · '
-                 f'**Sub-theme** {r["subtheme"]} · **Tags** {", ".join(r["tags"]) or "none"}'
+        st.write(f'**Platform** {r["platform"]} · **Theme** {state.md(r["theme"])} ({r["theme_basis"]}) · '
+                 f'**Sub-theme** {state.md(r["subtheme"])} · **Tags** {state.md(", ".join(r["tags"])) or "none"}'
                  + (' · **low-information**' if r['low_info'] else ''))
         if r['tag_evidence']:
             lines = [f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()]
@@ -126,13 +144,12 @@ def render():
                                 'serial numbers and user names in file paths with placeholders. Asset IDs are '
                                 'kept. Names in free text are not caught.')
     full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
-    out = df.sort_values('Created', ascending=False)[full_cols].copy()
+    out = df[full_cols].copy()
     out['tags'] = out['tags'].map(';'.join)
     if scrub_on:
         out = scrub_frame(out, keep=IDENTIFIER_COLUMNS)
     else:
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
-    out = out.map(state.csv_safe)
     stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}'
     data, name = state.csv_export(out, f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv')
     st.download_button('Download filtered rows as CSV', data, name, 'text/csv')

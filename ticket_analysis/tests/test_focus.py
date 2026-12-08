@@ -14,6 +14,8 @@ from ticket_analysis.export.workbook import build_workbook
 from ticket_analysis.pipeline import focus as F
 from ticket_analysis.pipeline.rules import RulesError, rules_from_texts
 
+from .conftest import APP_TIMEOUT, app_screen
+
 
 def _tickets(n, theme='Backup', sub='Backup', start='2031-06-01', every_days=1, tags=(), escalated=False,
              model='Standard Laptop', asset_prefix='A'):
@@ -329,30 +331,12 @@ def test_cli_findings_and_last_days(tmp_path, capsys):
 st_testing = pytest.importorskip('streamlit.testing.v1')
 
 
-def _screen(name, state=None):
-    import importlib
-
-    import streamlit as st
-
-    from ticket_analysis.app import state as app_state
-    if 'data' not in st.session_state:
-        from ticket_analysis import PROJECT_DIR
-        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
-        files = [(p.name, p.read_bytes())]
-        df, info, rep = app_state.load_and_analyze(files, app_state.current_rules())
-        app_state.set_data(df, info, rep, files)
-        st.session_state.update(state or {})
-    st.session_state['pages'] = {}
-    app_state.sidebar_filters(st.session_state['data'])
-    importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
-
-
 def _markdown(at) -> str:
     return '\n'.join(m.value for m in at.markdown)
 
 
 def test_focus_screen_ranks_themes_first_and_switches_to_subthemes():
-    at = st_testing.AppTest.from_function(_screen, args=('focus',), default_timeout=60)
+    at = st_testing.AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     text = _markdown(at)
@@ -372,7 +356,7 @@ def test_focus_screen_ranks_themes_first_and_switches_to_subthemes():
 
 def test_focus_screen_uses_the_release_impact_baseline(package_rules):
     from ticket_analysis.app.state import md
-    at = st_testing.AppTest.from_function(_screen, args=('focus', {'ri_base_value': 5}), default_timeout=60)
+    at = st_testing.AppTest.from_function(app_screen, args=('focus', {'ri_base_value': 5}), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     from ticket_analysis.export.common import window
@@ -395,7 +379,7 @@ def _drill_after(at):
 
 
 def test_a_subtheme_row_opens_that_theme_only():
-    at = st_testing.AppTest.from_function(_screen, args=('focus', {'focus_by': 'subtheme'}), default_timeout=60)
+    at = st_testing.AppTest.from_function(app_screen, args=('focus', {'focus_by': 'subtheme'}), default_timeout=APP_TIMEOUT)
     at.run()
     table = next(d.value for d in at.dataframe if {'rank', 'subtheme'} <= set(d.value.columns))
     at.session_state['fo_all_tbl'] = {'selection': {'rows': [2], 'columns': [], 'cells': []}}
@@ -405,7 +389,7 @@ def test_a_subtheme_row_opens_that_theme_only():
 
 
 def test_theme_detail_button_leaves_no_drill_for_the_explorer():
-    at = st_testing.AppTest.from_function(_screen, args=('focus',), default_timeout=60)
+    at = st_testing.AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
     at.run()
     assert 'td_theme_value' not in at.session_state
     next(b for b in at.button if b.label == 'Theme detail').click()
@@ -415,8 +399,8 @@ def test_theme_detail_button_leaves_no_drill_for_the_explorer():
 
 
 def test_export_screen_builds_the_findings_report_at_the_focus_level():
-    at = st_testing.AppTest.from_function(_screen, args=('export', {'focus_by': 'subtheme', 'focus_top': 5}),
-                                          default_timeout=60)
+    at = st_testing.AppTest.from_function(app_screen, args=('export', {'focus_by': 'subtheme', 'focus_top': 5}),
+                                          default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert 'top 5 sub-themes, as set on the Focus screen' in _markdown(at)

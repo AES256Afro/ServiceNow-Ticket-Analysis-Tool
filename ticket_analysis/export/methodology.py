@@ -25,7 +25,7 @@ def methodology_note(ctx: ExportContext) -> str:
     return f"""# {EX.title('Methodology', ctx.example_rules)}
 {EX.markdown_notice(ctx.example_rules)}
 - Rules version: {escape(m['rules_version'], links_only=True)}
-- Data window: {m['data_window']} ({m['rows_in_window']} of {m['rows_loaded']} loaded tickets)
+- Data window: {m['data_window']} ({m['rows_in_window']:,} of {m['rows_loaded']:,} loaded tickets)
 - Days no loaded file covers (left out of trends and release phases): {'; '.join(m['data_gaps'])}
 - Filters applied: {escape('; '.join(m['filters']), links_only=True)}
 - Generated: {m['generated']}
@@ -46,7 +46,7 @@ def methodology_note(ctx: ExportContext) -> str:
 4. Template cleaning: in {cleaned}, lines seen in at least
    {tc['min_repeat_tickets']} tickets and at least
    {tc['min_length']} characters long, plus lines matching the
-   always-drop patterns, were removed before tagging ({m['template_lines']} template lines found).
+   always-drop patterns, were removed before tagging ({m['template_lines']:,} template lines found).
    {close}
 5. Tags: regex rules over {_fields(ctx.rules.tag_fields)}, each cleaned as in step 4 where
    that step names it. Tickets whose close notes say nothing

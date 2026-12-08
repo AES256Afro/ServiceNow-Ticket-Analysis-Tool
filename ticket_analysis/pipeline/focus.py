@@ -229,7 +229,7 @@ def why(r: dict) -> str:
     if r['repeat_share'] >= 0.2:
         parts.append(f'{_pct(r["repeat_share"])} on a device with another ticket in 30 days')
     if r['release']:
-        parts.append(f'+{r["release_excess"]} during {r["release"]}')
+        parts.append(f'+{r["release_excess"]:,} during {r["release"]}')
     if r['top_tag'] and r['top_tag_rate'] >= DEFAULT_TAG_RATE:
         parts.append(f'{_pct(r["top_tag_rate"])} resolved with {r["top_tag"]}')
     if r['model_lift'] >= 1.5:
@@ -272,7 +272,7 @@ def fill(text: str, r: dict, tag: str) -> str:
         'escalation_rate': _pct(r['escalation_rate']), 'repeat_share': _pct(r['repeat_share']),
         'reopen_rate': _pct(r['reopen_rate']), 'low_info_share': _pct(r['low_info_share']),
         'growth': signed_pct(r['growth']),
-        'release': r['release'], 'release_excess': str(r['release_excess']),
+        'release': r['release'], 'release_excess': f'{r["release_excess"]:,}',
         'model': r['model'], 'model_share': _pct(r['model_share']),
         'model_fleet_share': _pct(r['model_fleet_share']), 'kb': r['kb'],
     }

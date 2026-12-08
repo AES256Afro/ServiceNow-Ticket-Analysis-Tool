@@ -31,7 +31,7 @@ def render():
                               asset_ids=loaded_asset_ids(full),
                               focus_by=focus_screen.level(), focus_top=focus_screen.top_n(),
                               example_rules=state.example_rules())
-    st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
+    st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in each file is the top '
              f'{ctx.focus_top} {F.LEVEL_LABELS[ctx.focus_by].lower()}, as set on the Focus screen.')

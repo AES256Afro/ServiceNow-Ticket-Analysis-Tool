@@ -95,7 +95,7 @@ def render():
     draft = _draft()
     gen = st.session_state.get('editor_gen', 0)
     changed = _changed(draft, rules)
-    st.write(f'Current rules version **{rules.version}** in `{rules.source}`. '
+    st.write(f'Current rules version **{state.md(rules.version)}** in `{rules.source}`. '
              + (f'Draft changes in: **{", ".join(changed)}**.' if changed else 'No draft changes.'))
 
     if st.session_state.get('rt_flash'):
@@ -198,7 +198,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
             st.session_state.pop('draft_texts', None)
             _reset_editors()
             state.reanalyze()
-            st.session_state['rt_flash'] = (f'Saved version {new.version}; data reclassified. '
+            st.session_state['rt_flash'] = (f'Saved version {state.md(new.version)}; data reclassified. '
                                             'Previous version kept in history.')
             st.rerun()
         except RulesError as e:
@@ -266,7 +266,7 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
             keep = st.checkbox('Keep ticket numbers and descriptions in the CSV', value=False,
                                help='Needed to trace a mark back to its ticket. The file name then says '
                                     'UNSCRUBBED; keep it on this machine.')
-            res = (res if keep else scrub_frame(res)).map(state.csv_safe)
+            res = res if keep else scrub_frame(res)
             data, name = state.csv_export(
                 res, f'spot_check_{rules.version}_seed{int(seed)}{"_UNSCRUBBED" if keep else ""}.csv')
             st.download_button('Download marks as CSV', data, name, 'text/csv')

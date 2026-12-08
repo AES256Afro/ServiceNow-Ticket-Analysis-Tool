@@ -437,11 +437,12 @@ def example_banner() -> None:
 
 
 def csv_export(df: pd.DataFrame, name: str) -> tuple[bytes, str]:
-    """CSV bytes and file name for a download. With example rules on other data both carry the notice: a first
-    column on every row, since a CSV has no title and a comment line would break the programs that read it."""
+    """CSV bytes and file name for a download, with every cell passed through csv_safe. With example rules on
+    other data both carry the notice: a first column on every row, since a CSV has no title and a comment line
+    would break the programs that read it."""
     on = example_rules()
+    df = df.map(csv_safe)
     if on:
-        df = df.copy()
         df.insert(0, EX.CSV_COLUMN, EX.MARK)
     return df.to_csv(index=False).encode(), EX.file_name(name, on)
 

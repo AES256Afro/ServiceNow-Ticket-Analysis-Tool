@@ -108,10 +108,7 @@ TRUTH_COLUMNS = ['Number', 'true_platform', 'true_device', 'true_theme', 'true_s
 
 def run_check(export: list[str | Path], truth: str | Path, expected: str | Path, rules_dir: str | Path) -> dict:
     rules = load_rules(rules_dir)
-    df, rep = load_exports([str(p) for p in export])
-    if df is None:
-        raise CheckInputError('cannot analyze: ' + '; '.join(rep.problems()))
-    out, info = analyze(df, rules, rep.files)
+    # Both files are checked before the export is analyzed, so a typo fails at once.
     try:
         truth_df = pd.read_csv(truth, dtype=str).fillna('')
         exp = json.loads(Path(expected).read_text())
@@ -132,6 +129,10 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
         raise CheckInputError(f'{expected}: needs a numeric "android_tickets" and a "planted_releases" list of '
                               '{"name": text, "extra_tickets_total": number}, or "theme_counts" for a comparison '
                               'with pinned counts')
+    df, rep = load_exports([str(p) for p in export])
+    if df is None:
+        raise CheckInputError('cannot analyze: ' + '; '.join(rep.problems()))
+    out, info = analyze(df, rules, rep.files)
     res = score(out, rules, truth_df, exp, info.template_lines)
     res['seconds'] = info.seconds
     return res
