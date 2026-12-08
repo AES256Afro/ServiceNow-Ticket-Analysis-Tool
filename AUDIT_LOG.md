@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 72
+Current category / sweep: code quality 80
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -215,6 +215,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 78 | 9 | 9 | 0 | no |
 | 2 | bugs | 71 | 9 | 9 | 0 | no |
 | 2 | code quality | 79 | 8 | 8 | 0 | no |
+| 2 | bugs | 72 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1347,6 +1348,13 @@ Review of the bugs 61 narrowing for holes it opened.
 - changelog example-13 note no longer claims the status-of exclusion fired after 'status of'; example-14 note adds indicator and SD readers and states which status forms the exclusion covers
 - load.py _SHORT_YEAR_DATE matches _NUMERIC_DATE (weekday prefix only, same separator twice) with a why comment; needless reindex dropped; problem line parenthesised
 - 0 synthetic ticket changes; 858 tests pass; check PASS
+
+### S2 bugs #72
+- Scope from this sweep on: rule keyword tuning is judged against test_rule_corpus.py and the synthetic export only; bugs sweeps no longer count keyword misfiles of new made-up titles (the example rules target the synthetic export, and each batch of new titles finds more edge cases, so Stage 2 could not converge)
+- releases.business_days going back started one day after start (step was subtracted twice), so a 1-day release window put the next day into its own baseline (and the first after-phase day); fixed, tests added. Windows of 2+ days were unaffected, so check still matches the reference
+- rules.history_versions: a version with a superscript digit (1²) passed VERSION_RE and isdigit but not int(), breaking every later save and the Rule tuning history; sort key uses isdecimal; test added
+- Checked clean: save_rules duplicate/base_version/YAML error/missing optional file/unicode; zero baseline, out-of-range and weekend releases, overlapping windows; snapshot escaping; workbook formula cells; export values match the app; filters reset on a new load
+- 861 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

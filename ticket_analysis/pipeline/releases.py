@@ -21,7 +21,7 @@ def business_days(start: dt.date, n: int, forward: bool = True) -> list[dt.date]
     """n weekdays from start (inclusive) going forward, or the n weekdays before start going back."""
     out, d, step = [], start, dt.timedelta(days=1 if forward else -1)
     if not forward:
-        d -= step
+        d += step
     while len(out) < n:
         if d.weekday() < 5:
             out.append(d)

@@ -590,3 +590,10 @@ def test_template_cleaning_only_touches_applies_to_fields(example_rules, raw):
     df = normalize(raw.head(50))
     out, _ = analyze(df, rules_from_texts(texts))
     assert list(out['clean_comments']) == list(df['Additional comments'].astype(str))
+
+
+def test_history_lists_a_version_with_a_superscript_digit(tmp_path):
+    from ticket_analysis.pipeline.rules import history_versions
+    for v in ('1²', 'example-10', 'example-9'):
+        (tmp_path / 'history' / v).mkdir(parents=True)
+    assert history_versions(tmp_path) == ['1²', 'example-9', 'example-10']

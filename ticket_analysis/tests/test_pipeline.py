@@ -488,3 +488,20 @@ def test_sentence_citing_a_kb_keeps_its_tags(package_rules, raw):
     out, _ = analyze(df, package_rules)
     assert 'keychain_reset' in out.loc[0, 'tags']
     assert not out.loc[0, 'low_info']
+
+
+def test_business_days_back_end_the_day_before_start():
+    # 2032-01-01 is a Thursday; the three weekdays before it run Mon 29 to Wed 31 December.
+    assert business_days(dt.date(2032, 1, 1), 3, forward=False) == [dt.date(2031, 12, 29), dt.date(2031, 12, 30),
+                                                                     dt.date(2031, 12, 31)]
+
+
+def test_one_day_window_keeps_the_next_day_out_of_its_baseline():
+    days = pd.bdate_range('2031-03-03', '2031-03-14')
+    rows = [d for d in days for _ in range(2)] + [pd.Timestamp('2031-03-11')] * 10
+    df = pd.DataFrame({'Created': rows, 'theme': 'T'})
+    rel = {'name': 'r', 'start': '2031-03-10', 'rollout_business_days': 1}
+    ph = phase_days(rel, windows_for([rel]), baseline_days=3, after_days=3)
+    assert ph['baseline'] == [dt.date(2031, 3, 5), dt.date(2031, 3, 6), dt.date(2031, 3, 7)]
+    row = release_impact(df, [rel], baseline_days=3, after_days=3).iloc[0]
+    assert row['excess_tickets'] == 0
