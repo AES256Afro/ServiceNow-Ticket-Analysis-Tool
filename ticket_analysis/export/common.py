@@ -80,6 +80,12 @@ def redact_asset_ids(text: str, ids) -> str:
     return text
 
 
+def field_list(names) -> str:
+    """Export field names as running text: "close notes, work notes and additional comments"."""
+    words = [str(n).lower() for n in names]
+    return ' and '.join(filter(None, [', '.join(words[:-1]), words[-1]])) if words else 'no field'
+
+
 def loaded_asset_ids(df: pd.DataFrame) -> set[str]:
     return set(df['asset_id'].unique()) - {''} if 'asset_id' in df else set()
 
@@ -227,6 +233,7 @@ class ExportContext:
             'rows_loaded': self.info.rows,
             'rows_in_window': len(self.df),
             'template_lines': self.info.template_lines,
+            'cleaned_fields': field_list(self.rules.themes['template_cleaning']['applies_to']),
             'release_baseline_days': self.baseline_days,
             'release_window_days': self.window_days or 'per release (releases.yaml)',
             'release_after_days': self.baseline_days if self.after_days is None else self.after_days,

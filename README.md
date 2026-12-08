@@ -97,7 +97,7 @@ Order of evaluation:
 3. Theme for macOS: specific `Category 3` from `category_map`, then ordered `keyword_rules` on the short
    description, then on description plus close notes. The basis is kept per ticket.
 4. Sub-theme: ordered per-theme rules on short description plus the first 400 characters of the description.
-5. Template cleaning of work notes and comments (never close notes), then tags over close notes plus cleaned notes.
+5. By default, template cleaning of work notes and comments, then tags over close notes plus cleaned notes.
    Both lists are settings: `template_cleaning.applies_to` in `themes.yaml` names the fields cleaned before
    tagging and `tag_fields` in `tags.yaml` the fields the tag rules read, each from Short description,
    Description, Close notes, Work notes and Additional comments. Cleaning changes only what the tag rules read.
@@ -261,7 +261,8 @@ converted, not copied in.
    The command writes `themes.yaml`, `tags.yaml`, `subthemes.yaml` and `releases.yaml` plus
    `CONVERSION_NOTES.md`, which lists what had no place in this schema, where the two pipelines still behave
    differently, and warnings about these rules. It checks the result with this tool's rule check and refuses
-   to replace files in `--to` unless `--overwrite` is given. It also refuses source rules it would read
+   to replace files in `--to` unless `--overwrite` is given, or to write next to a `mobile.yaml` or
+   `playbook.yaml` from another rule set, which would not load with them. It also refuses source rules it would read
    differently from the onsite tool: a theme key, theme name, tag name or sub-theme block given twice, and a
    single value where the onsite schema has a list. Only the mobile and Windows themes leave the Mac analysis
    here; another theme marked out of scope stays a Mac theme, and the notes warn about it. Rule files can hold

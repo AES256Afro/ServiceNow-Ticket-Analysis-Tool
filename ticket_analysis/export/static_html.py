@@ -294,8 +294,8 @@ days used); after phase {esc(meth['release_after_days'])} business days. Ranked 
 <h2 id="method">Methodology</h2>
 <div class="card">
 <p>Rules version {esc(meth['rules_version'])}; source files: {esc(', '.join(meth['source_files']))};
-{fmt(meth['rows_loaded'])} tickets loaded; note lines matching a template were removed before tagging
-({fmt(meth['template_lines'])} template lines found).
+{fmt(meth['rows_loaded'])} tickets loaded; lines matching a template in {esc(meth['cleaned_fields'])} were removed
+before tagging ({fmt(meth['template_lines'])} template lines found).
 Repeat 30d: {esc(meth['repeat_30d'])}.</p>
 {table(tables['Classification basis'], 'Classification basis per theme')}
 {table(tables['KB articles'], 'Knowledge articles cited (Mac)')}

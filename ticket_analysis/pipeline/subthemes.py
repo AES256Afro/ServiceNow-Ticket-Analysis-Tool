@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 
 DESCRIPTION_CHARS = 400
+# The sub-theme of a theme with no sub-theme rules (the onsite tool leaves it blank).
+UNSPECIFIED = 'Unspecified'
 # iPad before iOS: an iPad model often names its OS ("iPad Air (iOS 17)").
 MODEL_DEVICE_HINTS = [(re.compile(r'(?i)android'), 'Android'), (re.compile(r'(?i)ipad|tablet'), 'iPad'),
                       (re.compile(r'(?i)iphone|\biOS\b'), 'iPhone')]
@@ -22,7 +24,7 @@ class SubthemeClassifier:
         for name, pat in self.rules.get(theme, []):
             if pat.search(text):
                 return name
-        return 'Unspecified'
+        return UNSPECIFIED
 
     def device(self, description: str, model: str) -> str:
         m = self.device_re.search(description)

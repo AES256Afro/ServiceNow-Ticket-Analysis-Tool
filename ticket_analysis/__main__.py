@@ -135,7 +135,7 @@ def _main(argv=None):
     c.add_argument('--truth', default=str(SYN / 'ground_truth.csv'), help='ground-truth CSV')
     c.add_argument('--expected', default=str(SYN / 'expected_results.json'),
                    help='planted values JSON for the synthetic check, or a YAML or JSON file of pinned counts '
-                        '(theme_counts, subtheme_counts, optional tag_counts, rows, mac_tickets and window): with '
+                        '(theme_counts or subtheme_counts; optional tag_counts, rows, mac_tickets and window): with '
                         'pinned counts the run is compared with them and every difference is listed')
     c.add_argument('--rules',
                    help='rules folder (default: rules_example, which the reference results use; with pinned counts, '

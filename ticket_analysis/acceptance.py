@@ -15,6 +15,7 @@ from .pipeline.privacy import FREE_TEXT_COLUMNS, pii_hits, scrub
 from .pipeline.releases import release_impact
 from .pipeline.rules import Rules, load_rules
 from .pipeline.run import analyze
+from .pipeline.subthemes import UNSPECIFIED
 
 THRESHOLDS = {'platform_accuracy': 0.99, 'theme_accuracy': 0.95, 'subtheme_accuracy': 0.90,
               'tag_micro_precision': 0.95, 'tag_micro_recall': 0.95, 'release_excess_tolerance': 0.35}
@@ -127,8 +128,8 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
                        and _number(p.get('extra_tickets_total')) for p in exp['planted_releases'])
             or not _number(exp['android_tickets'])):
         raise CheckInputError(f'{expected}: needs a numeric "android_tickets" and a "planted_releases" list of '
-                              '{"name": text, "extra_tickets_total": number}, or "theme_counts" for a comparison '
-                              'with pinned counts')
+                              '{"name": text, "extra_tickets_total": number}, or "theme_counts" or "subtheme_counts" '
+                              'for a comparison with pinned counts')
     df, rep = load_exports([str(p) for p in export])
     if df is None:
         raise CheckInputError('cannot analyze: ' + '; '.join(rep.problems()))
@@ -142,7 +143,6 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
 # in the repository. Aliases are the names the source kit's expected-results file uses.
 COUNT_KINDS = ('theme_counts', 'subtheme_counts', 'tag_counts')
 TOTALS = {'rows': 'rows', 'rows_in_window': 'rows', 'mac_tickets': 'mac_tickets', 'mac_in_scope': 'mac_tickets'}
-UNSPECIFIED = 'Unspecified'
 
 
 def pinned_counts(path: str | Path) -> dict | None:
@@ -197,20 +197,9 @@ def _window(path, value) -> tuple[dt.date, dt.date]:
     return start, end
 
 
-def compare_counts(df: pd.DataFrame, pinned: dict, path: str | Path = 'expected') -> dict:
-    """Differences between an analyzed frame and pinned counts.
-
-    Theme, sub-theme and tag counts are Mac tickets, as on the Overview. Every name on either side is compared,
-    so a theme the pinned file lacks counts as expected 0. A blank sub-theme name in the pinned file stands for
-    this tool's "Unspecified" (a theme with no sub-theme rules).
-    """
-    window = None
-    if pinned.get('window') is not None:
-        window = _window(path, pinned['window'])
-        day = df['Created'].dt.date
-        df = df[(day >= window[0]) & (day <= window[1])]
-    mac = df[df['platform'] == 'macOS']
-    got: dict[str, dict[str, int]] = {'rows': {'rows': len(df)}, 'mac_tickets': {'mac_tickets': len(mac)}}
+def _wanted(pinned: dict, path) -> tuple[tuple[dt.date, dt.date] | None, dict[str, dict[str, int]]]:
+    """The window and the counts a pinned file asks for, each value checked."""
+    window = _window(path, pinned['window']) if pinned.get('window') is not None else None
     want: dict[str, dict[str, int]] = {}
     for key, kind in TOTALS.items():
         if key in pinned:
@@ -222,7 +211,6 @@ def compare_counts(df: pd.DataFrame, pinned: dict, path: str | Path = 'expected'
             want[kind] = {kind: n}
     if 'theme_counts' in pinned:
         want['theme_counts'] = _flat(path, 'theme_counts', pinned['theme_counts'])
-        got['theme_counts'] = {str(k): int(v) for k, v in mac['theme'].value_counts().items()}
     if 'subtheme_counts' in pinned:
         if not isinstance(pinned['subtheme_counts'], dict):
             raise CheckInputError(f'{path} subtheme_counts: expected a mapping of theme to sub-theme counts')
@@ -231,9 +219,30 @@ def compare_counts(df: pd.DataFrame, pinned: dict, path: str | Path = 'expected'
             for sub, n in _flat(path, f'subtheme_counts.{theme}', subs).items():
                 name = f'{theme} / {sub.strip() or UNSPECIFIED}'
                 want['subtheme_counts'][name] = want['subtheme_counts'].get(name, 0) + n
-        got['subtheme_counts'] = {f'{t} / {s}': int(n) for (t, s), n in mac.groupby(['theme', 'subtheme']).size().items()}
     if 'tag_counts' in pinned:
         want['tag_counts'] = _flat(path, 'tag_counts', pinned['tag_counts'])
+    return window, want
+
+
+def compare_counts(df: pd.DataFrame, pinned: dict, path: str | Path = 'expected') -> dict:
+    """Differences between an analyzed frame and pinned counts.
+
+    Theme, sub-theme and tag counts are Mac tickets, as on the Overview. Every name on either side is compared,
+    so a theme the pinned file lacks counts as expected 0. A blank sub-theme name in the pinned file stands for
+    this tool's "Unspecified" (a theme with no sub-theme rules).
+    """
+    window, want = _wanted(pinned, path)
+    if window:
+        day = df['Created'].dt.date
+        df = df[(day >= window[0]) & (day <= window[1])]
+    mac = df[df['platform'] == 'macOS']
+    got: dict[str, dict[str, int]] = {'rows': {'rows': len(df)}, 'mac_tickets': {'mac_tickets': len(mac)}}
+    if 'theme_counts' in want:
+        got['theme_counts'] = {str(k): int(v) for k, v in mac['theme'].value_counts().items()}
+    if 'subtheme_counts' in want:
+        got['subtheme_counts'] = {f'{t} / {s}': int(n)
+                                  for (t, s), n in mac.groupby(['theme', 'subtheme']).size().items()}
+    if 'tag_counts' in want:
         got['tag_counts'] = dict(Counter(t for tags in mac['tags'] for t in tags))
     differences = [{'kind': kind, 'name': name, 'got': got[kind].get(name, 0), 'expected': exp.get(name, 0)}
                    for kind, exp in want.items()
@@ -253,6 +262,8 @@ def compare_counts(df: pd.DataFrame, pinned: dict, path: str | Path = 'expected'
 def run_count_check(export: list[str | Path], pinned: dict, rules_dir: str | Path,
                     path: str | Path = 'expected') -> dict:
     rules = load_rules(rules_dir)
+    # The pinned values are checked before the export is analyzed, so a typo fails at once.
+    _wanted(pinned, path)
     df, rep = load_exports([str(p) for p in export])
     if df is None:
         raise CheckInputError('cannot analyze: ' + '; '.join(rep.problems()))

@@ -31,7 +31,7 @@ def _show_report(rep, info=None):
         st.success('No missing columns, duplicate incident numbers or rows without an asset.')
     if info:
         st.caption(f'Classified with rules {state.md(info.rules_version)} in {info.seconds}s; '
-                   f'{info.template_lines:,} template lines found, {info.template_lines_removed:,} note lines removed '
+                   f'{info.template_lines:,} template lines found, {info.template_lines_removed:,} lines removed '
                    'before tagging.')
 
 

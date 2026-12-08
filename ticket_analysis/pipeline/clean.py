@@ -1,4 +1,5 @@
-"""Remove template text (checklists, markers, knowledge-article titles) from note fields."""
+"""Remove template text (checklists, markers, knowledge-article titles) from the text fields
+template_cleaning.applies_to names."""
 from __future__ import annotations
 
 import re
@@ -11,7 +12,7 @@ def find_template_lines(df: pd.DataFrame, tc: dict) -> set[str]:
     """Lines seen in at least min_repeat_tickets tickets and at least min_length long.
 
     A ticket counts once per line, even when the line repeats inside it or appears
-    in both note fields.
+    in more than one cleaned field.
     """
     seen: Counter = Counter()
     cols = [c for c in tc['applies_to'] if c in df.columns]

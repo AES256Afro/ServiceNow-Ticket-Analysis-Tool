@@ -15,8 +15,9 @@ import yaml
 REQUIRED_FILES = ('themes', 'tags', 'subthemes', 'releases')
 OPTIONAL_FILES = ('mobile', 'playbook')
 VERSION_LINE = re.compile(r'^version:.*$', re.MULTILINE)
-# Starts with a letter or digit: '.' or '..' would name history/ itself or its parent.
+# Starts with a letter, digit or underscore: '.' or '..' would name history/ itself or its parent.
 VERSION_RE = re.compile(r'\w[\w.\-]*')
+VERSION_HELP = 'use letters, digits, ".", "-" and "_", starting with a letter, digit or "_"'
 # The shipped rule files are a few kilobytes; a cap keeps a stray export or log in the folder from filling memory.
 MAX_RULE_BYTES = 2_000_000
 
@@ -141,7 +142,7 @@ def _structure_problems(r: Rules) -> list[str]:
         problems.append(f'rule files disagree on version: {versions}')
     elif not VERSION_RE.fullmatch(next(iter(versions.values()))):
         # The version names a folder under history/, so it must not carry path parts.
-        problems.append(f'version {next(iter(versions.values()))!r}: use letters, digits, ".", "-" and "_" only')
+        problems.append(f'version {next(iter(versions.values()))!r}: {VERSION_HELP}')
     th = r.themes
     for key in ('platform', 'platform_theme', 'category_map', 'generic_categories', 'keyword_rules',
                 'unclassified_theme', 'template_cleaning'):
@@ -475,7 +476,7 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     dest = Path(dest)
     new_version = new_version.strip()
     if not VERSION_RE.fullmatch(new_version):
-        raise RulesError('version may contain letters, digits, ".", "-" and "_" only')
+        raise RulesError(f'version {new_version!r}: {VERSION_HELP}')
     stamped = {n: set_version(t, new_version) for n, t in texts.items()}
     new_rules = rules_from_texts(stamped, source=str(dest))
     # Read before anything is written: a changelog that cannot take the entry must not leave the folder saved

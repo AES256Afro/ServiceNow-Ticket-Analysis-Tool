@@ -20,8 +20,8 @@ from pathlib import Path
 
 import yaml
 
-from .pipeline.rules import (DEFAULT_TAG_FIELDS, REQUIRED_FILES, TEXT_FIELDS, VERSION_RE, RulesError,
-                             _read_rule_file, rules_from_texts)
+from .pipeline.rules import (DEFAULT_TAG_FIELDS, OPTIONAL_FILES, REQUIRED_FILES, TEXT_FIELDS, VERSION_HELP,
+                             VERSION_RE, RulesError, _read_rule_file, load_rules)
 from .pipeline.subthemes import DESCRIPTION_CHARS
 
 CATCH_ALL = {'.*', '.+', '(?s).*', '^.*', '^.*$'}
@@ -50,7 +50,7 @@ def upper_literal(pattern: str) -> bool:
     return bool(re.search(r'[A-Z]', re.sub(r'\\.', '', FLAGS.sub('', pattern))))
 
 
-def items(where: str, value) -> list:
+def as_list(where: str, value) -> list:
     """A list setting, with a missing one read as empty. A single string is refused: read as a list it would be
     taken one character at a time, and every character would become a prefix, category or pattern."""
     if value is None:
@@ -136,13 +136,14 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
     plat = th.get('platform') or {}
     platform_keys = {plat.get('mobile_theme'), plat.get('windows_theme')}
     fallback = th['fallback_theme']
-    generic = ['' if g is None else str(g) for g in items('themes.yaml generic_categories', th.get('generic_categories'))]
+    generic = ['' if g is None else str(g)
+               for g in as_list('themes.yaml generic_categories', th.get('generic_categories'))]
 
     # Platform: mobile first, then Windows, as onsite.
     platform = []
     for kind in ('mobile', 'windows'):
         entry = {'platform': kind}
-        prefixes = items(f'themes.yaml platform.{kind}_model_prefixes', plat.get(f'{kind}_model_prefixes'))
+        prefixes = as_list(f'themes.yaml platform.{kind}_model_prefixes', plat.get(f'{kind}_model_prefixes'))
         model_pat = plat.get(f'{kind}_model_pattern')
         pre = '|'.join(re.escape(p) for p in prefixes)
         if model_pat and pre:
@@ -155,9 +156,9 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
         # the theme decides the platform. Here the platform rule carries those categories itself. Generic
         # categories are skipped, as the onsite category map skips them.
         theme_cats = [c for t in th['themes'] if t['key'] == plat.get(f'{kind}_theme')
-                      for c in items(f'themes.yaml {t["key"]} categories', t.get('categories'))
+                      for c in as_list(f'themes.yaml {t["key"]} categories', t.get('categories'))
                       if str(c) not in generic]
-        cats = list(dict.fromkeys(items(f'themes.yaml platform.{kind}_categories', plat.get(f'{kind}_categories'))
+        cats = list(dict.fromkeys(as_list(f'themes.yaml platform.{kind}_categories', plat.get(f'{kind}_categories'))
                                   + theme_cats))
         if cats:
             entry['categories'] = cats
@@ -184,21 +185,25 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
         if t['key'] not in platform_keys and t.get('out_of_scope'):
             notes.warnings.append(f'Theme {t["name"]!r} is out of scope onsite. Here only the mobile and Windows '
                                   'themes leave the Mac analysis, so its tickets count as Mac tickets under this '
-                                  'theme. Filter it out on screen, or send its categories to a platform theme.')
-        cats = list(dict.fromkeys(items(f'themes.yaml {t["key"]} categories', t.get('categories'))))
+                                  'theme on every screen and in every export. To keep them out, name the mobile or '
+                                  'Windows theme in its place in category_map and keyword_rules of the converted '
+                                  'themes.yaml.')
+        cats = list(dict.fromkeys(as_list(f'themes.yaml {t["key"]} categories', t.get('categories'))))
+        for c in cats:
+            # Keyed as both classifiers read Category 3: 365 and '365' are one category.
+            k = str(c).strip()
+            # A platform rule runs before the category map, so a platform theme listed first always wins here.
+            if k in cats_seen and t['key'] not in platform_keys:
+                notes.warnings.append(f'Category {c!r} is listed under both {cats_seen[k]!r} and {t["name"]!r}. '
+                                      f'Onsite the later theme wins; here the first does.')
+            cats_seen.setdefault(k, t['name'])
         # The platform themes' categories went to the platform rules above.
         if t['key'] in platform_keys or not cats:
             continue
-        for c in cats:
-            if c in cats_seen:
-                notes.warnings.append(f'Category {c!r} is listed under both {cats_seen[c]!r} and {t["name"]!r}. '
-                                      f'Onsite the later theme wins; here the first does.')
-            else:
-                cats_seen[c] = t['name']
         category_map[t['name']] = cats
 
     keyword_rules = []
-    for kr in items('themes.yaml keyword_rules', th['keyword_rules']):
+    for kr in as_list('themes.yaml keyword_rules', th['keyword_rules']):
         if upper_literal(kr['pattern']):
             notes.warnings.append(f'Keyword pattern for {theme_name(kr["theme"])!r} has an upper-case letter. It never '
                                   f'matched onsite (text is lowercased) but matches here: {kr["pattern"]!r}')
@@ -212,9 +217,9 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
 
     groups = [t['name'] for t in th['themes'] if t.get('identity_cluster')]
     tr = tg.get('template_removal') or {}
-    drops = ([re.escape(s) for s in items('tags.yaml template_removal.always_drop_substrings',
+    drops = ([re.escape(s) for s in as_list('tags.yaml template_removal.always_drop_substrings',
                                           tr.get('always_drop_substrings'))]
-             + items('tags.yaml template_removal.always_drop_patterns', tr.get('always_drop_patterns')))
+             + as_list('tags.yaml template_removal.always_drop_patterns', tr.get('always_drop_patterns')))
     keep_close = bool(tr.get('keep_close_notes'))
     themes_out = {
         'version': version,
@@ -249,7 +254,7 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
     # Close notes and the note fields first: a tag's evidence is its first match, and the resolution says more
     # than the request.
     tag_fields = [*DEFAULT_TAG_FIELDS, *(f for f in TEXT_FIELDS if f not in DEFAULT_TAG_FIELDS)]
-    tag_list = items('tags.yaml tags', tg['tags'])
+    tag_list = as_list('tags.yaml tags', tg['tags'])
     unique('tags.yaml tags name', [t['name'] for t in tag_list])
     tags_out = {'version': version, 'tag_fields': tag_fields,
                 'tags': {t['name']: ci(t['pattern']) for t in tag_list}}
@@ -271,11 +276,11 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
                             'default for the "Type of Device" line.')
     default_sub = st.get('default_subtheme', 'Other')
     subs = {}
-    blocks = items('subthemes.yaml themes', st['themes'])
+    blocks = as_list('subthemes.yaml themes', st['themes'])
     unique('subthemes.yaml themes theme', [b['theme'] for b in blocks])
     for block in blocks:
         rules = []
-        for r in items(f'subthemes.yaml {block["theme"]} rules', block['rules']):
+        for r in as_list(f'subthemes.yaml {block["theme"]} rules', block['rules']):
             if upper_literal(r['pattern']):
                 notes.warnings.append(f'Sub-theme pattern {r["name"]!r} has an upper-case letter. It never matched '
                                       f'onsite but matches here: {r["pattern"]!r}')
@@ -295,7 +300,7 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
 
     defaults = rl.get('defaults') or {}
     releases = []
-    for r in items('releases.yaml releases', rl.get('releases')):
+    for r in as_list('releases.yaml releases', rl.get('releases')):
         e = {'name': r['name'], 'start': r['start'],
              'rollout_business_days': int(r.get('rollout_business_days') or defaults.get('rollout_business_days') or 8)}
         for k in ('kb', 'note'):
@@ -303,8 +308,9 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
                 e[k] = r[k]
         releases.append(e)
     releases_out = {'version': version, 'releases': releases,
-                    'update_sensitive_themes': [theme_name(k) for k in items('releases.yaml update_sensitive_themes',
-                                                                             rl.get('update_sensitive_themes'))]}
+                    'update_sensitive_themes': [
+                        theme_name(k) for k in as_list('releases.yaml update_sensitive_themes',
+                                                       rl.get('update_sensitive_themes'))]}
     notes.mapped.append('Releases: name, start and rollout length (the default length where a release has none). '
                         '`kb` and `note` are kept as extra keys, which nothing reads yet.')
     if defaults:
@@ -313,8 +319,8 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
     if any('short_name' in r for r in rl.get('releases') or []):
         notes.dropped.append('`releases.yaml releases[].short_name`.')
     notes.dropped.append('`description` texts in every file.')
-    notes.dropped.append('No `mobile.yaml` is written, because the onsite schema has no mobile rules. Mobile tickets '
-                         'still get the mobile platform theme; add a mobile.yaml to split them further.')
+    notes.mapped.append('No `mobile.yaml` is written, because the onsite schema has no mobile rules. Mobile tickets '
+                        'still get the mobile platform theme; add a mobile.yaml to split them further.')
 
     notes.behavior += [
         'Low-information close notes: onsite flags them whether or not a tag matched; this tool flags only '
@@ -337,8 +343,8 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
                    overwrite: bool = False) -> tuple[Notes, str]:
     """Convert the rules in src and write them, with the notes, into dst. Returns the notes and the new version.
 
-    The converted rules are checked with this tool's own rule check after they are written, so a set it would
-    refuse to load is reported here and can still be opened and fixed.
+    The folder is loaded with this tool's own rule check after the files are written, so a set it would refuse
+    to load is reported here and can still be opened and fixed.
     """
     src, dst = Path(src), Path(dst)
     docs = load(src)
@@ -351,12 +357,15 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
     taken = [n for n in names if (dst / n).exists()]
     if taken and not overwrite:
         raise ConversionError(f'{dst} already holds {", ".join(taken)}; pick a new folder or pass --overwrite')
+    others = [f'{n}.yaml' for n in OPTIONAL_FILES if (dst / f'{n}.yaml').exists()]
+    if others:
+        raise ConversionError(f'{dst} holds {", ".join(others)} from another rule set; they would not load with the '
+                              'converted files (their version differs). Move them out or pick a new folder')
     src_version = str(docs['themes'].get('version'))
-    # The same characters the rule check accepts; it also wants a letter or digit first.
+    # The characters the rule check accepts, starting with one it accepts first.
     version = version or re.sub(r'^\W+', '', re.sub(r'[^\w.-]', '-', f'{src_version}-repo'))
     if not VERSION_RE.fullmatch(version):
-        raise ConversionError(f'version {version!r}: use letters, digits, dots, dashes and underscores, starting '
-                              'with a letter or digit')
+        raise ConversionError(f'version {version!r}: {VERSION_HELP}')
     notes = Notes()
     out = convert(docs, version, notes)
     header = f'# Converted from onsite rules version {src_version} by `{COMMAND}`. See {NOTES_FILE}.\n'
@@ -366,7 +375,7 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
         (dst / f'{n}.yaml').write_text(text, encoding='utf-8')
     (dst / NOTES_FILE).write_text(notes.text(src_version, version, src), encoding='utf-8')
     try:
-        rules_from_texts(texts, source=str(dst))
+        load_rules(dst)
     except RulesError as e:
         raise ConversionError(f'the converted rules in {dst} do not pass the rule check; fix the source rules or '
                               f'the files written there:\n{e}') from None

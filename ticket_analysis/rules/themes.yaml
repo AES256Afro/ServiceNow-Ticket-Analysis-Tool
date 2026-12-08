@@ -74,9 +74,9 @@ keyword_rules:
 
 unclassified_theme: Other / unclassified
 
-# Template-line removal before tagging (applied to work notes, comments, close notes).
+# Template-line removal before tagging, in the text fields applies_to names.
 template_cleaning:
-  applies_to: [Work notes, Additional comments]   # never Close notes
+  applies_to: [Work notes, Additional comments]   # Close notes may be listed too; these rules leave them whole
   min_repeat_tickets: 25     # a line seen in this many tickets or more...
   min_length: 40             # ...and at least this long is treated as template text
   # Anchored to lines that are only a KB reference: a bare KB\d{7} dropped whole resolution sentences that

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 89
+Current category / sweep: bugs 82
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -239,6 +239,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 80 | 3 | 3 | 0 | no |
 | 2 | code quality | 88 | 11 | 11 | 0 | no |
 | 2 | bugs | 81 | 8 | 8 | 0 | no |
+| 2 | code quality | 89 | 17 | 17 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1534,6 +1535,19 @@ Review of the bugs 61 narrowing for holes it opened.
 - Converter errors raised inside the conversion came out wrapped in "do not have the onsite shape (ConversionError: ...)" because ConversionError is a ValueError; they now pass through as written
 - Checked clean: converted kit rules reproduce the kit's rows, Mac total, platform split, 13 theme and 19 tag counts; empty, non-mapping and recursive-anchor sources; platform themes through Focus, the unclassified share and every export; tag_fields and applies_to; pinned comparison edge cases (missing kinds, zero counts, extra names, Unspecified, inclusive end, BOM); the synthetic-wording merge (seed 7 reproduces the committed export, ground truth and expected results unchanged, check equals the reference); every code quality 88 change
 - 1,025 tests pass; check PASS; lint clean
+
+### S2 code quality #89
+- convert-rules into a folder holding mobile.yaml or playbook.yaml from another rule set (the active rules folder, say) exited 0, but the folder then failed to load ("rule files disagree on version"); the final check ran on the four texts, not the folder. It now refuses such a folder before writing and checks the written folder with load_rules. README says so. Test added (fails on the old code)
+- check --expected analyzed the whole export before checking the pinned values, unlike run_check. acceptance._wanted reads and checks the window, totals and counts; run_count_check calls it before loading, compare_counts uses it. Test asserts the export is never read for a bad file (fails on the old code)
+- The out-of-scope warning advised "Filter it out on screen", which no screen outside the explorer can do; it now says the tickets count on every screen and export and how to send them to a platform theme
+- Category conflicts: a category listed under a mobile or Windows theme and a Mac theme gave no warning (the platform theme's categories were skipped first), and 365 and '365' did not collide although both classifiers read them as one. Every theme now feeds the check, keyed as the classifiers key. Test added (fails on the old code)
+- Stale text since applies_to accepts every field: README step 5, the active themes.yaml comments (comment only, version unchanged), clean.py docstrings. The snapshot and Load data said "note lines" were removed; the snapshot names the cleaned fields (methodology gains cleaned_fields, from export.common.field_list, moved from methodology.py) and Load data says lines
+- The version rule had three wordings, two refusing "-org" with a reason it met; one VERSION_HELP in rules.py for the rule check, save_rules and convert-rules, and the comment says "_" may start a version
+- "Unspecified" was written in acceptance.py and subthemes.py; subthemes.UNSPECIFIED is the one definition
+- The --expected help read as if theme_counts and subtheme_counts were both required, and run_check's error named only theme_counts; both say either one
+- The converter notes listed "no mobile.yaml written" under "Not carried over", counted in the CLI's "fields not carried over"; moved to what was mapped. The list helper is as_list (items shadowed a local and read like dict.items)
+- Tests: test_convert_rules_command checked "pass --overwrite" against the earlier success output, so it could not fail; it now checks the refusal's own stderr. A success case in the "refuses" test moved to the version test. _explorer duplicated conftest.app_screen and is gone. A kit_analyzed fixture replaces two reruns of the converted-kit analysis (the kit count test uses compare_counts; the CLI tests still cover run_count_check). test_template_cleaning_accepts_every_text_field renamed to what it checks (the description). A branch in the platform-theme test that could never run is gone
+- 1,027 tests pass (179 s); check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

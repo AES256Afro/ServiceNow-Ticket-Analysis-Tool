@@ -3,13 +3,7 @@ from __future__ import annotations
 
 from .. import example_notice as EX
 from ..mdtext import escape
-from .common import ExportContext
-
-
-def _fields(names) -> str:
-    """Export field names as running text: "close notes, work notes and additional comments"."""
-    words = [str(n).lower() for n in names]
-    return ' and '.join(filter(None, [', '.join(words[:-1]), words[-1]])) if words else 'no field'
+from .common import ExportContext, field_list
 
 
 def methodology_note(ctx: ExportContext) -> str:
@@ -20,7 +14,7 @@ def methodology_note(ctx: ExportContext) -> str:
               'such as email addresses) was removed from the short description, description and close notes.' if n_ignore else '')
     tc = ctx.rules.themes['template_cleaning']
     mobile = ' Mobile tickets also get a mobile theme from mobile.yaml.' if ctx.rules.mobile else ''
-    cleaned = _fields(tc['applies_to'])
+    cleaned = m['cleaned_fields']
     close = ('Close notes are never cleaned.' if 'Close notes' not in tc['applies_to']
              else 'The low-information flag in step 5 reads the close note as written.')
     return f"""# {EX.title('Methodology', ctx.example_rules)}
@@ -49,7 +43,7 @@ def methodology_note(ctx: ExportContext) -> str:
    {tc['min_length']} characters long, plus lines matching the
    always-drop patterns, were removed before tagging ({m['template_lines']:,} template lines found).
    {close}
-5. Tags: regex rules over {_fields(ctx.rules.tag_fields)}, each cleaned as in step 4 where
+5. Tags: regex rules over {field_list(ctx.rules.tag_fields)}, each cleaned as in step 4 where
    that step names it. Tickets whose close notes say nothing
    ("Resolved.") and that carry no tag are counted as low-information, not guessed.
 6. Release impact (macOS tickets): rollout window from the release date for the configured number of
