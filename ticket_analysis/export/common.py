@@ -56,25 +56,21 @@ class ExportContext:
         mac_all = self.full[self.full['platform'] == 'macOS']
         return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days))
 
-    def release_by_theme(self) -> pd.DataFrame:
+    def _release_breakdown(self, by) -> pd.DataFrame:
         rel = self.rules.releases.get('releases') or []
         mac_all = self.full[self.full['platform'] == 'macOS']
         parts = []
         for r in rel:
-            b = breakdown(mac_all, r, rel, 'theme', self.baseline_days, self.window_days)
+            b = breakdown(mac_all, r, rel, by, self.baseline_days, self.window_days)
             b.insert(0, 'release', r['name'])
             parts.append(b)
         return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
+    def release_by_theme(self) -> pd.DataFrame:
+        return self._release_breakdown('theme')
+
     def release_by_subtheme(self) -> pd.DataFrame:
-        rel = self.rules.releases.get('releases') or []
-        mac_all = self.full[self.full['platform'] == 'macOS']
-        parts = []
-        for r in rel:
-            b = breakdown(mac_all, r, rel, ['theme', 'subtheme'], self.baseline_days, self.window_days)
-            b.insert(0, 'release', r['name'])
-            parts.append(b)
-        return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+        return self._release_breakdown(['theme', 'subtheme'])
 
     def aggregate_tables(self) -> dict[str, pd.DataFrame]:
         """Aggregates only: no ticket text, no asset IDs, no incident numbers."""

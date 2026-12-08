@@ -52,7 +52,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
         path.touch()  # recently used entries survive pruning
         with open(path, 'rb') as fh:
             return pickle.load(fh)
-    df, rep = load_exports([(n, b) for n, b in files])
+    df, rep = load_exports(files)
     if df is None:
         return None, None, rep
     out, info = analyze(df, rules)

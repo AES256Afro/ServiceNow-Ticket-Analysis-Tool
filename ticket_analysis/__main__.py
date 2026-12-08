@@ -76,7 +76,7 @@ def _main(argv=None):
         return 0 if res['passed'] else 1
 
     from .export.common import ExportContext
-    out, info, rules, rep = _load(a)
+    out, info, rules, _ = _load(a)
     ctx = ExportContext.build(out, info, rules, a.start, a.end)
     target = Path(a.out)
     if a.cmd == 'snapshot':

@@ -32,9 +32,8 @@ def _next_version(v: str) -> str:
 
 def preview(df: pd.DataFrame, draft: dict[str, str]):
     rules = rules_from_texts(draft)
-    new, _ = analyze(df.drop(columns=[c for c in ('platform', 'theme', 'theme_basis', 'subtheme', 'mobile_theme', 'tags',
-                                                   'tag_evidence', 'low_info', 'kb_articles', 'clean_work_notes',
-                                                   'clean_comments', 'week', 'month') if c in df]), rules)
+    # analyze() overwrites every derived column, so the loaded frame can go in as it is.
+    new, _ = analyze(df, rules)
     moved = df['theme'] != new['theme']
     sub_moved = (~moved) & (df['subtheme'] != new['subtheme'])
     moves = pd.DataFrame({'from': df.loc[moved, 'theme'], 'to': new.loc[moved, 'theme']})

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: stage 2: code quality #1
+Current category / sweep: bugs #1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -56,6 +56,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 9 | 0 | 0 | 0 | yes |
 | 1 | design | 10 | 0 | 0 | 0 | yes |
 | 1 | function | 10 | 0 | 0 | 0 | yes |
+| 2 | code quality | 1 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -215,6 +216,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 function #10
 - Clean. No code changed since function sweep 9's probes; re-ran the app and release tests. Function reached 10 sweeps.
+
+### S2 code quality #1
+- export/common.py: release_by_theme and release_by_subtheme were copies; both now call _release_breakdown(by).
+- rule_tuning.preview dropped a hand-kept list of derived columns before reanalysis; analyze() overwrites them all, so the list (which had already drifted: no repeat flags) is gone.
+- state.load_and_analyze copied the file list element by element for no reason.
+- __main__: unused rep binding.
 
 ## Plan and milestones
 
