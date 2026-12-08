@@ -42,6 +42,8 @@ GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to 
 
 def render():
     st.title('Load data')
+    if st.session_state.get('ld_flash'):
+        st.success(st.session_state.pop('ld_flash'))
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
     # Button states are known before the buttons render, so the guide hides in the run that loads data.
     loading = st.session_state.get('ld_upload') or st.session_state.get('ld_sample')
@@ -106,4 +108,5 @@ def render():
     st.divider()
     if st.button('Clear cached data', help='Deletes the .cache folder in the project and forgets loaded data.'):
         state.clear_cache()
-        st.success('Cached data cleared.')
+        st.session_state['ld_flash'] = 'Cached data cleared. Loaded data and filters were forgotten.'
+        st.rerun()

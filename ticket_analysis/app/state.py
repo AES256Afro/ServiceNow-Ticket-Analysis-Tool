@@ -91,7 +91,8 @@ def reanalyze() -> None:
 def clear_cache() -> None:
     if CACHE_DIR.exists():
         shutil.rmtree(CACHE_DIR)
-    for k in ('data', 'info', 'report', 'files', 'window', 'drill', 'draft_texts', 'spot'):
+    reset_filters()
+    for k in ('data', 'info', 'report', 'files', 'window', 'drill', 'draft_texts', 'spot', 'xlsx', 'html'):
         st.session_state.pop(k, None)
 
 
@@ -122,6 +123,14 @@ def reset_filters() -> None:
     df = data()
     if df is not None:
         st.session_state['window'] = default_window(df)
+
+
+def no_match(what: str = 'tickets', note: str = '') -> None:
+    """Say which filters left nothing to show, and offer the reset, instead of a bare warning."""
+    win = st.session_state.get('window')
+    parts = active_filters() + ([f'Window: {win[0]} to {win[1]}'] if win else [])
+    st.warning(f'No {what} match the current filters. {note}'.strip() + '\n\n' + '\n'.join(f'- {p}' for p in parts))
+    st.button('Reset filters', on_click=reset_filters, key='no_match_reset')
 
 
 def active_filters() -> list[str]:

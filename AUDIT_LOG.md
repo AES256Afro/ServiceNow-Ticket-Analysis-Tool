@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: usability #5
+Current category / sweep: design #6
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -37,6 +37,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | design | 5 | 4 | 4 | 0 | no |
 | 1 | quality of life | 5 | 0 | 0 | 0 | yes |
 | 1 | function | 5 | 0 | 0 | 0 | yes |
+| 1 | usability | 5 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -132,6 +133,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 function #5
 - Clean. Ran all 8 screens under 8 narrow filter sets (one site, one group, one model, Windows only, one tag, a one-day window, a Sunday-only window, site plus a rare tag): 64 renders, no exceptions.
+
+### S1 usability #5
+- Empty results said only "No tickets match the current filters." on four screens. They now list the active filters and the window and offer **Reset filters** in place (`state.no_match`). Test: `test_no_match_lists_filters_and_offers_reset`.
+- "Clear cached data" showed "Cached data cleared." under a validation summary of the data it had just forgotten, until the next click. It now reruns, also clears filters and any built workbook or snapshot held in the session, and then confirms. Test: `test_clear_cache_forgets_data_in_one_click`.
 
 ## Plan and milestones
 

@@ -13,7 +13,7 @@ def render():
     st.title('Overview')
     df = state.filtered()
     if df.empty:
-        st.warning('No tickets match the current filters.')
+        state.no_match()
         st.stop()
     s = M.overview_stats(df)
     dev = s['mobile_by_device']
@@ -30,7 +30,7 @@ def render():
 
     mac = df[df['platform'] == 'macOS']
     if mac.empty:
-        st.info('No Mac tickets match the current filters, so the theme chart and weekly trend are hidden.')
+        state.no_match('Mac tickets', 'The theme chart and weekly trend need Mac tickets.')
     else:
         _mac_charts(mac)
     _platforms(df)

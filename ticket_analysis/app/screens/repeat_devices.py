@@ -16,7 +16,7 @@ def render():
     platform = st.radio('Platform', ['macOS', 'All'], horizontal=True, key='rd_plat')
     d = df if platform == 'All' else df[df['platform'] == 'macOS']
     if d.empty:
-        st.warning('No tickets match the current filters.')
+        state.no_match()
         st.stop()
 
     left, right = st.columns(2)

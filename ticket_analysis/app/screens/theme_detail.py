@@ -14,7 +14,7 @@ def render():
     df = state.filtered()
     themes = df['theme'].value_counts().index.tolist()
     if not themes:
-        st.warning('No tickets match the current filters.')
+        state.no_match()
         st.stop()
     pre = (st.session_state.get('drill') or {}).get('theme')
     theme = st.selectbox('Theme', themes, index=themes.index(pre) if pre in themes else 0)

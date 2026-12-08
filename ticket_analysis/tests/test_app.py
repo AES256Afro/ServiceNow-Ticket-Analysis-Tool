@@ -160,3 +160,25 @@ def test_release_switch_uses_each_release_window(reference):
         assert win.value == want[name]['business_days']
         vals = {m.label: m.value for m in at.metric}
         assert vals['Excess tickets in window'] == f"{want[name]['excess_tickets']:+,}"
+
+
+def test_clear_cache_forgets_data_in_one_click(tmp_path, monkeypatch):
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / '.cache')
+    at = AppTest.from_function(_load_screen, default_timeout=60)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    next(b for b in at.button if b.label == 'Clear cached data').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert 'data' not in at.session_state
+    assert any('Cached data cleared' in s.value for s in at.success)
+    assert not at.metric
+
+
+def test_no_match_lists_filters_and_offers_reset():
+    at = AppTest.from_function(_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=60)
+    at.run()
+    assert any('Platform: mobile' in w.value for w in at.warning)
+    assert any(b.label == 'Reset filters' for b in at.button)

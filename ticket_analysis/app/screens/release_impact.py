@@ -17,7 +17,7 @@ def render():
     mac = state.filtered(df, use_window=False)
     mac = mac[mac['platform'] == 'macOS']
     if mac.empty:
-        st.warning('No Mac tickets match the current filters. Release impact counts Mac tickets only.')
+        state.no_match('Mac tickets', 'Release impact counts Mac tickets only.')
         st.stop()
     st.caption('Mac tickets per business day. Uses all loaded dates; site, group, model and tag filters apply.')
     rules = state.current_rules()
