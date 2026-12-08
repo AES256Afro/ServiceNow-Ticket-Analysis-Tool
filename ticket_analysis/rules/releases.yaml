@@ -1,5 +1,5 @@
 # Release or change events to measure. For real data, list your own advisories here.
-version: 'example-11'
+version: 'example-12'
 releases:
   - {name: Release Alpha,                start: 2031-02-11, rollout_business_days: 8}
   - {name: Release Bravo,                start: 2031-05-13, rollout_business_days: 9}

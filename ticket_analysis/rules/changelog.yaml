@@ -55,3 +55,14 @@
     in, sign in, dock, screen, refresh, monitor, print, patch, wired, card reader,
     badge, status; sub-theme "Linked to macOS update" and tags smartcard_pairing and
     account_unlock narrowed. No synthetic ticket changes theme, sub-theme or tag.'
+- version: example-12
+  previous: example-11
+  author: audit
+  saved: '2026-12-08T09:20:46'
+  note: 'Fixes to example-11: log in/sign in also take "into" and "logins"; screens
+    and refreshed count again; screen-sharing, refresh-token and wired-earbuds exclusions
+    take a hyphen; upgrade bounded as a stem; status rule matches a leading "Status"
+    but not a "Status:" field, and keeps "any update" and "ticket status" (added in
+    example-11); sub-theme "Linked to macOS update" takes updating and "after the
+    update"; account_unlock takes "reinstated the user''s account". Comments in themes.yaml,
+    subthemes.yaml and tags.yaml explain the exclusions. No synthetic ticket changes.'

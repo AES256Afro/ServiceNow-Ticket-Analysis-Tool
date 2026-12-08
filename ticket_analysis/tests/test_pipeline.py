@@ -511,6 +511,8 @@ def test_office_keywords_match_whole_words(package_rules, short, m365):
     ('Touch ID fingerprint not recognised', '', 'Printing (Mac side)'),
     ('Laptop dispatch for new hire', '', 'macOS updates & compliance'),
     ('Mac fan loud', 'checked battery status', 'Ticket follow-up & admin'),
+    ('Fan loud', 'Status: user reports beachball', 'Ticket follow-up & admin'),
+    ('Screen-sharing broken in Zoom', '', 'Hardware, peripherals & refresh'),
     ('SD card reader not reading camera card', '', 'Smart card login & exemptions'),
     ('Slack notification badge not clearing', '', 'Smart card login & exemptions'),
     ('Wired headphones not detected', '', 'Network access: Wi-Fi, NAC & VPN'),
@@ -519,11 +521,15 @@ def test_keywords_do_not_match_inside_other_words_or_phrases(package_rules, shor
     assert _classify(package_rules, short, desc)['theme'] != not_theme
 
 
-@pytest.mark.parametrize('short, theme', [('Cannot log in to Mac', 'Account lockout & password reset'),
-                                          ('Status of my ticket?', 'Ticket follow-up & admin'),
-                                          ('Dock not charging laptop', 'Hardware, peripherals & refresh'),
-                                          ('External monitor flickers', 'Hardware, peripherals & refresh'),
-                                          ('Printer offline', 'Printing (Mac side)')])
+@pytest.mark.parametrize('short, theme', [
+    ('Cannot log in to Mac', 'Account lockout & password reset'),
+    ('Cannot log into Mac', 'Account lockout & password reset'),
+    ('Logins failing', 'Account lockout & password reset'), ('Status of my ticket?', 'Ticket follow-up & admin'),
+    ('Dock not charging laptop', 'Hardware, peripherals & refresh'),
+    ('Two screens flicker', 'Hardware, peripherals & refresh'),
+    ('Laptop refreshed last week', 'Hardware, peripherals & refresh'),
+    ('External monitor flickers', 'Hardware, peripherals & refresh'), ('Printer offline', 'Printing (Mac side)'),
+])
 def test_bounded_keywords_still_match_their_subject(package_rules, short, theme):
     assert _classify(package_rules, short, '')['theme'] == theme
 
@@ -533,7 +539,9 @@ def test_bounded_keywords_still_match_their_subject(package_rules, short, theme)
     ('Re-paired the smart card with the unpair tool.', 'smartcard_pairing', True),
     ('Disk unlocked with the FileVault recovery key.', 'account_unlock', False),
     ('Reinstated the default Dock layout.', 'account_unlock', False),
-    ('Unlocked the account.', 'account_unlock', True), ('Account reinstated after training completion.', 'account_unlock', True),
+    ('Unlocked the account.', 'account_unlock', True),
+    ('Account reinstated after training completion.', 'account_unlock', True),
+    ("Reinstated the user's account.", 'account_unlock', True),
 ])
 def test_resolution_tags_need_their_subject(package_rules, note, tag, present):
     assert (tag in Tagger(package_rules.tags)(note)[0]) is present

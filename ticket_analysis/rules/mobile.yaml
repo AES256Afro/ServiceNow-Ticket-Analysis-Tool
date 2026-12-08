@@ -2,13 +2,13 @@
 # `theme`, so Mac counts stay comparable; this file fills `mobile_theme` for them.
 # Same structure as themes.yaml: category map first, then ordered keyword rules over the
 # short description, then over description + close notes.
-version: 'example-11'
+version: 'example-12'
 category_map:
   Enrollment: [Mobile Enrollment]
   Compliance: [Mobile Compliance]
 generic_categories: [Mobile MDM, '']
 keyword_rules:
-  - {theme: Sign-in & MFA,         pattern: '(?i)\bsign(?:ed|ing)? ?in\b|\blog(?:ged|ging)? ?in\b|\bmfa\b|authenticator|passcode|one-time code|2fa'}
+  - {theme: Sign-in & MFA,         pattern: '(?i)\bsign(?:ed|ing)? ?in(?:to|s)?\b|\blog(?:ged|ging)? ?in(?:to|s)?\b|\bmfa\b|authenticator|passcode|one-time code|2fa'}
   - {theme: Mail & chat apps,      pattern: '(?i)\be-?mail|outlook|mail app|teams|chat'}
   - {theme: Enrollment,            pattern: '(?i)enrol|company app|re-?enrolled|mdm profile'}
   - {theme: Compliance,            pattern: '(?i)complian|jailbreak|os version|out of date'}

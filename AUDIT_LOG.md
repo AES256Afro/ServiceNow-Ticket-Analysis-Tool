@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 77
+Current category / sweep: bugs 70
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -210,6 +210,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 68 | 5 | 5 | 0 | no |
 | 2 | code quality | 76 | 6 | 6 | 0 | no |
 | 2 | bugs | 69 | 9 | 9 | 0 | no |
+| 2 | code quality | 77 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1284,6 +1285,19 @@ Review of the bugs 61 narrowing for holes it opened.
 - Effect on the synthetic export: 0 theme, sub-theme, mobile theme or tag changes.
 - Clean: rule tuning save/history/conflict/read-only folder through AppTest; overview, workbook, releases and repeat numbers agree for one window.
 - Out of scope, not changed: Theme detail share divides by all filtered tickets while exports divide by Mac tickets (help text says so); the release screen's window override is not carried into exports.
+
+### S2 code quality #77
+- REGRESSION from bugs 69: \blog ?in\b and \bsign ?in\b missed "log into", "signed into", "logins". Now take (?:to|s)?; mobile rule the same.
+- REGRESSION: \bscreen\b missed "screens", \brefresh\b missed "refreshed". Now screens?, refresh(?:e[ds])?; exclusions take a space or hyphen (screen-sharing).
+- Style mixed: stems vs whole words, capturing groups, card reader spelling, upgrade unbounded. One rule (stems left-bounded, short words both sides), non-capturing groups, card ?reader, \bupgrad.
+- reinstated (?:the |user.?s? )? missed "the user's". Fixed.
+- No comments on exclusions. Comments in themes.yaml (noting the keyword table drops them), subthemes.yaml, tags.yaml.
+- Status rule widening undocumented and ^ only at text start. Kept at text start on purpose; a "Status:" field no longer counts; changelog says what example-11 added.
+- Sub-theme update pattern dropped "updating". Now updat(es?|ing), after the update; "updated" alone stays out (password change).
+- changelog example-11 note inaccurate. example-12's note states the fixes and what example-11 widened.
+- Test lines over 120, decorator style. Wrapped; regression cases added.
+- Synthetic export: 0 theme, sub-theme, mobile theme or tag changes from example-11 to example-12.
+- Not changed here, logged for Stage 3 QoL: the keyword table on Rule tuning rewrites themes.yaml without its comments (the caption says so); it could replace only the keyword_rules block.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
