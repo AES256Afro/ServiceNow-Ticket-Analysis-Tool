@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: security #8
+Current category / sweep: code quality #12
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -82,6 +82,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | security | 7 | 0 | 0 | 0 | yes |
 | 2 | code quality | 11 | 1 | 1 | 0 | no |
 | 2 | bugs | 8 | 1 | 1 | 0 | no |
+| 2 | security | 8 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -381,6 +382,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 bugs #8
 - CLI exports built ExportContext without a data range, so release tables took the Mac tickets' first and last day; with no Mac tickets in the first two weeks, Release Alpha read +28.4% / 50 excess on the CLI and +71.2% / 94 in the app. ExportContext.build now defaults the range to the whole export over all platforms.
 - 1 test added (109 total).
+
+### S2 security #8
+- Round 8 reviewer: workbook, snapshot and methodology build with filters that leave no Mac tickets; load_exports None handled in CLI and app; scrub and gate unchanged since security #6. Nothing new. Clean (2 of 3).
 
 ## Plan and milestones
 
