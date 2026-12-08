@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 81
+Current category / sweep: code quality 89
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -238,6 +238,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 87 | 20 | 18 | 0 | no |
 | 2 | bugs | 80 | 3 | 3 | 0 | no |
 | 2 | code quality | 88 | 11 | 11 | 0 | no |
+| 2 | bugs | 81 | 8 | 8 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1520,6 +1521,19 @@ Review of the bugs 61 narrowing for holes it opened.
 - Tests: one app_screen harness and APP_TIMEOUT (180 s) in conftest replace the two copies in test_app and test_focus and 41 hand-written timeouts; the autouse cache fixture keeps 100 runs so rule variants stop evicting each other; a session fixture analyzed_example replaces three reruns of the example-rules analysis in test_rules; the CLI window test checks _date on basic and week-date forms and the reversed-window refusal in process instead of two subprocess runs that asserted only "no traceback", and expects exit 0 for a one-day window
 - The Reopen last files test compares against the escaped label (labels are markdown and render the name as written)
 - 1,004 tests pass (full run 184 s, was 217 s); check PASS; lint clean
+
+### S2 bugs #81
+- convert-rules dropped the categories of the fallback theme and of any out-of-scope theme other than mobile and Windows, with no warning, while the notes said every other theme's categories became category_map; a keyword rule naming such a theme still sent tickets there. The fallback theme's categories now go to category_map under the unclassified theme (onsite they settle the theme before keywords run), other out-of-scope themes keep their categories, and the notes warn that their tickets count as Mac tickets here. Notes text corrected. Test added (fails on the old code)
+- convert-rules kept only the last of a repeated tag name, sub-theme block, or two theme keys sharing a name, with no warning (this tool's own loader refuses duplicate keys for that reason). Repeated theme keys and names, tag names and sub-theme blocks are refused with the name; a category listed twice in one theme no longer warns of a conflict with itself. Tests added (fail on the old code)
+- convert-rules read a single string where the onsite schema has a list one character at a time: windows_categories 'PC' or prefixes 'PC' made every model starting P or C Windows, always_drop_substrings as one string dropped nearly every note line before tagging, and the result passed the rule check. Every list setting is checked and a scalar refused with its key. Tests added (fail on the old code)
+- convert-rules --from kit --to KIT --overwrite on a case-insensitive disk passed the same-folder guard (it compared resolved paths) and replaced the onsite source rules. The guard uses samefile, as the other commands do. Test added (fails on the old code; runs on this Mac's case-insensitive disk)
+- The default converted version replaced letters the rule check accepts (été) and could start with a dash or dot, so conversion wrote the files and then failed the rule check. The default keeps word characters and drops a leading non-word run; an unusable --version is refused before anything is written. Tests added (fail on the old code)
+- check --expected silently ignored one of two names for the same total (rows/rows_in_window, mac_tickets/mac_in_scope), so a file could pass with a wrong total that was neither compared nor listed as not compared. Two names with different values are refused; equal values are fine. README says so. Tests added (fail on the old code)
+- check --expected with a YAML timestamp in window crashed with a TypeError and exit 1 (the "differences found" code). Timestamps are read as their day; README says both days are included. Test added (fails on the old code)
+- The methodology note said mobile tickets get a mobile theme from mobile.yaml when the rules have none (every converted set). The sentence appears only when mobile.yaml is loaded. Tests added (one fails on the old code)
+- Converter errors raised inside the conversion came out wrapped in "do not have the onsite shape (ConversionError: ...)" because ConversionError is a ValueError; they now pass through as written
+- Checked clean: converted kit rules reproduce the kit's rows, Mac total, platform split, 13 theme and 19 tag counts; empty, non-mapping and recursive-anchor sources; platform themes through Focus, the unclassified share and every export; tag_fields and applies_to; pinned comparison edge cases (missing kinds, zero counts, extra names, Unspecified, inclusive end, BOM); the synthetic-wording merge (seed 7 reproduces the committed export, ground truth and expected results unchanged, check equals the reference); every code quality 88 change
+- 1,025 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

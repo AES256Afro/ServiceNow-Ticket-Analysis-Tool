@@ -19,6 +19,7 @@ def methodology_note(ctx: ExportContext) -> str:
     ignore = (f'\n   Before steps 2 and 3, text matching {n_ignore} ignore pattern(s) in themes.yaml (contact details '
               'such as email addresses) was removed from the short description, description and close notes.' if n_ignore else '')
     tc = ctx.rules.themes['template_cleaning']
+    mobile = ' Mobile tickets also get a mobile theme from mobile.yaml.' if ctx.rules.mobile else ''
     cleaned = _fields(tc['applies_to'])
     close = ('Close notes are never cleaned.' if 'Close notes' not in tc['applies_to']
              else 'The low-information flag in step 5 reads the close note as written.')
@@ -37,7 +38,7 @@ def methodology_note(ctx: ExportContext) -> str:
 1. Platform: mobile model, mobile category or the "Type of Device" description line gives mobile;
    a Windows model or category gives Windows; everything else is macOS. Mobile and Windows tickets
    get a fixed out-of-scope theme, and a macOS ticket that a category or keyword rule sends to one of those
-   themes moves to that platform. Mobile tickets also get a mobile theme from mobile.yaml.{ignore}
+   themes moves to that platform.{mobile}{ignore}
 2. Theme (macOS): a specific Category 3 value from category_map wins. Generic or blank categories
    fall through to ordered keyword rules on the short description, then on description plus close
    notes. First match wins. The basis (category, keyword-short, keyword-long, none) is kept per ticket.

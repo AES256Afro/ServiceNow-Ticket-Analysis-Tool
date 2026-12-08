@@ -179,9 +179,17 @@ def _flat(path, kind: str, doc) -> dict[str, int]:
     return {str(k): _whole(f'{path} {kind}.{k}', v) for k, v in doc.items()}
 
 
+def _day(v) -> dt.date:
+    # A YAML timestamp arrives as a datetime, which is also a date but cannot be compared with one.
+    if isinstance(v, dt.datetime):
+        return v.date()
+    return v if isinstance(v, dt.date) else dt.datetime.fromisoformat(str(v)).date()
+
+
 def _window(path, value) -> tuple[dt.date, dt.date]:
+    """Start and end days, both included. A time of day is ignored."""
     try:
-        start, end = (v if isinstance(v, dt.date) else dt.date.fromisoformat(str(v)) for v in value)
+        start, end = (_day(v) for v in value)
     except (TypeError, ValueError):
         raise CheckInputError(f'{path} window: expected [start, end] as YYYY-MM-DD dates, got {value!r}') from None
     if start > end:
@@ -206,7 +214,12 @@ def compare_counts(df: pd.DataFrame, pinned: dict, path: str | Path = 'expected'
     want: dict[str, dict[str, int]] = {}
     for key, kind in TOTALS.items():
         if key in pinned:
-            want[kind] = {kind: _whole(f'{path} {key}', pinned[key])}
+            n = _whole(f'{path} {key}', pinned[key])
+            if kind in want and want[kind][kind] != n:
+                other = next(k for k in TOTALS if TOTALS[k] == kind and k != key and k in pinned)
+                raise CheckInputError(f'{path}: {other} ({want[kind][kind]}) and {key} ({n}) are two names for the '
+                                      'same total; keep one')
+            want[kind] = {kind: n}
     if 'theme_counts' in pinned:
         want['theme_counts'] = _flat(path, 'theme_counts', pinned['theme_counts'])
         got['theme_counts'] = {str(k): int(v) for k, v in mac['theme'].value_counts().items()}

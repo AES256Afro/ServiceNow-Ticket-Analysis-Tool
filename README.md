@@ -261,13 +261,16 @@ converted, not copied in.
    The command writes `themes.yaml`, `tags.yaml`, `subthemes.yaml` and `releases.yaml` plus
    `CONVERSION_NOTES.md`, which lists what had no place in this schema, where the two pipelines still behave
    differently, and warnings about these rules. It checks the result with this tool's rule check and refuses
-   to replace files in `--to` unless `--overwrite` is given. Rule files can hold wording close to ticket text,
-   so the converted rules stay onsite.
+   to replace files in `--to` unless `--overwrite` is given. It also refuses source rules it would read
+   differently from the onsite tool: a theme key, theme name, tag name or sub-theme block given twice, and a
+   single value where the onsite schema has a list. Only the mobile and Windows themes leave the Mac analysis
+   here; another theme marked out of scope stays a Mac theme, and the notes warn about it. Rule files can hold
+   wording close to ticket text, so the converted rules stay onsite.
 2. Compare a run with the internal reference analysis. Write the reference counts to `local/expected.yaml`
    (`local/` is git-ignored):
 
    ```yaml
-   window: [2031-01-01, 2031-06-29]   # optional: count only tickets created in this range
+   window: [2031-01-01, 2031-06-29]   # optional: count only tickets created on these days (both included)
    rows: 6000                         # optional: tickets in the window, every platform
    mac_tickets: 5771                  # optional
    theme_counts:                      # Mac tickets per theme
@@ -284,8 +287,10 @@ converted, not copied in.
 
    It prints every count that differs (got and expected) and exits 0 only when none does. Every name on either
    side is compared, so a theme missing from the file counts as expected 0. A blank sub-theme name stands for
-   "Unspecified", which is what the onsite tool leaves blank for a theme with no sub-theme rules. Keys the
-   command does not compare are listed under `not_compared`.
+   "Unspecified", which is what the onsite tool leaves blank for a theme with no sub-theme rules. The source
+   kit's names `rows_in_window` and `mac_in_scope` are read as `rows` and `mac_tickets`; a file that gives both
+   names of one total with different values is refused. Keys the command does not compare are listed under
+   `not_compared`.
 3. Point the app at the converted rules (Load data, Rules) or pass `--rules` to the commands, and load real
    exports from their own location. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
 4. Keep `synthetic_data/` and the tests as CI, so CI never needs real data.

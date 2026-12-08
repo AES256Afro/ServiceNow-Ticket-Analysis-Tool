@@ -160,6 +160,98 @@ def test_conversion_warns_about_patterns_and_categories_that_change_meaning(tmp_
     assert joined.count('\n') == 2
 
 
+def test_fallback_and_other_out_of_scope_themes_keep_their_categories(tmp_path):
+    def edit(d):
+        themes = d['themes']['themes']
+        next(t for t in themes if t['key'] == d['themes']['fallback_theme'])['categories'] = ['General Inquiry']
+        themes.append({'key': 'LNX', 'name': 'Linux desktops (out of scope)', 'identity_cluster': False,
+                       'out_of_scope': True, 'categories': ['Linux Desktop']})
+        d['themes']['keyword_rules'].insert(0, {'theme': 'LNX', 'pattern': 'ubuntu'})
+    out = tmp_path / 'out'
+    notes, _ = convert_folder(source_copy(tmp_path, edit), out)
+    rules = load_rules(out)
+    assert rules.themes['category_map']['Other / unclassified'] == ['General Inquiry']
+    assert rules.themes['category_map']['Linux desktops (out of scope)'] == ['Linux Desktop']
+    # Onsite a category under the fallback theme settles the theme; keywords never read the ticket.
+    r = classify_one(rules, 'Backup agent stopped', '', category='General Inquiry')
+    assert (r['theme'], r['theme_basis']) == ('Other / unclassified', 'category')
+    # This tool has no out-of-scope flag besides the platforms, so the notes say where these tickets go.
+    for category, short in (('Linux Desktop', 'cannot sync'), ('Other', 'ubuntu login fails')):
+        r = classify_one(rules, short, '', category=category)
+        assert (r['platform'], r['theme']) == ('macOS', 'Linux desktops (out of scope)')
+    assert notes.warnings == [
+        "Theme 'Linux desktops (out of scope)' is out of scope onsite. Here only the mobile and Windows themes leave "
+        'the Mac analysis, so its tickets count as Mac tickets under this theme. Filter it out on screen, or send '
+        'its categories to a platform theme.']
+    assert 'Linux desktops (out of scope)' in (out / NOTES_FILE).read_text()
+
+
+def _repeat_first(entries, field=None, value=None):
+    dup = dict(entries[0])
+    if field:
+        dup[field] = value
+    entries.append(dup)
+
+
+@pytest.mark.parametrize('edit, message', [
+    (lambda d: _repeat_first(d['tags']['tags'], 'pattern', 'new card reader'), "tags.yaml tags name: '"),
+    (lambda d: _repeat_first(d['subthemes']['themes']), "subthemes.yaml themes theme: 'SC'"),
+    (lambda d: _repeat_first(d['themes']['themes'], 'key', 'SC2'), "themes name: 'Smart card login & exemptions'"),
+    (lambda d: _repeat_first(d['themes']['themes'], 'name', 'Another name'), "themes key: 'SC'"),
+])
+def test_conversion_refuses_repeated_names(tmp_path, edit, message):
+    """This tool keys tags, sub-theme blocks and themes by name: a second entry would replace the first."""
+    with pytest.raises(ConversionError, match=re.escape(message) + '.*appears more than once'):
+        convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
+    assert not (tmp_path / 'out').exists()
+
+
+def test_category_repeated_in_one_theme_is_not_a_conflict(tmp_path):
+    def edit(d):
+        cats = next(t for t in d['themes']['themes'] if t.get('categories'))['categories']
+        cats.append(cats[0])
+    notes, _ = convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
+    assert notes.warnings == []
+
+
+@pytest.mark.parametrize('edit, where', [
+    (lambda d: d['themes']['platform'].update(mobile_model_prefixes='iPad'), 'platform.mobile_model_prefixes'),
+    (lambda d: d['themes']['platform'].update(windows_categories='PC'), 'platform.windows_categories'),
+    (lambda d: d['themes']['themes'][0].update(categories='Smart Card'), 'SC categories'),
+    (lambda d: d['themes'].update(generic_categories='Other'), 'generic_categories'),
+    (lambda d: d['tags']['template_removal'].update(always_drop_substrings='DO NOT DELETE'),
+     'always_drop_substrings'),
+    (lambda d: d['releases'].update(update_sensitive_themes='SC'), 'update_sensitive_themes'),
+])
+def test_conversion_refuses_a_single_value_where_a_list_belongs(tmp_path, edit, where):
+    """Read as a list, a string is one entry per character: 'PC' would make every model starting P or C Windows."""
+    with pytest.raises(ConversionError, match=re.escape(where) + ' must be a list, not str'):
+        convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
+
+
+def test_conversion_refuses_its_own_source_under_another_letter_case(tmp_path):
+    src = source_copy(tmp_path, lambda d: None)
+    if not (tmp_path / 'SOURCE').exists():
+        pytest.skip('case-sensitive file system')
+    before = (src / 'themes.yaml').read_text()
+    with pytest.raises(ConversionError, match='different folder'):
+        convert_folder(src, tmp_path / 'SOURCE', overwrite=True)
+    assert (src / 'themes.yaml').read_text() == before
+
+
+@pytest.mark.parametrize('source, version', [('été-2031', 'été-2031-repo'), ('.1', '1-repo'),
+                                             ('v1 (draft)', 'v1--draft--repo')])
+def test_default_version_is_one_the_rule_check_accepts(tmp_path, source, version):
+    src = source_copy(tmp_path, lambda d: [doc.update(version=source) for doc in d.values()])
+    assert convert_folder(src, tmp_path / 'out')[1] == version == load_rules(tmp_path / 'out').version
+
+
+def test_unusable_version_is_refused_before_anything_is_written(tmp_path):
+    with pytest.raises(ConversionError, match="version '-org'"):
+        convert_folder(KIT_RULES, tmp_path / 'out', version='-org')
+    assert not (tmp_path / 'out').exists()
+
+
 def test_theme_without_a_catch_all_gets_the_default_subtheme(tmp_path):
     def edit(d):
         d['subthemes']['themes'][0]['rules'].pop()
@@ -329,6 +421,16 @@ def test_methodology_names_the_cleaned_and_tagged_fields(converted, raw):
     assert 'Close notes are never cleaned.' in note
     assert ('regex rules over close notes, work notes, additional comments, short description and description'
             in note)
+    # Converted rules have no mobile.yaml, so the note must not describe that step.
+    assert 'mobile.yaml' not in note
+
+
+def test_methodology_describes_the_mobile_step_when_the_rules_have_one(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.methodology import methodology_note
+    assert package_rules.mobile
+    assert 'Mobile tickets also get a mobile theme from mobile.yaml.' in methodology_note(
+        ExportContext.build(*analyzed, package_rules))
 
 
 # ---------- check --expected with pinned counts ----------
@@ -378,6 +480,17 @@ def test_pinned_window_limits_the_tickets_counted(kit_run):
     assert res['passed'] and res['rows'] == len(march) < len(kit_run) and res['window'] == ['2031-03-01', '2031-03-31']
 
 
+def test_pinned_window_and_totals_as_the_kit_writes_them(kit_run, tmp_path):
+    """A YAML timestamp in the window is read as its day; a total given under both its names must agree."""
+    march = kit_run[kit_run['Created'].dt.month == 3]
+    path = tmp_path / 'expected.yaml'
+    path.write_text(f'window: [2031-03-01 00:00:00, 2031-03-31 23:59:59]\nrows: {len(march)}\n'
+                    f'rows_in_window: {len(march)}\ntheme_counts: {{}}\n')
+    res = compare_counts(kit_run, pinned_counts(path), path)
+    assert res['window'] == ['2031-03-01', '2031-03-31'] and res['rows'] == len(march)
+    assert res['compared']['rows'] == 1 and not [d for d in res['differences'] if d['kind'] == 'rows']
+
+
 def test_blank_pinned_subtheme_stands_for_unspecified(example_rules):
     """The onsite tool leaves the sub-theme blank for a theme with no sub-theme rules."""
     rules = with_texts(example_rules, subthemes=lambda t: re.sub(r'(?m)^  Backup:.*\n', '', t))
@@ -413,6 +526,8 @@ def test_pinned_counts_file_is_told_from_planted_values(tmp_path):
     ({'theme_counts': {}, 'window': ['2031-12-31', '2031-01-01']}, 'is after'),
     ({'theme_counts': {}, 'window': '2031'}, 'window'),
     ({'theme_counts': {}, 'rows': 1.5}, 'expected a whole number'),
+    ({'theme_counts': {}, 'rows': 6000, 'rows_in_window': 5999}, r'rows \(6000\) and rows_in_window \(5999\) are two'),
+    ({'theme_counts': {}, 'mac_in_scope': 5771, 'mac_tickets': 1}, r'mac_tickets \(1\) and mac_in_scope \(5771\)'),
 ])
 def test_pinned_counts_with_unusable_values_are_refused(kit_run, doc, message):
     with pytest.raises(CheckInputError, match=message):
