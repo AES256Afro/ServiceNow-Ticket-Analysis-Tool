@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 75
+Current category / sweep: code quality 83
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -221,6 +221,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 81 | 8 | 8 | 0 | no |
 | 2 | bugs | 74 | 2 | 2 | 0 | no |
 | 2 | code quality | 82 | 9 | 8 | 0 | no |
+| 2 | bugs | 75 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1401,6 +1402,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - Version-line test uses dataclasses.replace instead of mutating the cached rules object
 - Not changed: safe_filters full fallback (used by tests only, optional)
 - 873 tests pass; check PASS; CLI error paths exit 2
+
+### S2 bugs #75
+- classify.py: rule category values (platform categories, category_map, generic_categories) were not stripped while load.normalize strips Category 3, so a quoted 'Wi-Fi ' or 'Other ' in the rules never matched; stripped now. Shipped rules have no such entries, so no synthetic change. Test added
+- metrics.trend: with ranges alone a partly covered week got no partial mark although the docstring promised one, and with start alone the last week was always partial; partial now comes from coverage whenever ranges are given and from start or end only on the side given. Current callers pass both, so no screen changes. Test added
+- metrics.tag_matrix: a theme whose tickets carry no tag was missing from the workbook Tag matrix; it now has a row of zeros. Test added
+- Checked clean: every CLI subcommand success and failure path and exit codes; covers text; metrics on hand-built frames (overview_stats, theme_table, tickets_per_asset, top_assets, kb_table, tag_rates, add_repeat_flags at exactly 30 days, same day, blank IDs, unsorted); category precedence; md() and csv_safe
+- The reviewer finished without a report the first time and was asked to send it
+- 876 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

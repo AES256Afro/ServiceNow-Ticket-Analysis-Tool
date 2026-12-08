@@ -524,3 +524,30 @@ def test_long_word_at_either_end_of_the_text_is_kept_whole():
     t = Tagger({'tags': {'k': 'keychain'}})
     assert t('keychain ' + 'z' * 70)[1]['k'] == 'keychain ' + 'z' * 70
     assert t('w' * 70 + ' keychain')[1]['k'] == 'w' * 70 + ' keychain'
+
+
+def test_rule_categories_with_stray_spaces_still_match():
+    from ticket_analysis.pipeline.classify import ThemeClassifier
+    tc = ThemeClassifier({'Net': ['Wi-Fi '], 'Other app': ['Other']}, ['Other ', ' '],
+                         [{'theme': 'Print', 'pattern': 'print'}], 'Unc')
+    assert tc('Wi-Fi', 'printer down', '') == ('Net', 'category')
+    assert tc('Other', 'printer down', '') == ('Print', 'keyword-short')
+    assert PlatformClassifier([{'platform': 'mobile', 'categories': ['Mobile MDM ']}])('MacBook', 'Mobile MDM', '') \
+        == 'mobile'
+
+
+def test_trend_marks_partial_from_coverage_and_only_on_sides_given():
+    days = pd.to_datetime(['2031-03-03', '2031-03-12', '2031-03-19'])
+    df = pd.DataFrame({'Created': days, 'week': days.to_period('W-SUN').start_time})
+    # Coverage starts mid-week: that week is partial even with no start or end.
+    t = M.trend(df, 'week', ranges=[(dt.date(2031, 3, 5), dt.date(2031, 3, 23))])
+    assert t['partial'].tolist() == [True, False, False]
+    # Start only: the last week is not cut short.
+    t = M.trend(df, 'week', start='2031-03-03')
+    assert not t['partial'].any()
+
+
+def test_tag_matrix_keeps_a_theme_without_tags():
+    df = pd.DataFrame({'theme': ['A', 'A', 'B'], 'tags': [('x',), (), ()]})
+    m = M.tag_matrix(df)
+    assert m.index.tolist() == ['A', 'B'] and m.loc['B', 'x'] == 0.0

@@ -81,11 +81,13 @@ def tag_rates(df: pd.DataFrame, by: str | None = 'theme') -> pd.DataFrame:
 
 
 def tag_matrix(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
-    """Wide table: rows are groups, columns are tags, cells are the rate."""
+    """Wide table: rows are groups, columns are tags, cells are the rate. A group whose tickets carry no
+    tag keeps a row of zeros, so the table lists every group in df."""
     r = tag_rates(df, by)
     if r.empty:
         return pd.DataFrame()
-    return r.pivot_table(index=by, columns='tag', values='rate', fill_value=0.0)
+    wide = r.pivot_table(index=by, columns='tag', values='rate', fill_value=0.0)
+    return wide.reindex(sorted(df[by].dropna().unique()), fill_value=0.0)
 
 
 def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None, start=None, end=None,
@@ -110,16 +112,20 @@ def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None, start=Non
     idx = pd.date_range(first, hi, freq=rule)
     out = out.set_index(col).reindex(idx.union(out[col]), fill_value=0).rename_axis(col).reset_index()
     span_end = out[col] + (pd.Timedelta(days=6) if col == 'week' else pd.offsets.MonthEnd(0))
+    # Only a side the caller set can cut a period short; without an end the last period runs to its own end.
     if start is not None or end is not None:
-        out['partial'] = (out[col] < lo.normalize()) | (span_end > pd.Timestamp(hi).normalize())
+        out['partial'] = False
+        if start is not None:
+            out['partial'] |= out[col] < lo.normalize()
+        if end is not None:
+            out['partial'] |= span_end > pd.Timestamp(hi).normalize()
     if ranges:
         spans = [(pd.Timestamp(a), pd.Timestamp(b)) for a, b in ranges]
         covered = pd.Series([sum(max(0, (min(e, b) - max(s, a)).days + 1) for a, b in spans)
                              for s, e in zip(out[col], span_end)],
                             index=out.index)
         length = (span_end - out[col]).dt.days + 1
-        if 'partial' in out:
-            out['partial'] = out['partial'] | (covered < length)
+        out['partial'] = (out['partial'] if 'partial' in out else False) | (covered < length)
         out = out[covered > 0].reset_index(drop=True)
     return out
 
