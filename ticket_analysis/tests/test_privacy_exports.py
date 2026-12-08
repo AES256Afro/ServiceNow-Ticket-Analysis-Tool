@@ -250,7 +250,7 @@ def test_export_odds_and_ends(ctx):
     assert '…' in svg and '<title>A theme name that is far too long to fit in the label column</title>' in svg
 
 
-def test_workbook_sheet_without_columns_says_so(ctx):
+def test_workbook_empty_sheets_say_so(ctx):
     import openpyxl
     from ticket_analysis.export.common import ExportContext
     from ticket_analysis.export.workbook import build_workbook

@@ -134,7 +134,7 @@ def _pattern_problems(r: Rules) -> list[str]:
         where = f'themes.yaml ignore_patterns[{i}]'
         before = len(problems)
         _check_regex(problems, where, pat)
-        # Removed text is replaced by a space, so a pattern that matches nothing at all would put a
+        # Removed text is replaced by a space, so a pattern that can match empty text would put a
         # space between every character and no keyword rule would match.
         if len(problems) == before and re.search(pat, ''):
             problems.append(f'{where}: matches empty text; use + rather than * so it needs at least one character')
