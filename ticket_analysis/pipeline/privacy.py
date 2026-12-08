@@ -25,6 +25,9 @@ _IPV4 = r'(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\
 # on ":", so "Status :: Closed", "cafe::" and "12:00::" stay text.
 _IPV6 = (r'(?<![\w:])(?=[0-9a-f:]*::|(?:[0-9a-f]{1,4}:){7})(?=[0-9a-f:]*\d)'
          r'[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?<!:)(?![\w:])')
+# A serial listed after the first: upper-case letters and digits mixed, not an error code (0x...) or KB number.
+_LISTED_CODE = r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{{{},{}}})'
+_LIST_MARK = r'[ \t]*(?:[-*•]|\d{1,2}[.)])?[ \t]*'
 SCRUB_PATTERNS = {
     # A query string or fragment can carry a reset or OAuth token (#access_token=); the host and path stay,
     # they name the service. The path stops before another "://", so a cell of pasted URLs is scanned once,
@@ -55,24 +58,21 @@ SCRUB_PATTERNS = {
     # may not cross a clause or a new sentence ("; ", ", ", ". Error"), so a code there is kept; punctuation
     # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
     # Group 1 is the label and gap, group 2 the codes; _serial replaces each code and keeps the separators.
-    'serial': re.compile(r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]))'
-                         # the value on the next line, optionally as a list item ("Serial numbers:\n- C02...")
-                         r'(?:[ \t]*:?[ \t]*\r?\n[ \t]*(?:[-*•]|\d{1,2}[.)])?[ \t]*'
-                         # or later on the same line; the gap never crosses a placeholder, so a second scrub
-                         # finds nothing new
-                         r'|(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?))'
-                         r'(\b(?!0x|KB\d)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
-                         # More serials listed after one label: upper-case letters and digits mixed, not an error
-                         # code (0x...) or KB number, separated by a comma, slash, "and" or "&". A bare space
-                         # separates only 10-12 character codes (Apple, HP), so a following model, image or error
-                         # name stays. A following line counts only when it holds nothing but a code (an optional
-                         # list mark aside), so "RMA12345678 opened with Apple" on the next line stays.
-                         r'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+)'
-                         r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})\b'
-                         r'|[ \t]+(?!KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{10,12})\b'
-                         r'|\r?\n[ \t]*(?:[-*•]|\d{1,2}[.)])?[ \t]*'
-                         r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})(?=[ \t]*(?:\r?\n|$)))*)',
-                         re.IGNORECASE),
+    'serial': re.compile(
+        r'(\b(?-i:(?!SERIAL\]))(?:serials?(?:\s*(?:numbers?|nos?\.?|#))?|s/n|sn(?=\s*[:#]))'
+        # the value on the next line, optionally as a list item ("Serial numbers:\n- C02...")
+        rf'(?:[ \t]*:?[ \t]*\r?\n{_LIST_MARK}'
+        # or later on the same line; the gap never crosses a placeholder, so a second scrub finds nothing new
+        r'|(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?))'
+        r'(\b(?!0x|KB\d)(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
+        # More serials listed after one label, separated by a comma, slash, "and" or "&". A bare space separates
+        # only 10-12 character codes (Apple, HP), so a following model, image or error name stays. A following
+        # line counts only when it holds nothing but a code (an optional list mark aside), so "RMA12345678
+        # opened with Apple" on the next line stays.
+        rf'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+){_LISTED_CODE.format(8, 14)}\b'
+        rf'|[ \t]+{_LISTED_CODE.format(10, 12)}\b'
+        rf'|\r?\n{_LIST_MARK}{_LISTED_CODE.format(8, 14)}(?=[ \t]*(?:\r?\n|$)))*)',
+        re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
     # An apostrophe may sit inside the local part (o'brien@) but never starts it, so a quoted address keeps

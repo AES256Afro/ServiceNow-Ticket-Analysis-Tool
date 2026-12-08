@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #45
+Current category / sweep: bugs #39
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -147,6 +147,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 37 | 5 | 5 | 0 | no |
 | 2 | code quality | 44 | 1 | 1 | 0 | no |
 | 2 | bugs | 38 | 5 | 5 | 0 | no |
+| 2 | code quality | 45 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -792,6 +793,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - _URL_END also ends a URL at |, {, } and backtick.
 - Reviewer's 200k-string fuzz, 40 adversarial 32k cells and the synthetic data check found nothing else.
 - Tests: 12 new. 312 pass, check PASS, lint clean.
+
+### S2 code quality #45
+- Reviewed 07bcc30. The serial pattern repeated the listed-code class three times and the list mark twice; they are now _LISTED_CODE (formatted with its length range) and _LIST_MARK beside the IP parts, and the comments sit by the alternative they explain. Behaviour unchanged except the bare-space continuation now also refuses 0x codes, like the others.
+- 312 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
