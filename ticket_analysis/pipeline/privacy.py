@@ -40,8 +40,8 @@ SCRUB_PATTERNS = {
         r'|(?<=#)[^\s<>"\'=&?]{0,64}(?=[\s<>"\']|$))'
         r'(?:[^\s<>"\']|\'(?=\w))+', re.IGNORECASE),
     # The folder after a home or profile root is the account name; the shared system folders are not.
-    # /home/ only where it starts a path, not inside a web address (intranet.corp.com/home/dashboard).
-    'user_path': re.compile(r'(/Users/|(?<![\w.-])/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
+    # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
+    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
                            r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"\'<>]|$))'
                            r'(?:[^\s/\\<>"\']|\'(?=\w))+', re.IGNORECASE),
     # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it.
@@ -54,21 +54,27 @@ SCRUB_PATTERNS = {
     # may sit between label and value ("Serial Number (system): ", "serial number of the device is "). The gap
     # may not cross a clause or a new sentence ("; ", ", ", ". Error"), so a code there is kept; punctuation
     # right before the value ("Serial number, C02...", "S/N. C02...") is part of the label.
-    'serial': re.compile(r'(\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))'
-                         r'(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b))[^\n]){0,40}?(?:[.;,:]\s*)?)'
+    'serial': re.compile(r'((?<!\[)\b(?:serial(?:\s*(?:number|no\.?|#))?|s/n|sn(?=\s*[:#]))'
+                         # the gap never crosses a placeholder, so a second scrub finds nothing new
+                         r'(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:]\s*)?)'
                          r'\b(?=[A-Z]*\d)[A-Z0-9]{8,14}\b'
-                         # more serials in a list after one label: mixed letters and digits, so a date stays
-                         r'(?:(?:\s*[,/]\s*|\s+(?:and\s+|&\s+)?)(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14}\b)*',
+                         # More serials listed after one label: upper-case letters and digits mixed, not an error
+                         # code (0x...) or KB number. A bare space separates only 10-12 character codes (Apple,
+                         # HP), so a following model, image or error name stays.
+                         r'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+)(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{8,14})\b'
+                         r'|\s+(?!KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{10,12})\b)*',
                          re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).
     # An apostrophe may sit inside the local part (o'brien@) but never starts it, so a quoted address keeps
-    # its quote; the second lookbehind stops a match starting after an inner apostrophe.
-    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?<![\w.+%-]')[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+",
+    # its quote. A match may start after one quote or an SQL-escaped pair ('') that opens a value, never after
+    # one inside a run (x'y, x''y), which would make each such start rescan the run.
+    'email': re.compile(r"(?:mailto:)?(?<![\w.+%-])(?:(?<![\w.+%'-]')|(?<=(?<![\w.+%'-])''))[\w.+%-][\w.+'%-]*(?:@|%40)[\w-]+(?:\.[\w-]+)+",
                         re.IGNORECASE),
     'ticket_number': re.compile(r'\b(?:INC|RITM|REQ|PRB|CHG|SCTASK|TASK|CTASK|PTASK)[ -]?\d{6,}\b', re.IGNORECASE),
     'phone': re.compile(r"""
         (?<![\w.-])
+        (?!0{6})                                         # a run of zeros is a placeholder id, not a number
         (?!\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?![./-]?\d))  # a day-first date (not 01.23.45.67.89) is not a number
         (?:
             \+\d{1,3}\ ?(?:\(\d{1,4}\)\ ?)?(?:[ .-]?\d){6,13}            # +44 (0)7700 900123, +7 (495) 123-45-67
@@ -91,8 +97,19 @@ def scrub(text):
     if not isinstance(text, str):
         return text
     for name, pat in SCRUB_PATTERNS.items():
-        text = pat.sub(KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
+        repl = _user_path if name == 'user_path' else KEEP_PREFIX.get(name, f'[{name.upper()}]')
+        text = pat.sub(repl, text)
     return text
+
+
+def _user_path(m: re.Match) -> str:
+    # /home/ or /Users/ inside an http(s) address is a page path; smb:// and plain paths stay home folders.
+    # Only the 2 kB before the match are searched for the token start, so a long cell stays linear.
+    before = m.string[max(0, m.start() - 2048):m.start()]
+    start = max(before.rfind(c) for c in ' \t\r\n<>"\'') + 1
+    if before[start:start + 8].lower().startswith(('http://', 'https://')):
+        return m.group(0)
+    return m.expand(KEEP_PREFIX['user_path'])
 
 
 def scrub_frame(df: pd.DataFrame) -> pd.DataFrame:

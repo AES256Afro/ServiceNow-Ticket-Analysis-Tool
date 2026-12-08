@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #36
+Current category / sweep: code quality #43
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -142,6 +142,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 41 | 1 | 1 | 0 | no |
 | 2 | bugs | 35 | 6 | 6 | 0 | no |
 | 2 | code quality | 42 | 1 | 1 | 0 | no |
+| 2 | bugs | 36 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -752,6 +753,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #42
 - Reviewed 7e716e9. The email entry had grown to 140 characters and two comment lines past 120; wrapped. The second email lookbehind had no explanation; one line added.
 - 273 pass, check PASS.
+
+### S2 bugs #36
+- 7e716e9's /home/ lookbehind stopped /export/home/jsmith, //fs01/home/jsmith, smb://.../home/jsmith and /net/fs01/home/jsmith from being scrubbed. The lookbehind is gone; instead scrub() keeps a /home/ or /Users/ match only when its token starts with http:// or https:// (looked up with rfind over at most 2 kB, so linear).
+- Serial list continuation took error codes, KB numbers, models and image names after one serial. Continuations must be upper-case mixed codes that are not 0x... or KB...; after a bare space only 10-12 characters.
+- serial was not idempotent: \bserial matched inside the [SERIAL] placeholder and the gap could cross it. Label may not follow "[", and the gap stops at a placeholder.
+- Email: "x''" runs were quadratic (1.55 s at 48k) because the second lookbehind let a match start after "''". A match now starts only after one opening quote or an opening SQL-escaped pair; " ''jsmith@corp.com''" is still scrubbed.
+- Data check on the synthetic export: the template line "0000000000000001 - DO NOT DELETE" became [PHONE] in all 6000 Work notes; a run of six zeros is no longer a phone. Everything else that changed was correct; pii_in_text finds nothing after scrubbing; second pass changes nothing.
+- Tests: 15 new cases. 288 pass, check PASS, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
