@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 84
+Current category / sweep: bugs 77
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -224,6 +224,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 75 | 3 | 3 | 0 | no |
 | 2 | code quality | 83 | 12 | 12 | 0 | no |
 | 2 | bugs | 76 | 3 | 3 | 0 | no |
+| 2 | code quality | 84 | 10 | 10 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1427,6 +1428,13 @@ Review of the bugs 61 narrowing for holes it opened.
 - README: the snapshot privacy check reads a four-part version in a release name (Jamf agent 10.4.2.1) as an IP address and blocks the snapshot; stated with a workaround (by design, not changed)
 - Checked clean: classify stripping, trend partial marks on every caller, tag_matrix on empty frames, analyze columns, state.py constants and clear_cache order, all 8 screens after Clear cache, a tag filter and Reset filters; every snapshot section against ExportContext, one-ticket windows, releases with no baseline, long quoted theme and release names; methodology figures including after a rules save
 - 878 tests pass; check PASS
+
+### S2 code quality #84
+- Snapshot: the themes card was empty with no Mac tickets in the selection (the same case bugs 76 fixed for the trend); it now says so. The trend fallback says Mac tickets. Test added
+- static_html: table()'s pct_cols parameter did nothing (every column passed is already in labels.PERCENT) and is gone; dead bool guard dropped; LABEL_CHARS with its reason sits with the constants; Releases detail loop hoists its table; build_snapshot names its dicts tables and summary, builds tiles in a plain loop and uses removeprefix; line_chart uses left/right/top/bottom and x_of/y_of; module docstring names numpy
+- charts.py: unused color branch of trend() removed; gap breaking moved to _break_at_gaps; BAR and MARK come from the snapshot module so app and page share a palette; the two inline greys are named
+- test_privacy_exports.py: 28 local imports that repeated module-level ones removed
+- 879 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
