@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 54
+Current category / sweep: bugs 48
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -165,6 +165,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 46 | 5 | 5 | 0 | no |
 | 2 | code quality | 53 | 1 | 1 | 0 | no |
 | 2 | bugs | 47 | 10 | 10 | 0 | no |
+| 2 | code quality | 54 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -925,6 +926,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - A rollback could remove a history folder another session created between the check and mkdir; only a folder this save created is removed.
 - template_cleaning min_repeat_tickets/min_length accepted true, 0 and negatives; they must be whole numbers of 1 or more.
 - 393 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #54
+- Reviewed d59dc77. _word_edges compiled its whitespace regex on every call and repeated the backward search inline; the regex is module-level and the backward search is _last_space. Link check, scratch backup and threshold validation read cleanly. 393 tests, check pass.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

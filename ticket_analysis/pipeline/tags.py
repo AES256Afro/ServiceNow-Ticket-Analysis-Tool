@@ -7,6 +7,7 @@ from .load import NULL_WORDS
 
 DEFAULT_LOW_INFO = r'(?i)^\W*+(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
 SNIPPET_CHARS = 60
+_SPACE = re.compile(r'\s')
 # The title sits on the same line or the next one; \s* here used to run across blank lines and
 # take the next sentence of the note (names, numbers) as the title.
 KB_RE = re.compile(r'Knowledge article (KB\d+):?[ \t]*(?:\r?\n[ \t]*)?([^\n]*)')
@@ -17,21 +18,26 @@ def _word_edges(text: str, a: int, b: int, lo: int, hi: int) -> tuple[int, int]:
     address (john.smith@co…) no longer looks like one; a whole word does. A word longer than SNIPPET_CHARS is
     dropped from the edge instead, never past the match itself."""
     if a > 0 and not text[a - 1].isspace():
-        back = max(text.rfind(c, max(0, a - SNIPPET_CHARS), a) for c in ' \t\r\n')
+        back = _last_space(text, max(0, a - SNIPPET_CHARS), a)
         a = back + 1 if back >= 0 else min(_next_space(text, a, lo), lo)
     if b < len(text) and not text[b].isspace():
-        fwd = _next_space(text, b, min(len(text), b + SNIPPET_CHARS))
-        if fwd < min(len(text), b + SNIPPET_CHARS) or fwd == len(text):
+        stop = min(len(text), b + SNIPPET_CHARS)
+        fwd = _next_space(text, b, stop)
+        if fwd < stop or stop == len(text):
             b = fwd
         else:
-            back = max(text.rfind(c, hi, b) for c in ' \t\r\n')
+            back = _last_space(text, hi, b)
             b = back if back >= 0 else hi
     return a, b
 
 
 def _next_space(text: str, start: int, stop: int) -> int:
-    m = re.compile(r'\s').search(text, start, stop)
+    m = _SPACE.search(text, start, stop)
     return m.start() if m else stop
+
+
+def _last_space(text: str, start: int, stop: int) -> int:
+    return max(text.rfind(c, start, stop) for c in ' \t\r\n')
 
 
 class Tagger:
