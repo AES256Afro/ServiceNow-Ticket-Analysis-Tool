@@ -772,3 +772,36 @@ def test_snippet_ranges_cover_every_secret_value(raw, gone):
     start = raw.index(gone)
     assert any(a <= start and start + len(gone) <= b for a, b in pii_spans(raw))
 
+
+
+@pytest.mark.parametrize('raw, gone', [
+    ('password => Hunter2!', 'Hunter2'), ("'api_key' => 'abc123'", 'abc123'), ("PASSWORD := 'Hunter2!'", 'Hunter2'),
+    ('Password :: Hunter2!', 'Hunter2'), ('password — Hunter2!', 'Hunter2'), ('password -> Hunter2!', 'Hunter2'),
+    ('export DB_PASS=Hunter2!', 'Hunter2'), ('PW=Hunter2!', 'Hunter2'), ('| Password | Hunter2! |', 'Hunter2'),
+    ('<td>Password</td><td>Hunter2!</td>', 'Hunter2'), ('curl -u admin:S3cret https://x', 'S3cret'),
+    ('psk: abc12345', 'abc12345'), ('session id: a1b2c3d4e5', 'a1b2c3d4e5'), ('key AKIAIOSFODNN7EXAMPLE', 'AKIAIOSFODNN7'),
+    ('password: set to Hunter2!', 'Hunter2'), ('password was reset to Welcome1', 'Welcome1'),
+])
+def test_code_separators_tables_and_cli_credentials_are_scrubbed(raw, gone):
+    from ticket_analysis.pipeline.privacy import pii_spans, scrub
+    out = scrub(raw)
+    assert gone not in out and scrub(out) == out
+    start = raw.index(gone)
+    assert any(a <= start and start + len(gone) <= b for a, b in pii_spans(raw))
+
+
+@pytest.mark.parametrize('raw, want', [('password = Hunter2!', 'password = [SECRET]'), ('token = abc123', 'token = [SECRET]'),
+                                       ('$password = "Hunter2!";', '$password = "[SECRET]";')])
+def test_spaced_equals_keeps_its_sign(raw, want):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(raw) == want
+
+
+@pytest.mark.parametrize('text', [
+    'User forgot password 3 times', 'Password 2FA enabled', 'token is 401', 'login keychain password: out of sync',
+    'Office 16.80 (23121017)', 'Edge build 20231215', 'pass the ticket to L2', 'password reset to default',
+    'curl -u admin https://x', 'token -> expired', '| Password | Expired |',
+])
+def test_prose_numbers_and_build_numbers_are_kept(text):
+    from ticket_analysis.pipeline.privacy import scrub
+    assert scrub(text) == text

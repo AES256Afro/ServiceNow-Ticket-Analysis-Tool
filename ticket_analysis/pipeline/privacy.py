@@ -33,7 +33,7 @@ _SHARED_FOLDERS = r'Shared|Public|Default|All Users|Guest'
 # Words after a credential label that describe the ticket's state rather than give the value.
 _STATUS_WORDS = (r'reset|resetting|expired|expires|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|'
                     r'provided|same|unknown|none|done|n/?a|not|locked|synced|accepted|rejected|pending|emailed|set|ok|'
-                    r'tbd|unchanged|temporary|verbal|given|via|in|complexity')
+                    r'tbd|unchanged|temporary|verbal|given|via|in|complexity|out')
 # Values after a credential label that are the ticket's diagnostic content: a status word (whole, before a space or
 # the end, so "Reset!2026" is still a password), a Win32 or HRESULT code, a count with its unit, a path (pwd: /var/log
 # is the shell's working directory).
@@ -48,16 +48,20 @@ _CREDENTIAL = r'(?=[^\s,;"\'<>]*[\d!@#$%^&*?_+=~]|[^\s,;"\'<>]{16})'
 _LABEL_START = r'(?<![\w-])(?:[\w-]*?(?:[_-]|(?-i:(?<=[a-z])(?=[A-Z]))))?'
 _PASSWORD_NAMES = r'pass(?:word|wd|code|phrase)|pwd'
 _SECRET_NAMES = (r'client[_ -]?secret|secret(?:[_ -]?(?:access[_ -]?)?key)?|(?:x-)?api[_ -]?key'
-                 r'|(?:(?:access|refresh|id|auth)[_ -]?)?token|(?:wi-?fi|wpa2?|network)[ -]key|recovery[ -]key')
+                 r'|(?:(?:access|refresh|id|auth)[_ -]?)?token|(?:wi-?fi|wpa2?|network)[ -]key|recovery[ -]key'
+                 r'|psk|pre-?shared[ -]key|session[_ -]?id')
 # Parameters that hold a secret in a URL. The generic names (code, key, session) count only here, since
 # "exited with code=127" or "plist key=CFBundleVersion" in prose is the ticket's diagnostic content.
 _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:token|secret)|(?:x-)?api[_-]?key'
                      r'|code|key|sig|signature|sas|session|sid|jsessionid')
-# Between a label and its value: ":" or "=" (with the value allowed on one of the next three lines, as mail
-# lays it out, when it looks like a credential), or ">" (XML), "is", a dash or plain space, where the value must
-# look like a credential. An opening quote belongs to the label, so the closing one stays balanced.
-_COLON = rf'[ \t]*[:=](?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
-_LOOSE = rf'(?:[ \t]*(?:>|\bis\b|-|–)[ \t]*|[ \t]+)["\']?{_CREDENTIAL}'
+# Between a label and its value: ":" or "=" and the code forms "=>", ":=", "::" (with the value allowed on one of
+# the next three lines, as mail lays it out, when it looks like a credential), or ">" (XML), "->", "is", a dash, a
+# table cell border or plain space, where the value must look like a credential and be six characters or more,
+# so "forgot password 3 times" and "token is 401" stay. An opening quote belongs to the label, so the closing
+# one stays balanced.
+_COLON = rf'[ \t]*(?:=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
+_LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b|-|–|—|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
+          rf'(?=[^\s,;"\'<>=:|-]){_CREDENTIAL}(?=[^\s,;"\'<>]{{6}})')
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
     # a dotless host is never an email, and the email pattern would keep the user name. As in a browser, the
@@ -84,7 +88,11 @@ SCRUB_PATTERNS = {
     'secret_param': re.compile(rf'([?&#;](?:{_URL_SECRET_NAMES})=)(?!\[SECRET\])[^&;\s#"\'<>]+', re.IGNORECASE),
     # Password labels anywhere: "Password: x", DB_PASSWORD=x, "password": "x", <password>x<, -Password x,
     # "password is x". After ":" or "=" any value counts but diagnostic content; otherwise it must look like one.
-    'password': re.compile(rf'({_LABEL_START}(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE}))'
+    'password': re.compile(rf'({_LABEL_START}(?:(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE})'
+                           rf'|(?:pass|pw)["\']?(?:[ \t]*=[ \t]*+["\']?|{_COLON}{_CREDENTIAL}(?=[^\s,;"\'<>]{{6}}))'
+                           # "password was reset to X", "password set to X"
+                           rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:set|reset|changed)[ \t]+to[ \t]+["\']?'
+                           rf'(?=[^\s,;"\'<>]{{6}}){_CREDENTIAL}))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
     # separators only one that looks like a credential, so "token: expired" stays.
@@ -105,6 +113,10 @@ SCRUB_PATTERNS = {
     # value, not an account.
     'user_switch': re.compile(r'((?<![\w/])/user:)(?!\[ACCOUNT\]|current\b)[^\s"\'<>]+', re.IGNORECASE),
     'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
+    # An AWS access key ID names the key pair; it needs no label.
+    'aws_key': re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b'),
+    # curl -u user:password, --user user:password: the password after the first colon.
+    'cli_user': re.compile(r'((?<!\S)(?:-u|--user)[ \t]+[^\s:]+:)(?!\[SECRET\])[^\s"\']+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
     'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\\\?(?:Users|Documents and Settings)\\\\?'
@@ -184,7 +196,8 @@ SCRUB_PATTERNS = {
         (?:
             \+\d{1,3}\ ?(?:\(\d{1,4}\)\ ?)?(?:[ .-]?\d){6,13}            # +44 (0)7700 900123, +7 (495) 123-45-67
           | (?:00\d{1,3}|0)(?:[ .-]?\d){8,13}                          # 0044 7700 900123, 07700 900123, 01.23.45.67.89
-          | (?:\d{1,3}[ .-])?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}   # 1-555-012-3456, 555-0123
+          | (?!\d{7,8}(?!\d))                                          # an unbroken 8 digits is a build or date
+            (?:\d{1,3}[ .-])?(?:\(\d{2,4}\)[ .-]?|\d{2,4}[ .-])?\d{3,4}[ .-]?\d{4}   # 1-555-012-3456, 555-0123
           | \d{5}\ \d{5}                                               # 98765 43210
           | \d{10,13}                                                   # 5550123456
         )
@@ -228,6 +241,8 @@ KEEP_PREFIX = {
     'user_switch': r'\1[ACCOUNT]',
     'jwt': '[SECRET]',
     'recovery_key': '[SECRET]',
+    'aws_key': '[SECRET]',
+    'cli_user': r'\1[SECRET]',
     'user_path': _user_path,
     'user_path_encoded': r'\1[USER_PATH]',
     'mac_labelled': r'\1[MAC_ADDRESS]',

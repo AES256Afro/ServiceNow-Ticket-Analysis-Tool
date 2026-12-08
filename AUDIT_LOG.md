@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 64
+Current category / sweep: code quality 72
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -199,6 +199,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 70 | 2 | 2 | 0 | no |
 | 2 | bugs | 63 | 5 | 5 | 0 | no |
 | 2 | code quality | 71 | 9 | 8 | 0 | no |
+| 2 | bugs | 64 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1158,6 +1159,15 @@ Review of the bugs 61 narrowing for holes it opened.
 - URL cases repeated in the new scrub list. Moved to a span-only list.
 - Per-case _replay assert duplicated the replay fuzz. Dropped; fuzz pieces now include credential forms.
 - Not changed: renaming the bearer pattern (it now covers NTLM, Negotiate, Digest) would change pii_in_text keys.
+
+### S2 bugs #64
+- LEAK: "password => x", ":=", "::" leaked the value (only "=" was replaced). Fixed: _COLON takes =>, :=, ::; a loose value can no longer start with a separator character.
+- LEAK: em dash, "->", table borders (| and </td><td>) were not separators. Added to _LOOSE.
+- Over-redaction: "password = x" lost its "=" on the second pass. Fixed by the same value-start rule; test checks the exact output.
+- Over-redaction: "forgot password 3 times", "Password 2FA", "token is 401", "password: out of sync". Loose values now need six characters; "out" added to the status words.
+- Over-redaction: 8-digit build numbers (23121017, 20231215) read as phones. An unbroken 7-8 digit run is no longer a phone.
+- Coverage added: pass/pw labels (= any value, : credential-like), curl -u user:pass, AWS key IDs, psk, session id, "password set/reset to X".
+- Left open (logged for M2): mysql -pSECRET, a value on the next line with no separator, PIN/OTP codes, multi-word passphrases (only the first word goes).
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
