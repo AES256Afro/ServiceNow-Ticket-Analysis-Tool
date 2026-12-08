@@ -4,7 +4,6 @@ from __future__ import annotations
 import hashlib
 import os
 import pickle
-import re
 import shutil
 from pathlib import Path
 
@@ -13,6 +12,7 @@ import streamlit as st
 
 from .. import CACHE_DIR, DEFAULT_RULES_DIR, PACKAGE_DIR
 from ..labels import LABELS, PERCENT
+from ..mdtext import escape
 from ..pipeline import metrics as M
 from ..pipeline.load import load_exports
 from ..pipeline.rules import Rules, load_rules
@@ -238,12 +238,9 @@ def selected_points(event) -> list[dict]:
         return []
 
 
-_MD_SPECIAL = re.compile(r'([\\`*_{}\[\]()#+\-.!|<>~$:])')
-
-
 def md(text) -> str:
     """Ticket text for st.markdown: escaped, so an image link in a description never makes the browser fetch it."""
-    return _MD_SPECIAL.sub(r'\\\1', str(text))
+    return escape(text)
 
 
 def csv_safe(v):
