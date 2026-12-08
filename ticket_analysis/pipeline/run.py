@@ -25,7 +25,7 @@ class RunInfo:
 
 
 def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
-    """Platform, theme, basis and sub-theme only. Cheap enough to rerun for rule previews."""
+    """Platform, theme, basis, sub-theme and mobile theme only. Cheap enough to rerun for rule previews."""
     th = rules.themes
     plat = PlatformClassifier(th['platform'])
     theme_of = ThemeClassifier.from_rules(th)
@@ -47,6 +47,8 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
                                               df['Description'], df['Close notes']):
         p = plat(model, cat, desc)
         platforms.append(p)
+        # Device detection reads the description before ignore_patterns run: the "Type of Device (iPad | iPhone)"
+        # line it needs can sit next to contact details that a pattern removes.
         raw_desc = desc
         if ignore:
             short, desc, close = strip(short), strip(desc), strip(close)
@@ -75,7 +77,8 @@ def analyze(df: pd.DataFrame, rules: Rules,
     """
     t0 = time.perf_counter()
     out = df.copy()
-    out[['platform', 'theme', 'theme_basis', 'subtheme', 'mobile_theme']] = classify_themes(out, rules)
+    cls = classify_themes(out, rules)
+    out[list(cls)] = cls
     tc = rules.themes['template_cleaning']
     tmpl = find_template_lines(out, tc)
     cleaner = Cleaner(tmpl, tc)
@@ -94,8 +97,13 @@ def analyze(df: pd.DataFrame, rules: Rules,
     out['kb_articles'] = [knowledge_articles(w, a) for w, a in zip(out['Work notes'], out['Additional comments'])]
     out['week'] = out['Created'].dt.to_period('W-SUN').dt.start_time
     out['month'] = out['Created'].dt.to_period('M').dt.start_time
+    if source_files is not None:
+        files = list(source_files)
+    elif 'source_file' in out:
+        files = sorted(out['source_file'].unique().tolist())
+    else:
+        files = []
     info = RunInfo(rules_version=rules.version, rows=len(out), template_lines=len(tmpl),
                    template_lines_removed=cleaner.lines_removed, seconds=round(time.perf_counter() - t0, 2),
-                   source_files=list(source_files) if source_files is not None else
-                   sorted(out['source_file'].unique().tolist()) if 'source_file' in out else [])
+                   source_files=files)
     return out, info

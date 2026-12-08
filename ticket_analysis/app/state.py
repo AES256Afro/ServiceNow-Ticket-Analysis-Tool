@@ -24,7 +24,9 @@ from ..pipeline.run import analyze
 
 DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
-LAST = 'last_files.pkl'
+LAST_FILES = 'last_files.pkl'
+# Built from the loaded data, so stale once new data arrives.
+DERIVED_KEYS = ('drill', 'xlsx', 'html')
 
 
 def rules_dir() -> Path:
@@ -38,10 +40,10 @@ def current_rules() -> Rules:
 
 
 def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
-    # The pipeline source is part of the key, so a code change never reads a pickle with old columns.
     h = hashlib.sha256()
     # A pandas upgrade can change the pickled frame layout; an old entry is then a miss, not an error.
     h.update(f'{pd.__version__}\0'.encode())
+    # The pipeline source is part of the key, so a code change never reads a pickle with old columns.
     for src in sorted((PACKAGE_DIR / 'pipeline').glob('*.py')):
         h.update(src.read_bytes())
     # In load order: the first copy of a duplicate incident number wins, so order changes the data.
@@ -67,7 +69,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
         # any exception (KeyError, AssertionError, NotImplementedError among them); it is a cache, so recompute.
         except Exception:
             hit = None
-            path.unlink(missing_ok=True)  # damaged entry: compute again rather than fail on every load
+            path.unlink(missing_ok=True)
         if hit is not None:
             path.touch()  # recently used entries survive pruning
             return hit
@@ -93,7 +95,7 @@ def _mtime(p: Path) -> float | None:
 
 def prune_cache(keep: int = CACHE_KEEP) -> None:
     """Each analysis pickle holds the full ticket text; keep only the most recent few."""
-    runs = [(m, p) for p in CACHE_DIR.glob('*.pkl') if p.name != LAST and (m := _mtime(p)) is not None]
+    runs = [(m, p) for p in CACHE_DIR.glob('*.pkl') if p.name != LAST_FILES and (m := _mtime(p)) is not None]
     for _, old in sorted(runs, reverse=True)[keep:]:
         old.unlink(missing_ok=True)
     # A process killed mid-write leaves its temp file, which holds full ticket text. An hour is far longer than
@@ -113,7 +115,7 @@ def default_window(df: pd.DataFrame) -> tuple:
 def remember_files(files: list[tuple[str, bytes]]) -> None:
     """Keep the last loaded files in the project cache, so a browser refresh does not mean re-uploading."""
     try:
-        _write_private(CACHE_DIR / LAST, files)
+        _write_private(CACHE_DIR / LAST_FILES, files)
     except OSError:
         pass  # only a convenience; the loaded data is already in the session
 
@@ -136,7 +138,7 @@ def _write_private(path: Path, obj) -> None:
 
 
 def last_files() -> list[tuple[str, bytes]] | None:
-    path = CACHE_DIR / LAST
+    path = CACHE_DIR / LAST_FILES
     if not path.exists():
         return None
     try:
@@ -179,7 +181,7 @@ def set_data(df, info, rep, files) -> None:
     st.session_state.pop('window_input', None)
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
     # and the Export screen's signature cannot see a change inside the rules.
-    for k in ('drill', 'xlsx', 'html'):
+    for k in DERIVED_KEYS:
         st.session_state.pop(k, None)
 
 
@@ -196,7 +198,7 @@ def reanalyze() -> None:
             st.session_state['window'] = window
 
 
-DATA_KEYS = ('data', 'info', 'report', 'files', 'window', 'drill', 'xlsx', 'html')
+DATA_KEYS = ('data', 'info', 'report', 'files', 'window') + DERIVED_KEYS
 
 
 def forget_data() -> None:
@@ -208,8 +210,8 @@ def forget_data() -> None:
 def clear_cache() -> None:
     if CACHE_DIR.exists():
         shutil.rmtree(CACHE_DIR)
-    reset_filters()
     forget_data()
+    reset_filters()
     for k in ('draft_texts', 'spot'):
         st.session_state.pop(k, None)
 
@@ -241,10 +243,12 @@ def require_data() -> pd.DataFrame:
 
 FILTER_FIELDS = [('Location', 'Site'), ('Assignment Group', 'Assignment group'), ('model', 'Device model'),
                  ('platform', 'Platform')]
+# Kept apart from FILTER_FIELDS: tags are a tuple per ticket, not a column value to list.
+TAG_FILTER = ('tag', 'Root-cause tag')
 
 
 def reset_filters() -> None:
-    for col in [c for c, _ in FILTER_FIELDS] + ['tag']:
+    for col, _ in FILTER_FIELDS + [TAG_FILTER]:
         st.session_state.pop(f'f_{col}', None)
         st.session_state.pop(f'w_{col}', None)
     st.session_state.pop('window_input', None)
@@ -263,7 +267,7 @@ def no_match(what: str = 'tickets', note: str = '') -> None:
 
 def active_filters() -> list[str]:
     out = []
-    for col, label in FILTER_FIELDS + [('tag', 'Root-cause tag')]:
+    for col, label in FILTER_FIELDS + [TAG_FILTER]:
         sel = st.session_state.get(f'f_{col}')
         if sel:
             out.append(f'{label}: {", ".join(map(str, sel))}')
@@ -293,7 +297,7 @@ def sidebar_filters(df: pd.DataFrame) -> None:
         st.session_state['window'] = tuple(picked)
     for col, label in FILTER_FIELDS:
         _filter_widget(label, sorted(df[col].unique().tolist()), col)
-    _filter_widget('Root-cause tag', sorted({t for ts in df['tags'] for t in ts}), 'tag')
+    _filter_widget(TAG_FILTER[1], sorted({t for ts in df['tags'] for t in ts}), TAG_FILTER[0])
     n = len(filtered(df))
     st.sidebar.caption(f'{n:,} of {len(df):,} loaded tickets match the window and filters.')
     st.sidebar.button('Reset filters', on_click=reset_filters, disabled=not active_filters()
@@ -310,7 +314,7 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
         sel = st.session_state.get(f'f_{col}')
         if sel:
             out = out[out[col].isin(sel)]
-    tags = st.session_state.get('f_tag')
+    tags = st.session_state.get(f'f_{TAG_FILTER[0]}')
     if tags:
         want = set(tags)
         out = out[out['tags'].map(lambda ts: bool(want.intersection(ts)))]

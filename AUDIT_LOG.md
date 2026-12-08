@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 83
+Current category / sweep: bugs 76
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -222,6 +222,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 74 | 2 | 2 | 0 | no |
 | 2 | code quality | 82 | 9 | 8 | 0 | no |
 | 2 | bugs | 75 | 3 | 3 | 0 | no |
+| 2 | code quality | 83 | 12 | 12 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1409,6 +1410,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - metrics.tag_matrix: a theme whose tickets carry no tag was missing from the workbook Tag matrix; it now has a row of zeros. Test added
 - Checked clean: every CLI subcommand success and failure path and exit codes; covers text; metrics on hand-built frames (overview_stats, theme_table, tickets_per_asset, top_assets, kb_table, tag_rates, add_repeat_flags at exactly 30 days, same day, blank IDs, unsorted); category precedence; md() and csv_safe
 - The reviewer finished without a report the first time and was asked to send it
+- 876 tests pass; check PASS
+
+### S2 code quality #83
+- metrics.tag_matrix: no early return, so a table with no tags still lists every group (and the workbook gets no stray index column); docstring in the file's summary-then-detail form
+- metrics.trend: partial logic flattened (one initialisation, one |= per source); redundant Timestamp() dropped
+- classify.py: the strip reason stated once above the classes; the remaining comment covers only the YAML-number case; unquoted return annotation
+- run.py: classify_themes docstring names mobile_theme; analyze assigns the classifier columns from the frame instead of repeating five names; source_files worked out before RunInfo; why device detection reads the raw description is now a comment
+- state.py: DERIVED_KEYS shared by set_data and DATA_KEYS; TAG_FILTER used for reset, active filters, the sidebar widget and filtered(); cache-key comments sit on the code they explain; duplicate unlink comment dropped; clear_cache forgets data before resetting filters; LAST renamed LAST_FILES
 - 876 tests pass; check PASS
 
 ## Plan and milestones
