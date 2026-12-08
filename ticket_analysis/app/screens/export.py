@@ -31,9 +31,10 @@ def render():
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)
 
-    c = st.columns(3)
+    # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
+    c = [st.container(border=True) for _ in range(3)]
     with c[0]:
-        st.subheader('Workbook')
+        st.markdown('#### Workbook')
         st.caption('Every table as a sheet. Text cells scrubbed. Includes asset IDs; keep it internal.')
         if st.button('Build workbook'):
             st.session_state['xlsx'] = build_workbook(ctx)
@@ -42,7 +43,7 @@ def render():
             st.download_button('Download workbook', st.session_state['xlsx'], f'ticket_analysis_{stamp}.xlsx',
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     with c[1]:
-        st.subheader('Static snapshot')
+        st.markdown('#### Static snapshot')
         st.caption('Read-only HTML, aggregates only: no ticket text, incident numbers or asset IDs. Works offline.')
         if st.button('Build snapshot'):
             try:
@@ -55,7 +56,7 @@ def render():
             st.download_button('Download snapshot', st.session_state['html'].encode(), f'ticket_snapshot_{stamp}.html',
                                'text/html')
     with c[2]:
-        st.subheader('Methodology note')
+        st.markdown('#### Methodology note')
         st.caption('Rules version, data window and source files.')
         note = methodology_note(ctx)
         st.download_button('Download methodology', note.encode(), f'methodology_{stamp}.md', 'text/markdown')

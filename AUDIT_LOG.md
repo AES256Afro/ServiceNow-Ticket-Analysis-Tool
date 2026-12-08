@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #9
+Current category / sweep: quality of life #9
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -50,6 +50,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 8 | 0 | 0 | 0 | yes |
 | 1 | function | 8 | 1 | 1 | 0 | no |
 | 1 | usability | 8 | 0 | 0 | 0 | yes |
+| 1 | design | 9 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -190,6 +191,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 usability #8
 - Clean. Read the new short-baseline warning in place ("Only 2 of 20 baseline business days fall inside the loaded data, so the baseline is short."): it states the count and the consequence above the figures it qualifies.
+
+### S1 design #9
+- Export: three side-by-side columns wrapped the headings ("Static / snapshot", "Methodology / note") and left the buttons at different heights at 1024 px. Each output is now a full-width bordered card (heading, one-line caption, button).
+- Reopen-last-files checked in the browser after a page reload: data back in one click.
 
 ## Plan and milestones
 
