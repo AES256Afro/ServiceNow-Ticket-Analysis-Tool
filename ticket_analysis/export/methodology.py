@@ -41,7 +41,7 @@ def methodology_note(ctx: ExportContext) -> str:
 6. Release impact (macOS tickets): rollout window from the release date for the configured number of
    business days ({m['release_window_days']}); baseline is the {m['release_baseline_days']} business days
    before it, skipping days inside any other release window; the after phase is the
-   {m['release_after_days']} business days that follow the window. Excess = window tickets minus baseline per
+   {m['release_after_days']} business days that follow the window, skipping the same days. Excess = window tickets minus baseline per
    day times window days. Release baselines use all loaded data, not only the analysis window.
 7. Repeat share (repeat_share, "Repeat 30d"): {m['repeat_30d']}. All loaded data is used because
    a repeat describes the device's history.

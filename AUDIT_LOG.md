@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 53
+Current category / sweep: bugs 47
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -163,6 +163,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 45 | 10 | 10 | 0 | no |
 | 2 | code quality | 52 | 1 | 1 | 0 | no |
 | 2 | bugs | 46 | 5 | 5 | 0 | no |
+| 2 | code quality | 53 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -907,6 +908,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Repeat flags and follow-up pairs followed upload order for tickets logged in the same second; the sort adds Number with a stable sort.
 - Checked, not changed: the 32,767-character cell limit is already enforced by openpyxl on assignment; a path-less URL glued to an email loses its host (no leak, as before).
 - 380 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #53
+- Reviewed a00f42b. The methodology note said the after phase is the days that follow the window, but it has always skipped other releases' windows like the baseline; the note now says so. The rollback, mode and phase-search code read cleanly. 380 tests, check pass.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
