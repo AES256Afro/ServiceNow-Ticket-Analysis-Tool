@@ -323,7 +323,8 @@ def test_partial_or_out_of_range_created_is_unreadable(value):
     assert parse_created(pd.Series([value])).isna().all()
 
 
-@pytest.mark.parametrize('value', ['2031-01-06 09:00', '06/01/2031 9:00', '6 Jan 2031', 'Jan 6, 2031 9:15 AM',
+@pytest.mark.parametrize('value', ['2031-01-06 09:00', '06/01/2031 9:00', '06.01.2031', '6 Jan 2031',
+                                   'Jan 6, 2031 9:15 AM',
                                    '06-Jan-2031 09:00', '2031-01-06T09:00:00Z', '46000.33'])
 def test_full_dates_still_parse(value):
     assert parse_created(pd.Series([value])).notna().all()
@@ -378,25 +379,28 @@ def test_1904_workbook_serial_dates(tmp_path):
     assert pd.Timestamp('2025-12-09 12:00') in set(df['Created'])
 
 
-@pytest.mark.parametrize('dates, order, want', [
-    (['05/01/2031 09:00', '06/01/2031 09:00', '13/01/2031 09:00'], 'dmy', ['2031-01-05', '2031-01-06', '2031-01-13']),
-    (['05.01.2031', '06.01.2031 9:00'], 'dmy-guess', ['2031-01-05', '2031-01-06']),
-    (['01/05/2031', '01/13/2031'], 'mdy', ['2031-01-05', '2031-01-13']),
-    (['05/01/2031', '06/01/2031'], 'mdy-guess', ['2031-05-01', '2031-06-01']),
+@pytest.mark.parametrize('dates, order, guessed, want', [
+    (['05/01/2031 09:00', '06/01/2031 09:00', '13/01/2031 09:00'], 'dmy', False,
+     ['2031-01-05', '2031-01-06', '2031-01-13']),
+    (['05.01.2031', '06.01.2031 9:00'], 'dmy', True, ['2031-01-05', '2031-01-06']),
+    (['01/05/2031', '01/13/2031'], 'mdy', False, ['2031-01-05', '2031-01-13']),
+    (['05/01/2031', '6-1-2031'], 'mdy', True, ['2031-05-01', '2031-06-01']),
+    (['13/01/2031', '01/14/2031', '05/01/2031'], 'conflict', False, ['2031-01-13', '2031-01-14', '2031-05-01']),
 ])
-def test_a_file_reads_all_numeric_dates_in_one_order(dates, order, want):
-    from ticket_analysis.pipeline.load import order_numeric_dates
-    s, got = order_numeric_dates(pd.Series(dates, dtype=object))
-    assert got == order
+def test_a_file_reads_all_numeric_dates_in_one_order(dates, order, guessed, want):
+    from ticket_analysis.pipeline.load import _order_numeric_dates
+    s, got, was_guessed = _order_numeric_dates(pd.Series(dates, dtype=object))
+    assert (got, was_guessed) == (order, guessed)
     assert parse_created(s).dt.strftime('%Y-%m-%d').tolist() == want
 
 
-def test_day_first_file_lands_in_the_right_month_and_a_guess_is_reported():
+def test_day_first_dates_load_into_their_month_and_a_guess_is_reported():
     raw = _small(4)
     raw['Created'] = ['05/01/2031 09:00', '06/01/2031 09:00', '13/01/2031 09:00', '14/01/2031 09:00']
     df, rep = load_exports([('uk.xlsx', _xlsx(raw))])
-    assert df['Created'].dt.month.eq(1).all() and rep.date_order == {'uk.xlsx': 'dmy'}
+    assert df['Created'].dt.month.eq(1).all()
     raw['Created'] = ['05/01/2031 09:00'] * 4
     raw['Number'] = [f'INC{i:07d}' for i in range(4)]
     _, rep = load_exports([('us.xlsx', _xlsx(raw))])
-    assert any('read month first' in w for w in rep.warnings())
+    assert rep.date_order == {'us.xlsx': ('mdy', True)}
+    assert any('read month first; no day above 12' in w for w in rep.warnings())

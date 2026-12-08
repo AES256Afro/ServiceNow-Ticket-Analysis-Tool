@@ -39,7 +39,7 @@ into the rules folder, which every load reads.
 
 | Screen | What it does |
 |---|---|
-| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Default window: last 180 days. |
+| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. |
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes; weekly trend with release markers. Bars and points open the explorer. |
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
@@ -93,9 +93,6 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 
 - The app binds to `127.0.0.1`, usage statistics are off (`.streamlit/config.toml`), and nothing loads from a CDN.
 - No ticket data is sent anywhere. Classification is regex rules on purpose.
-- Numeric text dates (05/01/2031, 05.01.2031) are read in one order per file: day first when a first field is above
-  12, month first when a second field is, otherwise month first for slashes and day first for dots, with a warning
-  on the Load screen that the order was a guess.
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
 - Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user

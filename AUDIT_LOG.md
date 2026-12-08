@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 75
+Current category / sweep: bugs 68
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -206,6 +206,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 66 | 12 | 12 | 0 | no |
 | 2 | code quality | 74 | 10 | 10 | 0 | no |
 | 2 | bugs | 67 | 2 | 2 | 0 | no |
+| 2 | code quality | 75 | 8 | 8 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1240,6 +1241,16 @@ Review of the bugs 61 narrowing for holes it opened.
 - Over-redaction and refused export: Office for Mac builds (16.89.24091630) read as phone numbers, and a release named after one blocked the snapshot. Phone pattern skips a dotted build version.
 - Clean: privacy invariants on 4,000 strings, 1904 workbooks, duplicates, NULL words, long and non-ASCII text, repeat and follow-up timing, partial weeks, release arithmetic, mobile-only exports, rules screens.
 - Privacy judged against the README's stated scope from this sweep on; nothing in scope found.
+
+### S2 code quality #75
+- 'mdy-guess'/'dmy-guess' packed two facts into one string. Report now holds (order, guessed); one guess warning built from the order.
+- order_numeric_dates public with one caller. Renamed _order_numeric_dates.
+- _NUMERIC_DATE beside FULL_DATE without saying why both exist. Comment says FULL_DATE tests presence while this one captures parts, and why it is anchored and needs one separator. Kept separate: FULL_DATE is used with str.contains, where capture groups would warn.
+- Docstring and inline comment both explained the conflict rows. Docstring keeps the why.
+- Warnings showed slash or dot examples whatever the file used. Examples dropped.
+- README date bullet sat under Privacy and left out dashes and the conflict warning. Moved to the Load data row, complete.
+- Overlapping test and a substring that also matched the conflict warning. Asserts the exact (order, guessed); a conflict case added.
+- test_full_dates_still_parse gained a dotted date.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
