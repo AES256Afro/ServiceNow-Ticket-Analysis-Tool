@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #49
+Current category / sweep: bugs #43
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -155,6 +155,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 41 | 3 | 3 | 0 | no |
 | 2 | code quality | 48 | 1 | 1 | 0 | no |
 | 2 | bugs | 42 | 5 | 2 | 0 | no |
+| 2 | code quality | 49 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -846,6 +847,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Not fixed here, moved to plan M8: serials in multi-column tables (PowerShell Format-Table with several columns, markdown pipe tables, HTML rows split by </tr><tr>). Each needs reading a column, not a longer regex; the last six sweeps showed each regex widening opened a new edge case.
 - Reviewer: things that must survive did ("Serial port (COM1):\n\nUSB3HUB12 connected", "Serial\n---\nNotes follow", markdown rules); 16 adversarial 32k shapes linear; 200k idempotence fuzz clean; _UNREADABLE unchanged behaviour.
 - Tests: 4 new. 341 pass, check PASS, lint clean.
+
+### S2 code quality #49
+- Reviewed 15c8d83: \r*\n throughout the serial pattern, the continuation's up-to-three breaks, comments updated and pointing at M8. The break fragment appears twice (label branch and continuation); kept inline, a constant for a 20-character fragment used twice would not read better. No findings.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
