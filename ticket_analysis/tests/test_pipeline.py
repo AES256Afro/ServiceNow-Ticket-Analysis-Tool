@@ -113,3 +113,14 @@ def test_followup_and_repeats():
     assert list(zip(pairs['from'], pairs['to'])) == [('x', 'y')]
     flags = M.add_repeat_flags(df)
     assert flags['repeat_30d'].tolist() == [False, True, False, False]
+
+
+def test_trend_fills_empty_weeks_and_flags_partial_edges():
+    from ticket_analysis.pipeline import metrics as M
+    created = pd.to_datetime(['2031-07-05', '2031-07-08', '2031-07-30', '2031-08-20'])
+    df = pd.DataFrame({'Created': created, 'week': created.to_period('W-SUN').start_time})
+    wk = M.trend(df, 'week', start='2031-07-05', end='2031-08-20')
+    assert len(wk) == 8 and wk['tickets'].sum() == 4
+    assert (wk.loc[wk['tickets'] == 0, 'partial'] == False).all()  # noqa: E712
+    assert wk['partial'].tolist()[0] and wk['partial'].tolist()[-1]
+    assert not wk['partial'].iloc[1:-1].any()

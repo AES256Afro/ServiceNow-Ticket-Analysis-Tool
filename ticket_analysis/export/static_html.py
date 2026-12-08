@@ -146,6 +146,7 @@ def build_snapshot(ctx: ExportContext) -> str:
                     f'<span>{esc(k)}</span></div>' for k, v in s.items())
     themes = t['Themes']
     weekly = t['Weekly trend']
+    full_weeks = weekly[~weekly['partial']] if 'partial' in weekly else weekly
     rel_cfg = ctx.rules.releases.get('releases') or []
     markers = [(r['start'] if isinstance(r['start'], dt.date) else dt.date.fromisoformat(str(r['start'])), r['name'])
                for r in rel_cfg]
@@ -174,7 +175,8 @@ def build_snapshot(ctx: ExportContext) -> str:
 <details><summary>Theme table</summary>{table(themes, pct_cols=('share', 'escalation_rate', 'repeat_share', 'reopen_rate', 'low_info_share'))}</details>
 
 <h2 id="trend">Weekly trend (Mac) with release markers</h2>
-<div class="card">{line_chart(list(weekly['week']), weekly['tickets'].tolist(), markers, 'Mac tickets per week; dashed lines mark release dates')}</div>
+<div class="card">{line_chart(list(full_weeks['week']), full_weeks['tickets'].tolist(), markers, 'Mac tickets per week; dashed lines mark release dates')}</div>
+<p class="muted">Weeks the data window only partly covers are left out of the chart and marked in the table.</p>
 <details><summary>Weekly data</summary>{table(weekly)}</details>
 
 <h2 id="releases">Release impact</h2>

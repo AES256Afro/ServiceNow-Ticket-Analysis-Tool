@@ -50,14 +50,14 @@ def _mac_charts(mac):
         with st.expander('Theme table'):
             state.table(tt)
     with right:
-        wk = M.trend(mac, 'week')
+        wk = M.trend(mac, 'week', start=st.session_state['window'][0], end=st.session_state['window'][1])
         rel = state.current_rules().releases.get('releases') or []
         markers = [(r['start'] if isinstance(r['start'], dt.date) else dt.date.fromisoformat(str(r['start'])), r['name'])
                    for r in rel]
         lo, hi = wk['week'].min(), wk['week'].max()
         markers = [m for m in markers if lo.date() - dt.timedelta(days=7) <= m[0] <= hi.date() + dt.timedelta(days=7)]
         st.subheader('Weekly trend (Mac)')
-        st.caption('Dashed lines mark releases. Weeks at the edges of the window can be partial. '
+        st.caption('Dashed lines mark releases. Open circles are weeks the window only partly covers. '
                    'Click a point to open that week\'s tickets.')
         ev2 = st.plotly_chart(charts.trend(wk, 'week', markers=markers),
                               on_select='rerun', selection_mode='points', key='ov_trend', width='stretch')

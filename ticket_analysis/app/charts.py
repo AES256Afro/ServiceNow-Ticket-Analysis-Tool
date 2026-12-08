@@ -38,8 +38,16 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
     if color:
         fig = px.line(df, x=x, y=y, color=color, markers=True)
     else:
-        fig = go.Figure(go.Scatter(x=df[x], y=df[y], mode='lines+markers', line_color=BAR,
+        part = df['partial'] if 'partial' in df else pd.Series(False, index=df.index)
+        full = df[~part]
+        fig = go.Figure(go.Scatter(x=full[x], y=full[y], mode='lines+markers', line_color=BAR, name='full period',
                                    hovertemplate='%{x|%d %b %Y}: %{y}<extra></extra>'))
+        if part.any():
+            # Open markers, not just a colour, set off periods the window only partly covers.
+            fig.add_trace(go.Scatter(x=df.loc[part, x], y=df.loc[part, y], mode='markers', name='partial period',
+                                     marker=dict(symbol='circle-open', size=9, color=FALL),
+                                     hovertemplate='%{x|%d %b %Y}: %{y} (partial)<extra></extra>'))
+            fig.update_layout(legend=dict(orientation='h', yanchor='bottom', y=-0.3, x=0))
     for i, (d, name) in enumerate(markers):
         ts = pd.Timestamp(d)
         fig.add_shape(type='line', x0=ts, x1=ts, y0=0, y1=1, yref='paper', line=dict(color=MARK, dash='dash'))

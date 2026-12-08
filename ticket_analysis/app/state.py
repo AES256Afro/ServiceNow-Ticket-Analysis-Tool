@@ -199,7 +199,7 @@ LABELS = {
     'to_number': 'To ticket', 'gap_days': 'Gap (days)', 'tag': 'Tag', 'article': 'Article', 'title': 'Title',
     'basis': 'Basis', 'snippet': 'Snippet', 'ticket': 'Ticket', 'week': 'Week', 'current': 'Current',
     'draft': 'Draft', 'change': 'Change', 'new basis': 'New basis', 'tickets_per_asset': 'Tickets per asset',
-    'assets': 'Assets',
+    'assets': 'Assets', 'partial': 'Partial period',
 }
 PERCENT = {'share': 'Share', 'escalation_rate': 'Escalated', 'repeat_share': 'Repeat 30d', 'reopen_rate': 'Reopened',
            'low_info_share': 'Low-info', 'rate': 'Rate'}

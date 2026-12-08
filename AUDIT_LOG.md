@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #3
+Current category / sweep: usability #3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -28,6 +28,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | usability | 2 | 2 | 2 | 0 | no |
 | 1 | design | 3 | 3 | 3 | 0 | no |
 | 1 | quality of life | 3 | 2 | 2 | 0 | no |
+| 1 | function | 3 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -87,6 +88,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 quality of life #3
 - Theme detail only drilled through by sub-theme or tag; there was no way to open every ticket in the theme. Added "Open all N tickets in the explorer".
 - Rule tuning listed earlier versions in `rules/history` but offered no way back. An earlier version can now be loaded into the draft, previewed, and saved under a new name. `rules.history_texts()`; test `test_history_texts_round_trip`.
+
+### S1 function #3
+- Weekly and monthly trends dropped periods with no tickets, so the line jumped across quiet weeks as if they did not exist. `metrics.trend` now fills them with 0.
+- The first and last weeks of the analysis window are partial (the default window starts on a Saturday), which showed as steep false drops at both ends of every trend. Partial periods are flagged: open circles in the app, left out of the snapshot chart, and a `partial` column in the tables and workbook. Test: `test_trend_fills_empty_weeks_and_flags_partial_edges`.
 
 ## Plan and milestones
 

@@ -88,7 +88,7 @@ class ExportContext:
         mob = df[df['platform'] == 'mobile']
         subthemes = mac.groupby(['theme', 'subtheme']).size().rename('tickets').reset_index() \
             .sort_values(['theme', 'tickets'], ascending=[True, False])
-        weekly = M.trend(mac, 'week')
+        weekly = M.trend(mac, 'week', start=self.start, end=self.end)
         weekly['week'] = weekly['week'].dt.date
         monthly = M.trend(mac, 'month', 'theme').pivot_table(index='month', columns='theme', values='tickets',
                                                               fill_value=0).reset_index()

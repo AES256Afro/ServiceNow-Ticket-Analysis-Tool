@@ -79,10 +79,28 @@ def tag_matrix(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     return r.pivot_table(index=by, columns='tag', values='rate', fill_value=0.0)
 
 
-def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None) -> pd.DataFrame:
+def trend(df: pd.DataFrame, freq: str = 'week', by: str | None = None, start=None, end=None) -> pd.DataFrame:
+    """Tickets per week (weeks start Monday) or month.
+
+    Without `by`, periods with no tickets are filled with 0 so a quiet week shows as a dip rather
+    than vanishing from the line. With start/end (the analysis window), a `partial` column marks
+    periods the window only covers in part: their counts are not comparable with full periods.
+    """
     col = 'week' if freq == 'week' else 'month'
     keys = [col] + ([by] if by else [])
-    return df.groupby(keys).size().rename('tickets').reset_index()
+    out = df.groupby(keys).size().rename('tickets').reset_index()
+    if by or out.empty:
+        return out
+    lo = pd.Timestamp(start) if start is not None else out[col].min()
+    hi = pd.Timestamp(end) if end is not None else out[col].max()
+    rule = 'W-MON' if col == 'week' else 'MS'
+    first = lo.to_period('W-SUN').start_time if col == 'week' else lo.to_period('M').start_time
+    idx = pd.date_range(first, hi, freq=rule)
+    out = out.set_index(col).reindex(idx.union(out[col]), fill_value=0).rename_axis(col).reset_index()
+    if start is not None or end is not None:
+        span_end = out[col] + (pd.Timedelta(days=6) if col == 'week' else pd.offsets.MonthEnd(0))
+        out['partial'] = (out[col] < lo.normalize()) | (span_end > pd.Timestamp(hi).normalize())
+    return out
 
 
 def tickets_per_asset(df: pd.DataFrame) -> pd.DataFrame:
