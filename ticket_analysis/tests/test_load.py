@@ -4,7 +4,7 @@ import io
 import pandas as pd
 
 from ticket_analysis.acceptance import score
-from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, load_exports, parse_created
+from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, load_exports, normalize, parse_created
 from ticket_analysis.pipeline.run import analyze
 
 from .conftest import EXPORT
@@ -99,3 +99,10 @@ def test_other_offset_notations_keep_wall_time():
 def test_header_only_export_is_not_loaded():
     df, rep = load_exports([('empty.xlsx', _xlsx(pd.DataFrame([], columns=REQUIRED_COLUMNS)))])
     assert df is None and 'no rows loaded' in rep.problems()
+
+
+def test_escalation_counts_any_value():
+    row = {c: '' for c in REQUIRED_COLUMNS}
+    row.update(Asset='MAC-000001 - Standard Laptop (macOS)', Number='INC1', Created='2031-03-03 09:00')
+    rows = [dict(row, **{'Time to first escalation': v}) for v in ['3600', '1 Day 2 Hours', '02:30:00', '', '  ']]
+    assert normalize(pd.DataFrame(rows))['escalated'].tolist() == [True, True, True, False, False]

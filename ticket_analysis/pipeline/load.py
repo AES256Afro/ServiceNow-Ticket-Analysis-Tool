@@ -112,7 +112,9 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     for src, dst in (('Reassignment count', 'reassignments'), ('Reopen count', 'reopens'),
                      ('Time to first escalation', 'escalation_time')):
         df[dst] = pd.to_numeric(df[src].replace('', None), errors='coerce')
-    df['escalated'] = df['escalation_time'].notna()
+    # Any value counts, as the screens describe it: a duration written as text ("1 Day 2 Hours") or as
+    # an Excel time is not a number but still means the ticket was escalated.
+    df['escalated'] = df['Time to first escalation'].str.strip() != ''
     return df
 
 
