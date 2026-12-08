@@ -48,7 +48,7 @@ class ExportContext:
     baseline_days: int = 20
     window_days: int | None = None
     filters: list[str] = field(default_factory=list)
-    data_range: tuple | None = None   # loaded export's first and last day, when `full` is filtered
+    data_range: tuple | None = None   # first and last day of the loaded export, all platforms
     generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
 
     @classmethod
@@ -57,15 +57,15 @@ class ExportContext:
               filters: list[str] | None = None, data_range: tuple | None = None) -> 'ExportContext':
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
         df = window(full, start, end)
-        s = pd.Timestamp(start).date() if start else full['Created'].min().date()
-        e = pd.Timestamp(end).date() if end else full['Created'].max().date()
+        first, last = (full['Created'].min().date(), full['Created'].max().date()) if len(full) else (None, None)
+        s = pd.Timestamp(start).date() if start else first
+        e = pd.Timestamp(end).date() if end else last
+        # The app passes the range because its `full` is filtered; from the CLI `full` is the whole
+        # export, so its own first and last day (all platforms, not the Mac tickets') are the range.
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
                    baseline_days=baseline_days, window_days=window_days,
                    filters=safe_filters(list(filters or []), full),
-                   # Without a range from the caller, `full` is the whole export: its first and last day
-                   # over all platforms, as the app uses, not the Mac tickets' own.
-                   data_range=data_range or ((full['Created'].min().date(), full['Created'].max().date())
-                                             if len(full) else None))
+                   data_range=data_range or ((first, last) if first else None))
 
     @property
     def mac(self) -> pd.DataFrame:
