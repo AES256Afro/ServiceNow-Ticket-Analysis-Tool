@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #24
+Current category / sweep: bugs #18
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -105,6 +105,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 16 | 3 | 3 | 0 | no |
 | 2 | code quality | 23 | 0 | 0 | 0 | yes |
 | 2 | bugs | 17 | 5 | 5 | 0 | no |
+| 2 | code quality | 24 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -500,6 +501,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - _round_to_total took its target from the sum of per-group floats, which can land just above an exact half (6.500000000000001) and round the other way from release_impact. breakdown now passes the total computed from the summed counts. Test test_breakdown_total_on_exact_half fails without the fix.
 - Release names that were lists, maps, null or booleans passed validation and crashed windows_for (unhashable) or showed as NaN. Validation requires non-empty text or a number. Test test_release_name_must_be_text.
 - CLI: a reversed --start/--end exited 1 via SystemExit; check with a missing export exited 1 without "error:"; a malformed --expected or --truth printed a traceback. acceptance.CheckInputError is caught in main and exits 2 with one error line; truth columns and expected keys are checked first. Test test_check_input_errors_exit_2.
+
+### S2 code quality #24
+- rules.py: the release-name error said "must be non-empty text" while numbers are accepted (an integer name works and is kept). Message now "non-empty text or a number"; test updated.
+- Rest of ea09c78 reviewed: CheckInputError wording and checks, breakdown total uses the same B/nb*nw order as release_impact, comments say why; lint clean.
 
 ## Plan and milestones
 

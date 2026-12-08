@@ -199,5 +199,5 @@ def test_release_name_must_be_text(package_rules, bad):
     t = dict(package_rules.texts)
     names = [r['name'] for r in yaml.safe_load(t['releases'])['releases']]
     t['releases'] = t['releases'].replace(f'name: {names[0]},', f'name: {bad},', 1)
-    with pytest.raises(RulesError, match='non-empty text'):
+    with pytest.raises(RulesError, match='non-empty text or a number'):
         rules_from_texts(t)
