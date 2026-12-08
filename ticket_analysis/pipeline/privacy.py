@@ -35,11 +35,16 @@ _STATUS_WORDS = (r'reset|resetting|expired|expires|changed|mismatch|incorrect|wr
                     r'provided|same|unknown|none|done|n/?a|not|locked|synced|accepted|rejected|pending|emailed|set|ok|'
                     r'tbd|unchanged|temporary|verbal|given|via|in|complexity|out')
 # Values after a credential label that are the ticket's diagnostic content: a status word (whole, before a space or
-# the end, so "Reset!2026" is still a password), a Win32 or HRESULT code, a count with its unit, a path (pwd: /var/log
-# is the shell's working directory).
+# the end, so "Reset!2026" is still a password), a Win32 or HRESULT code, a count with its unit (also "90days",
+# "12characters"), a path (pwd: /var/log is the shell's working directory), an ISO date, a version (macOS14.2,
+# 802.1x) and an OS or Wi-Fi standard with its number (Windows11, WPA2-Enterprise). A version or OS name followed by
+# a symbol ("Windows11!") is still a password.
 _NOT_SECRET = (rf'(?:{_STATUS_WORDS})(?=[.,;:!)]?(?:[\s"\'<]|$))|0x[0-9a-f]{{4,8}}\b'
-               r'|\d{1,3}[ \t]+(?:days?|chars?|characters?|attempts?|tries|minutes?|hours?|left)\b'
-               r'|[/~]|[A-Za-z]:\\')
+               r'|\d{1,3}[ \t-]?(?:days?|chars?|characters?|attempts?|tries|minutes?|hours?|left)\b'
+               r'|[/~]|[A-Za-z]:\\|\d{4}-\d{2}-\d{2}\b'
+               r'|[a-z]*\d+(?:\.\d+)+[a-z]?(?![\w!@#$%^&*])'
+               r'|(?:windows|win|macos|ios|ipados|office)[ ]?\d{1,2}(?:\.\d+)*(?![\w!@#$%^&*])'
+               r'|wpa[23]?(?:-(?:enterprise|personal|psk))?\b')
 # Endings that make a dotted name a domain (corp.example.com\user), not a package or provider name.
 _DOMAIN_SUFFIX = r'com|net|org|local|lan|corp|internal|intra|ad|edu|gov|mil|int|io|[a-z]{2}'
 # A value that looks like a credential: it holds a digit or a symbol, or is long. "token: expired" does not.
@@ -64,10 +69,11 @@ _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:to
 # with "(", so "Password (temp):" goes to _QUALIFIER; and it is never a key=value pair, so "token expiry=3600"
 # keeps its setting. An opening quote belongs to the label, so the closing one stays balanced.
 _COLON = rf'[ \t]*(?:=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
-_LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b|-|–|—|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
+_LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b(?:[ \t]+now\b)?:?|-|–|—|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
           rf'(?=[^\s,;"\'<>=:|(-])(?![\w.-]+=[^\s=]){_CREDENTIAL}{_LONG_VALUE}')
 # Between a password label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest network". After
-# one only ":" or "is" separates, so "password for user jdoe123 locked" keeps the account name for its own pattern.
+# one only ":", "is" or a dash separates, so "password for user jdoe123 locked" keeps the account name for its own
+# pattern, and the value must look like a credential, so "Password for Wi-Fi: see poster" stays.
 _QUALIFIER = r'(?:[ \t]*\([^()\n]{1,30}\)|[ \t]+for[ \t]+[^:\n.]{1,40}?)'
 # A value after a space: it must look like a credential and be _LONG_VALUE.
 _SPACED_VALUE = rf'[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}'
@@ -101,19 +107,27 @@ SCRUB_PATTERNS = {
     # A secret parameter in a URL, also one typed without its scheme (www.example.com/reset?token=...). The
     # delimiter is part of the match, so an evidence snippet never starts inside it and shows the value.
     'secret_param': re.compile(rf'([?&#;](?:{_URL_SECRET_NAMES})=)(?!\[SECRET\])[^&;\s#"\'<>]+', re.IGNORECASE),
+    # BitLocker (8 groups of 6 digits, joined by dashes or spaces) and FileVault (6 groups of 4) recovery keys
+    # unlock a disk; the shapes are specific enough without a label. It runs before the labels, so "Recovery key"
+    # does not take the first group alone.
+    'recovery_key': re.compile(r'(?<![\w-])\d{6}([ -])\d{6}(?:\1\d{6}){6}(?![\w-])'
+                               r'|(?<![\w-])(?-i:[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5})(?![\w-])'),
     # Password labels anywhere: "Password: x", DB_PASSWORD=x, "password": "x", <password>x<, -Password x,
     # "password is x". After ":" or "=" any value counts but diagnostic content; otherwise it must look like one.
     # Bare "pass" and "pw" are words too ("pass the ticket to L2"), so after ":" their value must look like a
     # credential, and they take no loose separator.
     'password': re.compile(rf'({_LABEL_START}(?:(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE})'
-                           rf'|(?:{_PASSWORD_NAMES}){_QUALIFIER}(?:{_COLON}|[ \t]+is{_SPACED_VALUE})'
-                           rf'|(?:pass|pw)["\']?(?:{_EQUALS}|{_COLON}{_CREDENTIAL}{_LONG_VALUE})'
+                           rf'|(?:{_PASSWORD_NAMES}){_QUALIFIER}'
+                           rf'(?:{_COLON}{_CREDENTIAL}|[ \t]+(?:is|-|–|—){_SPACED_VALUE})'
+                           rf'|(?:pass|pw)["\']?(?:{_EQUALS}|{_COLON}){_CREDENTIAL}{_LONG_VALUE}'
                            # "password was reset to X", "password was X": the gap stops at a full stop, so it
                            # stays in one sentence
                            rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:{_SET_VERBS})[ \t]+to:?|was)'
                            rf'{_SPACED_VALUE}'
-                           # "set temp password to X": up to two words between the verb and the label
-                           rf'|\b(?:{_SET_VERBS})[ \t]+(?:[\w-]+[ \t]+){{0,2}}?(?:{_PASSWORD_NAMES})[ \t]+to:?'
+                           # "set temp password to X", "changed the local admin password for jsmith to X": up to
+                           # three words between the verb and the label
+                           rf'|\b(?:{_SET_VERBS})[ \t]+(?:[\w\'’-]+[ \t]+){{0,3}}?(?:{_PASSWORD_NAMES})'
+                           rf'(?:[ \t]+for[ \t]+[^\s.]+)?[ \t]+to:?'
                            rf'{_SPACED_VALUE}))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
@@ -128,24 +142,28 @@ SCRUB_PATTERNS = {
     'bearer': re.compile(r'(\bAuthorization:[ \t]*+[A-Za-z][\w-]*[ \t]++'
                          r'|\bBearer[ \t]++(?=[\w.~+/-]{16}|[\w.~+/-]*\d))'
                          r'(?!\[SECRET\])[\w.~+/=-]+', re.IGNORECASE),
-    # A cookie header carries session IDs; the whole value goes.
-    'cookie': re.compile(r'(\b(?:Set-)?Cookie:[ \t]*+)(?!\[SECRET\])[^\r\n]+', re.IGNORECASE),
-    # BitLocker (8 groups of 6 digits) and FileVault (6 groups of 4) recovery keys unlock a disk; the shapes are
-    # specific enough without a label.
-    'recovery_key': re.compile(r'(?<![\w-])(?:\d{6}-){7}\d{6}(?![\w-])|(?<![\w-])(?-i:[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5})'
-                               r'(?![\w-])'),
+    # A cookie header carries session IDs; the whole value goes. It starts with name=value, so "browser cookie:
+    # cleared" is prose.
+    'cookie': re.compile(r'(\b(?:Set-)?Cookie:[ \t]*+)(?!\[SECRET\])(?=[\w.$-]+=)[^\r\n]+', re.IGNORECASE),
     # runas /user:jsmith, net use ... /user:CORP\jsmith: whatever the case of the domain. /user:current is a flag
     # value, not an account.
     'user_switch': re.compile(r'((?<![\w/])/user:)(?!\[ACCOUNT\]|current\b)[^\s"\'<>]+', re.IGNORECASE),
     'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
     # An AWS access key ID names the key pair; it needs no label.
     'aws_key': re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b'),
-    # curl -u user:password, --user user:password: the password after the first colon.
-    'cli_user': re.compile(r'((?<!\S)(?:-u|--user)[ \t]+[^\s:]+:)(?!\[SECRET\])[^\s,;"\'<>]+'),
+    # curl -u user:password, -uuser:password, --user user:password: the password after the first colon, when it looks
+    # like one ("uname -u x:y" is not a login).
+    'cli_user': re.compile(rf'((?<!\S)(?:-u[ \t]*|--user[ \t]+)[^\s:-][^\s:]*:)(?!\[SECRET\]){_CREDENTIAL}'
+                           r'[^\s,;"\'<>]+'),
     # Commands that take a password as a plain argument: ConvertTo-SecureString 'x', net user name x,
-    # dscl . -passwd /Users/name [old] new, security add-generic-password ... -w x.
+    # net use drive \\server\share x [/user:name] or /user:name x, dscl . -passwd /Users/name [old] new,
+    # security add-generic-password ... -w x, sshpass -p x, <password value="x"/>. Outside quotes the value must
+    # look like a credential, so "net user jsmith to check last logon" stays.
     'cli_password': re.compile(r'(\bConvertTo-SecureString[ \t]+(?:-String[ \t]+)?["\']'
-                               r'|\bnet[ \t]+user[ \t]+[^\s/]+[ \t]+'
+                               r'|<[\w:-]*password[\w:-]*[ \t][^<>]{0,80}?\bvalue=["\']'
+                               rf'|(?:\bnet[ \t]+user[ \t]+(?:"[^"\n]{{1,40}}"|[^\s/"\']+)'
+                               r'|\bnet[ \t]+use\b[^\n]{0,40}?\\\\\S+|\bnet[ \t]+use\b[^\n]{0,120}?/user:\S+'
+                               rf'|\bsshpass[ \t]+-p)[ \t]+(?:["\'](?!\$)|(?![/*$-]){_CREDENTIAL})'
                                r'|\bdscl\b[^\n]{0,80}?[ \t]-passwd[ \t]+\S+[ \t]+'
                                r'(?:(?!\[SECRET\])[^\s/*]\S*[ \t]+(?=[^\s/-]))?'
                                r'|\bsecurity[ \t]+(?:add|set)-\w+-password\b[^\n]{0,200}?[ \t]-w[ \t]+)'
@@ -268,11 +286,11 @@ KEEP_PREFIX = {
     'mount_userinfo': r'\1[URL_USER]@',
     'url_query': r'\1\2[URL_QUERY]',
     'secret_param': r'\1[SECRET]',
+    'recovery_key': '[SECRET]',
     'password': r'\1[SECRET]',
     'secret_label': r'\1[SECRET]',
     'bearer': r'\1[SECRET]',
     'cookie': r'\1[SECRET]',
-    'recovery_key': '[SECRET]',
     'user_switch': r'\1[ACCOUNT]',
     'jwt': '[SECRET]',
     'aws_key': '[SECRET]',

@@ -765,6 +765,15 @@ _GLUED_AND_QUOTED = [
     ('mount -t smbfs //jdoe:Secret123@fs01/share /mnt', 'jdoe:Secret123'),
     ('net user jdoe NewPass123! /domain', 'NewPass123'), ('dscl . -passwd /Users/jdoe oldpw NewPass2024', 'oldpw NewPass2024'),
     ('security add-generic-password -a jdoe -s wifi -w S3cretW1fi', 'S3cretW1fi'), ('SessionId=a1b2c3d4e5f6', 'a1b2c3d4e5f6'),
+    ('password is: Winter2025!', 'Winter2025'), ('Password is now Winter2025!', 'Winter2025'),
+    ("Reset user's password to Winter2025!", 'Winter2025'), ('Changed the local admin password to Winter2025!', 'Winter2025'),
+    ('I have set the password for jsmith to Winter2025!', 'Winter2025'), ('Admin password (LAPS) - Winter2025!', 'Winter2025'),
+    (r'net use Z: \\fs01\share Winter2025! /user:CORP\jsmith', 'Winter2025'),
+    (r'net use Z: \\fs01\share /user:CORP\jsmith Winter2025!', 'Winter2025'), ("net user jsmith 'Hunter22!'", 'Hunter22'),
+    ('net user "John Smith" Hunter22!', 'Hunter22'), ('sshpass -p Winter2025! ssh host', 'Winter2025'),
+    ('Recovery key 123456 223456 323456 423456 523456 623456 723456 823456', '223456 323456'),
+    ('<password value="Winter2025!"/>', 'Winter2025'), ('curl -ujsmith:Winter2025!', 'Winter2025'),
+    ('password: Windows11!', 'Windows11!'),
 ]
 # Scheme-less URL secrets, scrubbed in the red-team and narrowed lists; here only their snippet ranges are checked.
 _URL_FRAGMENT_SECRETS = [('portal.example.com/sso?code=abc123xyz', 'abc123xyz'), ('x.example.com/cb#code=abc123def', 'abc123def'),
@@ -800,7 +809,11 @@ def test_spaced_equals_keeps_its_sign(raw, want):
     'curl -u admin https://x', 'token -> expired', '| Password | Expired |',
     'token expiry=3600 refresh_token_lifetime=90d', 'SessionId=3', 'password was expired', 'net user jdoe /add',
     'net user jdoe *', 'mount_smbfs //fs01/share', 'Password for the guest network: rotated', 'set the password to expire',
-    'Password complexity (AD): enabled',
+    'Password complexity (AD): enabled', 'ran net user jsmith to check last logon', 'The browser cookie: cleared',
+    'Compliance: pass=12 fail=1', '| Password | 2024-05-01 |', 'Password | Windows11 | Reset',
+    'FileVault password - macOS14.2 prompts at boot', 'Wi-Fi key is WPA2-Enterprise', 'network key - 802.1x',
+    'Password is 12characters long', 'password set to 90-days expiry', 'Password for Wi-Fi: see poster',
+    'sshpass -p "$PW" ssh host',
 ])
 def test_prose_builds_and_status_values_are_kept(text):
     from ticket_analysis.pipeline.privacy import scrub

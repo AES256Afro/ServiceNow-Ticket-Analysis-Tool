@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 66
+Current category / sweep: code quality 74
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -203,6 +203,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 72 | 11 | 11 | 0 | no |
 | 2 | bugs | 65 | 6 | 6 | 0 | no |
 | 2 | code quality | 73 | 9 | 9 | 0 | no |
+| 2 | bugs | 66 | 12 | 12 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1204,6 +1205,21 @@ Review of the bugs 61 narrowing for holes it opened.
 - _LOOSE comment did not explain the "(" and key=value exclusions. Added.
 - unc_userinfo matches //user:pw@host mounts, not UNC paths. Renamed mount_userinfo.
 - Sweep 65 tests duplicated existing test bodies. Cases merged into _GLUED_AND_QUOTED and the keep list.
+
+### S2 bugs #66
+- LEAK: "password is: X", "is now X". _LOOSE "is" takes "now" and a colon.
+- LEAK: "Reset user's password to X", three words between verb and label, "set the password for jsmith to X". Verb branch widened.
+- LEAK: qualifier with a dash ("Admin password (LAPS) - X"). Dash added after _QUALIFIER.
+- LEAK: net use with the password before or after /user:. Added to cli_password.
+- LEAK: quoted net user name or password. Quoted forms handled.
+- LEAK: BitLocker key with spaces. recovery_key takes one separator throughout and runs before the labels.
+- LEAK: sshpass -p X, <password value="X"/>, curl -uuser:X. Added.
+- Over-redaction: net user in prose. Unquoted value must look like a credential.
+- Over-redaction: "cookie:" in prose. Cookie value must start with name=.
+- Over-redaction: pass=12 in test output. pass/pw values must look like a credential and be six characters.
+- Over-redaction: dates, versions (macOS14.2, 802.1x), OS names with a number (Windows11), WPA2-Enterprise, glued counts (90days). Added to _NOT_SECRET; a trailing symbol still counts as a password.
+- Over-redaction: "Password for Wi-Fi: see poster". Qualified labels need a credential-like value.
+- Clean: every app screen through AppTest on synthetic, empty-filter, tiny and gapped exports; totals agree across overview, workbook and snapshot.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
