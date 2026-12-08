@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: function #1
+Current category / sweep: usability #1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -20,6 +20,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 |---|---|---|---|---|---|---|
 | 1 | design | 1 | 4 | 4 | 0 | no |
 | 1 | quality of life | 1 | 5 | 5 | 0 | no |
+| 1 | function | 1 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -34,6 +35,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Explorer CSV was always `tickets.csv`; now `tickets_<rules>_<timestamp>.csv`, with `_UNSCRUBBED` in the name when scrubbing is off.
 - Release impact custom date had no bounds and could default before the data; bounded to the loaded dates.
 - Found while testing the filters: Overview and Release impact crashed ("Cannot compare NaT with datetime.date") when the filters left no Mac tickets (for example Platform = mobile). Both now show a message. Regression tests: `test_screen_renders_with_mobile_only_filter` (all 8 screens) and `test_reset_filters_clears_selection`.
+
+### S1 function #1
+- Export: a workbook or snapshot built before a filter change stayed downloadable under the new selection's file name. Builds are now tied to the selection they came from. Test: `test_export_drops_build_after_filter_change`.
+- Explorer: the table selection survives a filter change, so the selected row number could point past the shorter table (IndexError). Out-of-range rows are ignored.
+- Rule tuning: after "Apply ... to draft" the header still said "No draft changes" and Save/Discard stayed disabled until the next click. The screen now reruns after an apply.
+- Rule tuning: the "Saved version ..." message was shown and then immediately lost to `st.rerun()`. Messages now survive the rerun.
+- Rule tuning: the keyword table and raw YAML editors kept their own edits after Apply, Save or Discard, so Discard left edited text on screen and a re-apply could add a new row twice. Editors now start again from the draft. Test: `test_discard_draft_resets_raw_editor`.
+- Cache: the `.cache` key covered the files and rules but not the code, so after an update the app could load a pickle missing new columns. The key now includes a hash of `pipeline/*.py`.
 
 ## Plan and milestones
 

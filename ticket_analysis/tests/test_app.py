@@ -73,3 +73,25 @@ def test_reset_filters_clears_selection():
     reset.click()
     at.run()
     assert not at.session_state['f_platform']
+
+
+def test_export_drops_build_after_filter_change():
+    at = AppTest.from_function(_screen, args=('export',), default_timeout=60)
+    at.run()
+    next(b for b in at.button if b.label == 'Build workbook').click()
+    at.run()
+    assert any(b.label == 'Download workbook' for b in at.get('download_button'))
+    at.session_state['f_platform'] = ['macOS']
+    at.run()
+    assert not any(b.label == 'Download workbook' for b in at.get('download_button'))
+
+
+def test_discard_draft_resets_raw_editor():
+    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at.run()
+    at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    next(b for b in at.button if b.label == 'Discard draft').click()
+    at.run()
+    assert '# draft edit' not in at.text_area[0].value

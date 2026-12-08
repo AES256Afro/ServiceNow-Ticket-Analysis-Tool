@@ -20,6 +20,11 @@ def _draft() -> dict[str, str]:
     return st.session_state['draft_texts']
 
 
+def _reset_editors() -> None:
+    # Editor widgets keep their own edits; a new key makes them start again from the draft.
+    st.session_state['editor_gen'] = st.session_state.get('editor_gen', 0) + 1
+
+
 def _next_version(v: str) -> str:
     m = re.search(r'(\d+)$', v)
     return v[:m.start()] + str(int(m.group(1)) + 1) if m else f'{v}-1'
@@ -50,9 +55,13 @@ def render():
     df = state.require_data()
     rules = state.current_rules()
     draft = _draft()
+    gen = st.session_state.get('editor_gen', 0)
     changed = [n for n in FILES if draft.get(n) != rules.texts.get(n)]
     st.write(f'Current rules version **{rules.version}** in `{rules.source}`. '
              + (f'Draft changes in: **{", ".join(changed)}**.' if changed else 'No draft changes.'))
+
+    if st.session_state.get('rt_flash'):
+        st.success(st.session_state.pop('rt_flash'))
 
     t_kw, t_raw, t_prev, t_spot = st.tabs(['Keyword rules', 'Raw YAML', 'Preview impact and save', 'Spot-check'])
 
@@ -67,7 +76,7 @@ def render():
             st.error(f'themes.yaml in the draft cannot be read: {e}. Fix it in the Raw YAML tab or discard the draft.')
             th, kw = None, pd.DataFrame(columns=['theme', 'pattern'])
         kw.insert(0, 'order', range(1, len(kw) + 1))
-        ed = st.data_editor(kw, num_rows='dynamic', width='stretch', key='kw_editor',
+        ed = st.data_editor(kw, num_rows='dynamic', width='stretch', key=f'kw_editor_{gen}',
                             column_config={'order': st.column_config.NumberColumn(step=1),
                                            'theme': st.column_config.TextColumn(width='medium'),
                                            'pattern': st.column_config.TextColumn(width='large')})
@@ -79,19 +88,22 @@ def render():
             try:
                 rules_from_texts(candidate)
                 st.session_state['draft_texts'] = candidate
-                st.success('Draft updated. Open "Preview impact and save".')
+                _reset_editors()
+                st.session_state['rt_flash'] = 'Draft updated. Open "Preview impact and save".'
+                st.rerun()
             except RulesError as e:
                 st.error(str(e))
 
     with t_raw:
         name = st.selectbox('File', [n for n in FILES if n in draft])
-        txt = st.text_area(f'{name}.yaml', value=draft[name], height=480, key=f'raw_{name}')
+        txt = st.text_area(f'{name}.yaml', value=draft[name], height=480, key=f'raw_{name}_{gen}')
         if st.button('Apply YAML to draft'):
             candidate = dict(draft, **{name: txt})
             try:
                 rules_from_texts(candidate)
                 st.session_state['draft_texts'] = candidate
-                st.success('Draft updated.')
+                st.session_state['rt_flash'] = f'Draft updated: {name}.yaml. Open "Preview impact and save".'
+                st.rerun()
             except RulesError as e:
                 st.error(str(e))
 
@@ -128,13 +140,16 @@ def render():
                 new = save_rules(draft, state.rules_dir(), ver, note)
                 st.session_state['rules'] = new
                 st.session_state.pop('draft_texts', None)
+                _reset_editors()
                 state.reanalyze()
-                st.success(f'Saved version {new.version}; data reclassified. Previous version kept in history.')
+                st.session_state['rt_flash'] = (f'Saved version {new.version}; data reclassified. '
+                                                'Previous version kept in history.')
                 st.rerun()
             except RulesError as e:
                 st.error(str(e))
         if b2.button('Discard draft', disabled=not changed):
             st.session_state.pop('draft_texts', None)
+            _reset_editors()
             st.rerun()
         hist = history_versions(state.rules_dir())
         if hist:

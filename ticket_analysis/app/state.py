@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from .. import CACHE_DIR, DEFAULT_RULES_DIR
+from .. import CACHE_DIR, DEFAULT_RULES_DIR, PACKAGE_DIR
 from ..pipeline import metrics as M
 from ..pipeline.load import load_exports
 from ..pipeline.rules import Rules, load_rules
@@ -29,7 +29,10 @@ def current_rules() -> Rules:
 
 
 def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
+    # The pipeline source is part of the key, so a code change never reads a pickle with old columns.
     h = hashlib.sha256()
+    for src in sorted((PACKAGE_DIR / 'pipeline').glob('*.py')):
+        h.update(src.read_bytes())
     for name, data in sorted(files):
         h.update(name.encode())
         h.update(hashlib.sha256(data).digest())

@@ -22,6 +22,12 @@ def render():
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {", ".join(ctx.info.source_files)}. Sidebar filters apply.')
     stamp = f'{ctx.rules.version}_{s}_{e}'
+    # Built files are kept only for the selection they were built from, so a filter change
+    # never leaves an outdated workbook or snapshot behind the download button.
+    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, len(ctx.df))
+    for k in ('xlsx', 'html'):
+        if st.session_state.get(f'{k}_sig') != sig:
+            st.session_state.pop(k, None)
 
     c = st.columns(3)
     with c[0]:
@@ -29,6 +35,7 @@ def render():
         st.caption('Every table as a sheet. Text cells scrubbed. Includes asset IDs; keep it internal.')
         if st.button('Build workbook'):
             st.session_state['xlsx'] = build_workbook(ctx)
+            st.session_state['xlsx_sig'] = sig
         if st.session_state.get('xlsx'):
             st.download_button('Download workbook', st.session_state['xlsx'], f'ticket_analysis_{stamp}.xlsx',
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -38,6 +45,7 @@ def render():
         if st.button('Build snapshot'):
             try:
                 st.session_state['html'] = build_snapshot(ctx)
+                st.session_state['html_sig'] = sig
             except SnapshotPrivacyError as err:
                 st.session_state.pop('html', None)
                 st.error(str(err))

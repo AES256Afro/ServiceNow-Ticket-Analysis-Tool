@@ -82,6 +82,8 @@ def render():
                        f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', 'text/csv')
 
     rows = ev.selection.rows if ev and ev.selection else []
+    # The selection survives a filter change, so its row number can point past the new table.
+    rows = [i for i in rows if i < len(df)]
     if rows:
         r = df.loc[df.sort_values('Created', ascending=False).index[rows[0]]]
         st.divider()
