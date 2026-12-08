@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #30
+Current category / sweep: bugs #24
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -117,6 +117,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 22 | 3 | 3 | 0 | no |
 | 2 | code quality | 29 | 2 | 2 | 0 | no |
 | 2 | bugs | 23 | 2 | 2 | 0 | no |
+| 2 | code quality | 30 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -578,6 +579,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Two exports with months between them: phase_days only dropped days outside the first..last loaded day, so days in the gap counted as zero tickets. Release Bravo, entirely in a gap, showed 0.0/day and excess 0 ranked as measured; with a two-week gap its baseline halved and it read +250.3% / excess 236 instead of +77.7% / 145. The weekly trend showed the gap as zero-ticket full weeks. New releases.coverage(df) merges each file's own first..last day range; release_impact, breakdown and phase_days (ranges=) skip days outside every range; metrics.trend(ranges=) leaves out periods with no covered day and marks partly covered ones partial. ExportContext.data_range, the Release impact, Overview, Theme detail and Export screens all use the coverage (state.coverage). With one file the coverage equals the old first..last range, so check is unchanged. The load report warns "no file covers X to Y". Test test_gap_between_files_is_not_zero_tickets.
 - Snapshot methodology sentence about Repeat 30d had no closing full stop.
 - Timings from the review (linear): 6k rows analyze 0.33 s, 30k 1.67 s, 60k 3.36 s; workbook 0.18/0.34/0.47 s; snapshot 0.06/0.12/0.20 s; peak memory 206/387/589 MB.
+
+### S2 code quality #30
+- phase_days kept data_start/data_end after ec38f9a moved every caller to ranges=; two ways to trim the same phases. Removed the unused pair; ranges is the one input, documented with what happens without it.
+- The rewritten docstring line ran past 120 characters; rewrapped.
+- Rest of ec38f9a reviewed (coverage merge of touching ranges, as_ranges accepting one pair or a list, trend coverage, load-report gaps); lint clean, no line over 120.
 
 ## Plan and milestones
 

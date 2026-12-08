@@ -71,13 +71,12 @@ def windows_for(releases: list[dict], window_days: int | None = None) -> dict[st
 
 
 def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = 20,
-               after_days: int | None = None, data_start: dt.date | None = None,
-               data_end: dt.date | None = None, ranges: list | None = None) -> dict[str, list[dt.date]]:
+               after_days: int | None = None, ranges: list | None = None) -> dict[str, list[dt.date]]:
     """Baseline skips days inside any release window, so one rollout never inflates another's baseline.
 
-    Days outside data_start..data_end, or outside every (first, last) pair in ranges, are dropped
-    from every phase: with no export behind them they would count as zero-ticket days and skew the
-    change. A phase can then be shorter than asked, or empty.
+    Days outside every (first, last) day pair in ranges (see coverage) are dropped from every phase:
+    with no export behind them they would count as zero-ticket days and skew the change. A phase can
+    then be shorter than asked, or empty. Without ranges no day is dropped.
     """
     w = all_windows[release['name']]
     busy = {d for ws in all_windows.values() for d in ws}
@@ -88,7 +87,6 @@ def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_da
              if d not in busy][:after_n]
 
     def inside(days):
-        days = [d for d in days if (data_start is None or d >= data_start) and (data_end is None or d <= data_end)]
         return [d for d in days if any(lo <= d <= hi for lo, hi in ranges)] if ranges is not None else days
     return {'baseline': inside(base), 'window': inside(w), 'after': inside(after)}
 
