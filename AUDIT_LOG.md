@@ -84,6 +84,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 8 | 1 | 1 | 0 | no |
 | 2 | security | 8 | 0 | 0 | 0 | yes |
 | 2 | code quality | 12 | 1 | 1 | 0 | no |
+| 2 | code quality | 13 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -389,6 +390,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #12
 - ExportContext.build computed the export's first and last day twice (for start/end defaults and for data_range); computed once. The data_range field comment still said 'when full is filtered' after bugs #8 made it always set.
+
+### S2 code quality #13
+- The keys that make up 'loaded data' were listed twice (clear_cache, and the failed-load reset added in bugs #6), and the failed-load copy left built xlsx/html behind. state.forget_data with DATA_KEYS is used by both.
 
 ## Plan and milestones
 

@@ -125,11 +125,21 @@ def reanalyze() -> None:
             st.session_state['window'] = window
 
 
+DATA_KEYS = ('data', 'info', 'report', 'files', 'window', 'drill', 'xlsx', 'html')
+
+
+def forget_data() -> None:
+    """Drop the loaded data and everything derived from it (sidebar summary, built exports)."""
+    for k in DATA_KEYS:
+        st.session_state.pop(k, None)
+
+
 def clear_cache() -> None:
     if CACHE_DIR.exists():
         shutil.rmtree(CACHE_DIR)
     reset_filters()
-    for k in ('data', 'info', 'report', 'files', 'window', 'drill', 'draft_texts', 'spot', 'xlsx', 'html'):
+    forget_data()
+    for k in ('draft_texts', 'spot'):
         st.session_state.pop(k, None)
 
 

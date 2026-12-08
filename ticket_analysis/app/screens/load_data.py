@@ -94,8 +94,7 @@ def render():
             df, info, rep = state.load_and_analyze(files, rules)
         if df is None:
             # The sidebar and "Use this rules folder" read these too; none may describe the old data.
-            for k in ('data', 'info', 'report', 'files', 'window', 'drill'):
-                st.session_state.pop(k, None)
+            state.forget_data()
             _show_report(rep)
             st.stop()
         if [n for n, _ in files] != [n for n, _ in st.session_state.get('files') or []]:
