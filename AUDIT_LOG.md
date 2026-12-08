@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 91
+Current category / sweep: bugs 84
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -243,6 +243,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 82 | 7 | 7 | 0 | no |
 | 2 | code quality | 90 | 10 | 10 | 0 | no |
 | 2 | bugs | 83 | 3 | 3 | 0 | no |
+| 2 | code quality | 91 | 13 | 13 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1579,6 +1580,23 @@ Review of the bugs 61 narrowing for holes it opened.
 - Minor: a --to that is a link to a missing folder failed with "[Errno 17] File exists"; an unreadable mobile.yaml or playbook.yaml in --to was reported by file name only, which reads like the source folder. Both now name --to. Test added (fails on the old code)
 - Checked clean: check_destination with a directory, an empty file or a list as mobile.yaml in --to (refused before writing); version_as_written with anchors, binary, sets, dates, hex, octal, underscores, inf, lists and mappings; platform categories by stripped generic keys; all four CLI exports with one ticket, one Saturday ticket, no Mac tickets, every ticket unclassified, and releases before or after the data; every screen with one-day windows (first day, a Sunday, last day); Release impact with a custom date on the first data day; releases.py coverage merging, free days, per-theme breakdown summing to the excess, unmeasured releases in the ranking; load.py per-file date order, duplicates across files, coverage before the duplicate drop; metrics.py repeat flags, follow-up pairs and partial periods
 - 1,039 tests pass; check PASS; lint clean
+
+### S2 code quality #91
+- Release impact drew an empty theme chart and two empty tables, with no message, when the baseline had no day in the data (a custom date on the first data day); the bugs 83 guard covered only an empty window. It now uses breakdown's own condition and names the missing phase. Test added (fails on the old code)
+- Release impact took the custom date limits from the filtered Mac tickets, so a Location filter whose last Mac ticket was a day early replaced a saved custom date and wrote the default back. The limits come from the loaded files' coverage, as the phases do. Test added (fails on the old code)
+- convert-rules: a source themes.yaml with no version converted to None-repo with "version None" in every header and the notes; it now needs --version and writes "(none)". The refusal for a --to rule file at another version said "(version 2.10) ... (version 2.10)" for an unquoted 2.10 and "(version None)" for a file with no version line; it now says "version 2.10 unquoted, read as 2.1" or "no version" and advises adding the quoted line. README and --version help updated. Tests added (fail on the old code)
+- The workbook's "Monthly by theme" sheet did not mark partial months, unlike the weekly sheet and Theme detail, and held counts as floats (pivot_table's mean). Months now come from the plain trend with the window and coverage, with a partial column and whole-number counts. Test added (fails on the old code)
+- Repeat devices split a typed asset ID on " - " itself, so "mac-000101 -" or a tab before the dash found nothing; it uses load.split_asset. Test added (fails on the old code)
+- The five free-text columns were listed in load.TEXT_COLUMNS and privacy.FREE_TEXT_COLUMNS; load imports the privacy list. Test that they match the rule TEXT_FIELDS added
+- Repeat devices counted assets with its own nunique beside the distribution it already had, and built the follow-up pairs twice (once inside followup_matrix). followup_matrix now takes the pairs
+- Theme detail's "Low-info" tile was a count where the theme table's "Low-info" column is a share; renamed "Low-info tickets"
+- Release impact re-built release markers by hand; it uses releases.markers. "span and window" reduced to "window"
+- The escalation help text was copied in Overview and Theme detail; one state.ESCALATED_HELP
+- LoadReport.ok was used only by tests and duplicated problems(); removed, tests assert on problems()
+- The dangling --to link test matched part of the message; it matches the whole refusal
+- Docstrings: load_exports lists every case where the frame is None; phase_days says the after phase skips release windows too
+- Checked clean: _TextLoader and check_destination after bugs 83; releases.py coverage, as_ranges, free days, rounding, rank and empty breakdown columns; metrics.py trend, partial and coverage logic, repeat flags and follow-up pairs; load.py comments against the code; app and export figures that agree (Overview tiles and Summary sheet, weekly trend, theme table, follow-up matrix, tickets per asset, release ranking and Releases sheet, phase rate and ranking); workbook.py scrubbing, header, formula guard and widths; state.py VIEW_KEYS comments
+- 1,045 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -169,8 +169,8 @@ def followup_pairs(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme
                          'gap_days': (gap[keep].dt.total_seconds() / 86400).round(1)})
 
 
-def followup_matrix(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme') -> pd.DataFrame:
-    p = followup_pairs(df, days, by)
+def followup_matrix(p: pd.DataFrame) -> pd.DataFrame:
+    """Pairs from followup_pairs counted by the first ticket's group (rows) and the next one's (columns)."""
     if p.empty:
         return pd.DataFrame()
     return pd.crosstab(p['from'], p['to'])

@@ -10,13 +10,13 @@ from xml.etree.ElementTree import ParseError
 
 import pandas as pd
 
+from .privacy import FREE_TEXT_COLUMNS
 from .releases import coverage, gaps
 
 REQUIRED_COLUMNS = ['Asset', 'Number', 'Created', 'Location', 'Short description', 'Description', 'State',
                     'State reason', 'Additional comments', 'Work notes', 'Category', 'Category 3',
                     'Assignment Group', 'Close notes', 'Time to first escalation', 'Reassignment count',
                     'Reopen count']
-TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 
 
 @dataclass
@@ -36,10 +36,6 @@ class LoadReport:
     gaps: list = field(default_factory=list)       # (first, last) missing day between those ranges
     # file -> (reading, guessed) from _order_numeric_dates, for files with numeric text dates
     date_order: dict = field(default_factory=dict)
-
-    @property
-    def ok(self) -> bool:
-        return not self.missing_columns and not self.unreadable and self.rows > 0
 
     def problems(self) -> list[str]:
         out = [f'{f}: cannot be read as an .xlsx workbook ({why})' for f, why in self.unreadable.items()]
@@ -277,7 +273,7 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
             # Location keeps NA (North America); free text keeps what was written. Coded values are matched
             # exactly against the rules, so a trailing space ("Wi-Fi ") would miss its category. Asset is left
             # to split_asset: its " - " separator is how an empty ID or model is recognised.
-            if c not in TEXT_COLUMNS and c != 'Asset':
+            if c not in FREE_TEXT_COLUMNS and c != 'Asset':
                 df[c] = df[c].str.strip()
                 if c != 'Location':
                     df[c] = df[c].mask(df[c].str.lower().isin(NULL_WORDS), '')
@@ -306,8 +302,9 @@ def _unique_name(name: str, taken: list[str]) -> str:
 def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     """Load one or more exports. Each item is a path, or a (name, bytes|file-like) pair.
 
-    Returns (frame, report). The frame is None when a required column is missing in any file,
-    because analysis on a partial schema would give wrong counts without saying so.
+    Returns (frame, report). The frame is None when a file cannot be read or misses a required column,
+    because analysis on part of the data or a partial schema would give wrong counts without saying so,
+    and when no row is left to analyse; report.problems() says which.
     """
     rep = LoadReport()
     frames = []

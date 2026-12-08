@@ -273,8 +273,11 @@ def test_rule_file_version_in_the_folder_is_shown_as_written(tmp_path):
     out = tmp_path / 'out'
     out.mkdir()
     (out / 'mobile.yaml').write_text('version: 2.10\n')
-    with pytest.raises(ConversionError, match=re.escape("mobile.yaml (version 2.10); a rule file at another version")
-                       + ".*" + re.escape("set its line to version: '2.10' (quoted)")):
+    with pytest.raises(ConversionError, match=re.escape("mobile.yaml (version 2.10 unquoted, read as 2.1); a rule file")
+                       + ".*" + re.escape("give it the line version: '2.10' (quoted)")):
+        convert_folder(KIT_RULES, out, version='2.10')
+    (out / 'mobile.yaml').write_text('{}\n')
+    with pytest.raises(ConversionError, match=re.escape('mobile.yaml (no version); a rule file')):
         convert_folder(KIT_RULES, out, version='2.10')
     (out / 'mobile.yaml').write_text("version: '2.10'\n")
     convert_folder(KIT_RULES, out, version='2.10')
@@ -288,8 +291,16 @@ def test_conversion_names_the_destination_in_its_errors(tmp_path):
         convert_folder(KIT_RULES, out)
     link = tmp_path / 'gone'
     link.symlink_to(tmp_path / 'missing')
-    with pytest.raises(ConversionError, match='link to a folder that does not exist'):
+    with pytest.raises(ConversionError, match=re.escape(f'--to is a link to a folder that does not exist: {link}')):
         convert_folder(KIT_RULES, link)
+
+
+def test_source_without_a_version_needs_one_given(tmp_path):
+    src = source_copy(tmp_path, lambda d: d['themes'].pop('version'))
+    with pytest.raises(ConversionError, match=re.escape(f'themes.yaml in {src} has no version; pass --version')):
+        convert_folder(src, tmp_path / 'out')
+    convert_folder(src, tmp_path / 'out', version='site-1')
+    assert (tmp_path / 'out' / 'themes.yaml').read_text().startswith('# Converted from onsite rules version (none) ')
 
 
 def test_source_version_is_read_as_written(tmp_path):

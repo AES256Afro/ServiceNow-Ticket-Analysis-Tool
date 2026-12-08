@@ -338,6 +338,7 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
 
 # The lookback reads every loaded ticket on purpose: a repeat is about the device, and a window that
 # starts mid-month should not reset each asset's history.
+ESCALATED_HELP = 'Tickets with a value in "Time to first escalation".'
 REPEAT_HELP = M.REPEAT_DEFINITION[0].upper() + M.REPEAT_DEFINITION[1:] + '. A one-day window can still show repeats.'
 
 

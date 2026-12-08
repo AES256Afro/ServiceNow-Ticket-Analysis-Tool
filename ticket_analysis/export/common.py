@@ -186,10 +186,15 @@ class ExportContext:
             .sort_values(['theme', 'tickets'], ascending=[True, False])
         weekly = M.trend(mac, 'week', start=self.start, end=self.end, ranges=self.data_range)
         weekly['week'] = weekly['week'].dt.date
-        monthly = M.trend(mac, 'month', 'theme').pivot_table(index='month', columns='theme', values='tickets',
-                                                              fill_value=0).reset_index()
+        # Months from the plain trend, so quiet months show as 0 and partial months are marked as on the weekly sheet.
+        months = M.trend(mac, 'month', start=self.start, end=self.end, ranges=self.data_range).set_index('month')
+        monthly = (M.trend(mac, 'month', 'theme').pivot(index='month', columns='theme', values='tickets')
+                   .reindex(months.index).fillna(0).astype(int))
+        if 'partial' in months:
+            monthly['partial'] = months['partial']
+        monthly = monthly.rename_axis(index='month', columns=None).reset_index()
         monthly['month'] = monthly['month'].dt.strftime('%Y-%m')
-        fm = M.followup_matrix(mac)
+        fm = M.followup_matrix(M.followup_pairs(mac))
         kb = M.kb_table(mac)
         kb_counts = kb.groupby('article')['tickets'].sum().sort_values(ascending=False).reset_index() if len(kb) else kb
         focus = self.focus()

@@ -6,6 +6,7 @@ import plotly.express as px
 import streamlit as st
 
 from ...pipeline import metrics as M
+from ...pipeline.load import split_asset
 from .. import charts, state
 
 
@@ -46,7 +47,7 @@ def render():
         with st.expander('Exact counts'):
             state.table(dist)
     with right:
-        n_assets = d.loc[d['asset_id'] != '', 'asset_id'].nunique()
+        n_assets = int(dist['assets'].sum())
         multi = int((dist.loc[dist['tickets_per_asset'] > 1, 'assets']).sum())
         st.metric('Assets with tickets', f'{n_assets:,}')
         st.metric('Assets with more than one ticket', f'{multi:,}')
@@ -60,14 +61,14 @@ def render():
     row_asset = top.iloc[rows[0]]['asset_id'] if rows and rows[0] < len(top) else None
 
     st.subheader('Which theme follows which within 30 days')
-    fm = M.followup_matrix(d)
+    pairs = M.followup_pairs(d)
+    fm = M.followup_matrix(pairs)
     if fm.empty:
         st.info('No follow-up pairs in the current selection.')
     else:
         st.plotly_chart(charts.heatmap(fm, 'Rows: ticket theme. Columns: the same asset\'s next ticket within '
                                            '30 days.'), width='stretch')
         # Plotly heatmaps send no click selection to Streamlit, so the pairs are picked from a list instead.
-        pairs = M.followup_pairs(d)
         counts = pairs.groupby(['from', 'to']).size().sort_values(ascending=False)
         options = [None] + list(counts.index)
         saved = st.session_state.get('rd_pair_value')
@@ -96,7 +97,8 @@ def render():
                           help='Not case-sensitive; a model suffix such as " - Standard Laptop" is ignored.')
     st.session_state['rd_typed_value'] = typed
     if typed.strip():
-        asset = typed.split(' - ', 1)[0].strip().upper()  # asset IDs are stored upper-cased
+        # A placeholder such as "unknown" is kept as typed, so it finds no tickets rather than none chosen.
+        asset = split_asset(typed)[0] or typed.strip().upper()
     if asset:
         tl = d[d['asset_id'] == asset].sort_values('Created')
         if tl.empty:

@@ -147,7 +147,8 @@ def _main(argv=None):
                     help='folder with themes.yaml, tags.yaml, subthemes.yaml and releases.yaml in the onsite schema')
     cv.add_argument('--to', dest='dst', required=True, metavar='DIR',
                     help='folder for the converted rules and CONVERSION_NOTES.md')
-    cv.add_argument('--version', help='version of the converted rules (default: <source version>-repo)')
+    cv.add_argument('--version', help='version of the converted rules (default: <source version>-repo; '
+                                      'needed when the source has none)')
     cv.add_argument('--overwrite', action='store_true', help='replace converted files already in --to')
 
     for name, hlp in (('findings', 'write the findings report: top problems, proposed actions, settings to check'),

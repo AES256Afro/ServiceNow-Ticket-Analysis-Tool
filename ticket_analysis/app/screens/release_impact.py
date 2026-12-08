@@ -6,8 +6,8 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
-from ...pipeline.releases import (DEFAULT_BASELINE_DAYS, breakdown, daily_series, phase_days, rank_releases,
-                                  release_impact, release_start, round1, windows_for)
+from ...pipeline.releases import (DEFAULT_BASELINE_DAYS, breakdown, daily_series, markers, phase_days,
+                                  rank_releases, release_impact, round1, windows_for)
 from ...pipeline.rules import MAX_ROLLOUT_DAYS
 from .. import charts, state
 
@@ -42,7 +42,8 @@ def render():
     pick = c1.selectbox('Release', names, index=names.index(saved) if saved in names else 0, key='ri_pick')
     st.session_state['ri_pick_value'] = pick
     if pick == 'Custom date…':
-        lo, hi = mac['Created'].min().date(), mac['Created'].max().date()
+        # From the loaded files, not the filtered tickets, so a filter never moves the limits or the saved date.
+        lo, hi = cov[0][0], cov[-1][1]
         # A date saved against other data is not clamped onto this data's edge, which would leave no baseline.
         saved_date = st.session_state.get('ri_date_value')
         d0 = saved_date if saved_date and lo <= saved_date <= hi else max(lo, hi - dt.timedelta(days=60))
@@ -97,14 +98,13 @@ def render():
                 if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a')
 
     span = ph['baseline'] + ph['window'] + ph['after']
-    if span and ph['window']:
+    if ph['window']:
         dd = pd.DataFrame({'day': pd.to_datetime(span)})
         dd['tickets'] = [int(daily.get(d, 0)) for d in span]
         # Other releases inside the span are marked too: their window days are left out of this
         # release's baseline and after phase, which is where the line breaks.
-        others = [(release_start(r), r['name']) for r in all_rel
-                  if r['name'] != rel['name'] and span[0] <= release_start(r) <= span[-1]]
-        fig = charts.trend(dd, 'day', markers=[(release_start(rel), rel['name'])] + others,
+        others = [m for m in markers(all_rel) if m[1] != rel['name'] and span[0] <= m[0] <= span[-1]]
+        fig = charts.trend(dd, 'day', markers=markers([rel]) + others,
                            title='Mac tickets per business day')
         fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor=charts.MARK,
                       opacity=0.08, line_width=0, annotation_text='window', annotation_position='bottom left')
@@ -113,9 +113,10 @@ def render():
                    'loaded file covers.')
 
     st.subheader('Change by theme')
-    if not ph['window']:
+    if not ph['window'] or not ph['baseline']:
         # A release dated before or after the data, or inside a gap between files, still belongs in releases.yaml.
-        st.info('No day of this release\'s window falls inside the loaded data, so there is no change by theme.')
+        missing = 'window' if not ph['window'] else 'baseline'
+        st.info(f'No day of this release\'s {missing} falls inside the loaded data, so there is no change by theme.')
     else:
         bt = breakdown(mac, rel, all_rel, 'theme', base_days, data_range=cov)
         # Weekends inside the window are not counted in the excess, so the drill leaves them out too.

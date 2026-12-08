@@ -449,9 +449,11 @@ def test_release_phase_rate_matches_the_ranking():
     assert base == rank.loc[rank['name'] == pick, 'baseline_per_day'].iloc[0]
 
 
-@pytest.mark.parametrize('start', ['2032-03-02', '2030-06-03'])
-def test_release_outside_the_data_shows_no_change_by_theme(package_rules, start):
-    """A release listed before its date, or one dated before the data, has no window day to measure."""
+@pytest.mark.parametrize('start, missing', [('2032-03-02', 'window'), ('2030-06-03', 'window'),
+                                            ('2031-01-06', 'baseline')])
+def test_release_outside_the_data_shows_no_change_by_theme(package_rules, start, missing):
+    """A release listed before its date, or one dated before the data, has no window day to measure; one on the
+    first data day has no baseline."""
     from ticket_analysis.pipeline.rules import rules_from_texts
     texts = dict(package_rules.texts)
     texts['releases'] = texts['releases'].replace(
@@ -462,7 +464,9 @@ def test_release_outside_the_data_shows_no_change_by_theme(package_rules, start)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.selectbox(key='ri_pick').value == 'Release Outside'
-    assert any(i.value.startswith("No day of this release's window") for i in at.info)
+    assert any(i.value.startswith(f"No day of this release's {missing}") for i in at.info)
+    assert not at.get('plotly_chart') or all('Excess tickets by theme' not in c.proto.spec
+                                             for c in at.get('plotly_chart'))
 
 
 def test_release_chart_marks_other_release_in_its_span():
@@ -681,8 +685,30 @@ def test_saved_custom_date_outside_the_data_is_not_used():
     at.session_state['ri_date_value'] = dt.date(2000, 1, 3)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    hi = at.session_state['data'][lambda d: d['platform'] == 'macOS']['Created'].max().date()
+    hi = at.session_state['report'].coverage[-1][1]
     assert at.date_input(key='ri_date').value == hi - dt.timedelta(days=60)
+
+
+def test_filter_does_not_move_the_saved_custom_date():
+    """Site F's last Mac ticket is the day before the data ends; the date limits come from the loaded files."""
+    import datetime as dt
+    last = dt.date(2031, 12, 31)
+    at = AppTest.from_function(app_screen, args=('release_impact', {
+        'ri_pick_value': 'Custom date…', 'ri_date_value': last, 'f_Location': ['Site F']}),
+        default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.date_input(key='ri_date').value == last
+    assert at.session_state['ri_date_value'] == last
+
+
+def test_typed_asset_with_a_trimmed_model_suffix_is_found():
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
+    at.run()
+    asset = at.selectbox(key='rd_asset').options[0]
+    at.text_input(key='rd_typed').input(f'{asset.lower()} -').run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not any(i.value.startswith('No tickets for that asset') for i in at.info)
 
 
 def test_forgetting_data_forgets_screen_choices():

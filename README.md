@@ -266,7 +266,8 @@ converted, not copied in.
    does not convert over a folder holding versions saved from the app (`changelog.yaml`, `history/`), whose
    current version would be lost. It also refuses source rules it would read
    differently from the onsite tool: a theme key, theme name, tag name or sub-theme block given twice, and a
-   single value where the onsite schema has a list. Only the mobile and Windows themes leave the Mac analysis
+   single value where the onsite schema has a list. Without `--version` the new version is the source
+   `themes.yaml` version followed by `-repo`; a source with no version needs `--version`. Only the mobile and Windows themes leave the Mac analysis
    here; another theme marked out of scope stays a Mac theme, and the notes warn about it. Rule files can hold
    wording close to ticket text, so the converted rules stay onsite.
 2. Compare a run with the internal reference analysis. Write the reference counts to `local/expected.yaml`

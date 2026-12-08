@@ -23,8 +23,7 @@ def render():
     c[1].metric('Mac', f'{s["mac_tickets"]:,}')
     c[2].metric('Mac assets', f'{s["unique_mac_assets"]:,}', help='Distinct asset IDs on Mac tickets.')
     c[3].metric('Mobile', f'{s["mobile_tickets"]:,}')
-    c[4].metric('Escalated', f'{s["escalated_share"]:.1%}',
-                help='Tickets with a value in "Time to first escalation".')
+    c[4].metric('Escalated', f'{s["escalated_share"]:.1%}', help=state.ESCALATED_HELP)
     if dev:
         st.caption('Mobile by device: ' + ' · '.join(f'{k} {v}' for k, v in sorted(dev.items())))
     state.unclassified_warning()

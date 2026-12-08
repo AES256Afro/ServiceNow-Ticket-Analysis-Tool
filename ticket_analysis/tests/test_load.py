@@ -21,7 +21,6 @@ def test_missing_column_blocks_and_names_it():
     raw = pd.read_excel(EXPORT, dtype=str).drop(columns=['Close notes'])
     df, rep = load_exports([('no_close_notes.xlsx', _xlsx(raw))])
     assert df is None
-    assert not rep.ok
     assert rep.missing_columns == {'no_close_notes.xlsx': ['Close notes']}
     assert any('Close notes' in p for p in rep.problems())
 
@@ -32,7 +31,7 @@ def test_split_files_give_same_counts(example_rules, truth):
     a, b = _xlsx(raw.iloc[:half]), _xlsx(raw.iloc[half:])
     df2, rep2 = load_exports([('part_a.xlsx', a), ('part_b.xlsx', b)])
     df1, _ = load_exports([str(EXPORT)])
-    assert rep2.ok and rep2.rows == len(raw)
+    assert not rep2.problems() and rep2.rows == len(raw)
     assert rep2.rows_per_file == {'part_a.xlsx': half, 'part_b.xlsx': len(raw) - half}
     assert df2['source_file'].value_counts().to_dict() == {'part_a.xlsx': half, 'part_b.xlsx': len(raw) - half}
     out1, info1 = analyze(df1, example_rules)
@@ -65,8 +64,7 @@ def test_asset_split(raw):
 def test_unreadable_file_is_reported_not_raised():
     df, rep = load_exports([('notes.xlsx', b'this is a text file renamed to xlsx')])
     assert df is None
-    assert not rep.ok
-    assert rep.problems() and rep.problems()[0].startswith('notes.xlsx: cannot be read')
+    assert rep.problems()[0].startswith('notes.xlsx: cannot be read')
 
 
 def test_mixed_and_offset_dates_and_blank_numbers():
@@ -151,7 +149,7 @@ def test_excel_serial_dates_and_blank_rows():
     raw['Created'] = ['46000.33', '46001', '46002.5', '46003.75', '46004']
     blank = pd.DataFrame([[None] * len(raw.columns)] * 3, columns=raw.columns)
     df, rep = load_exports([('serial.xlsx', _xlsx(pd.concat([raw.iloc[:2], blank, raw.iloc[2:]])))])
-    assert rep.ok and rep.rows == 5 and rep.unparsed_dates == 0
+    assert not rep.problems() and rep.rows == 5 and rep.unparsed_dates == 0
     assert rep.rows_per_file == {'serial.xlsx': 5}
     assert df['Created'].iloc[0] == pd.Timestamp('2025-12-09 07:55:12')
 
@@ -206,6 +204,26 @@ def test_gap_between_files_is_not_zero_tickets(example_rules):
     weekly = ExportContext.build(out, info, example_rules).aggregate_tables()['Weekly trend']
     weeks = pd.to_datetime(weekly['week'])
     assert not ((weeks > '2031-04-07') & (weeks < '2031-09-22')).any()
+
+
+def test_monthly_sheet_marks_partial_months_and_counts_whole_tickets(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.pipeline.releases import coverage
+    out, info = analyzed
+    ctx = ExportContext.build(out, info, package_rules, start='2031-03-15', end='2031-05-10',
+                              data_range=coverage(out))
+    monthly = ctx.aggregate_tables()['Monthly by theme']
+    assert monthly['month'].tolist() == ['2031-03', '2031-04', '2031-05']
+    assert monthly['partial'].tolist() == [True, False, True]
+    themes = monthly.drop(columns=['month', 'partial'])
+    assert all(pd.api.types.is_integer_dtype(t) for t in themes.dtypes)
+    assert themes.to_numpy().sum() == len(ctx.mac)
+
+
+def test_free_text_columns_are_the_rule_text_fields():
+    from ticket_analysis.pipeline.privacy import FREE_TEXT_COLUMNS
+    from ticket_analysis.pipeline.rules import TEXT_FIELDS
+    assert set(FREE_TEXT_COLUMNS) == set(TEXT_FIELDS)
 
 
 def _split_load(raw, before, after_from, rules):
@@ -314,7 +332,7 @@ def test_repeated_optional_column_keeps_first_copy():
     df['Notes'] = 'a'
     df['Notes '] = 'b'
     out, rep = load_exports([('notes.xlsx', _xlsx(df))])
-    assert rep.ok and (out['Notes'] == 'a').all()
+    assert not rep.problems() and (out['Notes'] == 'a').all()
 
 
 @pytest.mark.parametrize('value', ['14:30', '9:15 AM', 'now', '2031', 'March 2031', 'Dec 9', '-5', '12:00:00',
@@ -427,7 +445,7 @@ def test_export_column_named_like_a_derived_flag_is_dropped():
     raw = _small()
     raw['repeat_30d'] = 'False'
     df, rep = load_exports([('extra.xlsx', _xlsx(raw))])
-    assert rep.ok and 'repeat_30d' not in df
+    assert not rep.problems() and 'repeat_30d' not in df
 
 
 def test_two_unreadable_files_with_one_name_get_a_line_each():

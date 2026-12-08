@@ -116,7 +116,8 @@ _TextLoader.yaml_implicit_resolvers = {
 def version_as_written(path: Path) -> str:
     """The version line's value as text, on one line. Read as YAML it would be a number for 2.10, which becomes
     2.1. Called after the file has been read with read_mapping, so it is known to parse."""
-    return ' '.join(str(yaml.load(_read_rule_file(path), Loader=_TextLoader).get('version')).split())
+    value = yaml.load(_read_rule_file(path), Loader=_TextLoader).get('version')
+    return '' if value is None else ' '.join(str(value).split())
 
 
 def load(src: Path) -> dict:
@@ -397,14 +398,22 @@ def check_destination(src: Path, dst: Path, version: str, overwrite: bool) -> No
             continue
         try:
             # Compared as the rule check reads it (2.10 unquoted is 2.1), shown as written.
-            if str(read_mapping(f).get('version')) != version:
-                stale.append(f'{f.name} (version {version_as_written(f)})')
+            read = str(read_mapping(f).get('version'))
+            if read != version:
+                written = version_as_written(f)
+                if not written:
+                    shown = 'no version'
+                elif written == version:
+                    shown = f'version {written} unquoted, read as {read}'
+                else:
+                    shown = f'version {written}'
+                stale.append(f'{f.name} ({shown})')
         except RulesError as e:
             raise ConversionError(f'--to {dst}: {e}') from None
     if stale:
         raise ConversionError(f'{dst} holds {", ".join(stale)}; a rule file at another version stops the folder '
-                              f'loading with the converted files (version {version}). Move each one out or set its '
-                              f"line to version: '{version}' (quoted), or pick a new folder")
+                              f'loading with the converted files (version {version}). Move each one out or give it '
+                              f"the line version: '{version}' (quoted), or pick a new folder")
     taken = [n for n in names if (dst / n).exists()]
     if taken and not overwrite:
         raise ConversionError(f'{dst} already holds {", ".join(taken)}; pick a new folder or pass --overwrite')
@@ -420,6 +429,8 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
     src, dst = Path(src), Path(dst)
     docs = load(src)
     src_version = version_as_written(src / 'themes.yaml')
+    if not src_version and not version:
+        raise ConversionError(f'themes.yaml in {src} has no version; pass --version')
     # The characters the rule check accepts, starting with one it accepts first.
     version = version or re.sub(r'^\W+', '', re.sub(r'[^\w.-]', '-', f'{src_version}-repo'))
     if not VERSION_RE.fullmatch(version):
@@ -427,6 +438,7 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
     notes = Notes()
     out = convert(docs, version, notes)
     check_destination(src, dst, version, overwrite)
+    src_version = src_version or '(none)'
     header = f'# Converted from onsite rules version {src_version} by `{COMMAND}`. See {NOTES_FILE}.\n'
     texts = {n: dump(doc, header) for n, doc in out.items()}
     dst.mkdir(parents=True, exist_ok=True)

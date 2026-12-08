@@ -84,7 +84,8 @@ def windows_for(releases: list[dict], window_days: int | None = None) -> dict[st
 
 def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_days: int = DEFAULT_BASELINE_DAYS,
                after_days: int | None = None, ranges: list | None = None) -> dict[str, list[dt.date]]:
-    """Baseline skips days inside any release window, so one rollout never inflates another's baseline.
+    """Baseline and after phases skip days inside any release window, so one rollout never inflates another's
+    baseline.
 
     Days outside every (first, last) day pair in ranges (see coverage) are dropped from every phase:
     with no export behind them they would count as zero-ticket days and skew the change. A phase can
