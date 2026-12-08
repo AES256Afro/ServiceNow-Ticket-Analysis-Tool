@@ -409,3 +409,15 @@ def test_day_first_dates_load_into_their_month_and_a_guess_is_reported():
     _, rep = load_exports([('us.xlsx', _xlsx(raw))])
     assert rep.date_order == {'us.xlsx': ('mdy', True)}
     assert any('read month first; no day above 12' in w for w in rep.warnings())
+
+
+def test_two_digit_years_are_named_in_the_dropped_date_message():
+    raw = _small()
+    raw.loc[0, 'Created'] = '05/01/31 10:00'
+    raw.loc[1, 'Created'] = 'Mon 05/01/31'
+    _, rep = load_exports([('short_year.xlsx', _xlsx(raw))])
+    assert rep.unparsed_dates == 2 and rep.short_year_dates == 2
+    assert any('2 with a two-digit year' in w for w in rep.warnings())
+    raw['Created'] = '05/01/31'
+    _, rep = load_exports([('all_short.xlsx', _xlsx(raw))])
+    assert any('two-digit year' in p for p in rep.problems())

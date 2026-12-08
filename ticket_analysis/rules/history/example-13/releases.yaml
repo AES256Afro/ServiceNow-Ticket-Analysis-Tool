@@ -1,0 +1,7 @@
+# Release or change events to measure. For real data, list your own advisories here.
+version: 'example-13'
+releases:
+  - {name: Release Alpha,                start: 2031-02-11, rollout_business_days: 8}
+  - {name: Release Bravo,                start: 2031-05-13, rollout_business_days: 9}
+  - {name: Configuration Change Charlie, start: 2031-11-04, rollout_business_days: 7}
+update_sensitive_themes: [FileVault recovery & password sync, macOS updates & compliance, 'Keychain, SSO & certificates']

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 71
+Current category / sweep: code quality 79
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -213,6 +213,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 77 | 9 | 9 | 0 | no |
 | 2 | bugs | 70 | 17 | 17 | 0 | no |
 | 2 | code quality | 78 | 9 | 9 | 0 | no |
+| 2 | bugs | 71 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1329,6 +1330,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - classify_one helper moved to conftest.py and shared by test_pipeline and the corpus
 - README Tests section names the corpus and its scope
 - 0 synthetic ticket changes; 828 tests pass; check PASS
+
+### S2 bugs #71
+- Rules example-14 (8 misfiles from 126 hand-written titles): office the place no longer M365; login/lock screen is account not hardware, locked out/lockout count; status bar/light/icon and bare 'the status' not follow-ups; 'any updates' a follow-up only at the start or before on/for/?; status of my battery/FileVault/disk excluded in every status form (sweep 78's first-branch exclusion repeated ' of' and never fired); memory/camera/CF card readers are hardware; patch cables/panels/cords are network; updated password/phone and 'name update' not macOS updates; mobile compliance takes jailbroken
+- Two-digit-year Created dates are named in the dropped-date warning and problem line (LoadReport.short_year_dates)
+- 30 corpus cases and one load test added
+- Reviewer wrote three synthetic analysis pickles into the gitignored .cache (wrong env var name); removed; prune_cache may have dropped earlier cached runs, which recompute on next load
+- No crashes found on one-ticket, one-day, one-theme, mobile-only or blank-column exports
+- 0 synthetic ticket changes; 858 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

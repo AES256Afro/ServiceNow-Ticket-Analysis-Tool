@@ -29,6 +29,7 @@ class LoadReport:
     date_min: pd.Timestamp | None = None
     date_max: pd.Timestamp | None = None
     unparsed_dates: int = 0
+    short_year_dates: int = 0                      # of unparsed_dates, written with a two-digit year
     duplicate_numbers: list[str] = field(default_factory=list)
     rows_without_asset: int = 0
     coverage: list = field(default_factory=list)   # (first, last) day ranges the files cover, see releases.coverage
@@ -46,7 +47,7 @@ class LoadReport:
                 for f, cols in self.missing_columns.items()]
         if self.rows == 0 and not self.missing_columns and not self.unreadable:
             out.append(f'no rows loaded: all {self.unparsed_dates} row(s) have an unreadable Created date'
-                       if self.unparsed_dates else 'no rows loaded')
+                       f'{self._short_year_hint()}' if self.unparsed_dates else 'no rows loaded')
         return out
 
     def warnings(self) -> list[str]:
@@ -67,8 +68,15 @@ class LoadReport:
             out.append(f'{self.rows_without_asset} row(s) have no asset')
         # With no rows left the problem line already says why.
         if self.unparsed_dates and self.rows:
-            out.append(f'{self.unparsed_dates} row(s) have an unreadable Created date and were dropped')
+            out.append(f'{self.unparsed_dates} row(s) have an unreadable Created date and were dropped'
+                       f'{self._short_year_hint()}')
         return out
+
+    def _short_year_hint(self) -> str:
+        # 05/01/31 could be 1931 or 2031, so the loader does not guess a century; say what to change.
+        if not self.short_year_dates:
+            return ''
+        return f' ({self.short_year_dates} with a two-digit year; write the year in full, as in 05/01/2031)'
 
 
 OLE_MAGIC = bytes.fromhex('D0CF11E0A1B11AE1')  # compound file: encrypted .xlsx or legacy .xls
@@ -158,6 +166,7 @@ FULL_DATE = re.compile(
 # before whitespace, T or a comma so the time stays. A leading weekday (Mon 05/01/2031) is dropped with the rewrite.
 _NUMERIC_DATE = re.compile(r'^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?'
                            r'(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?=$|[\sT,])', re.IGNORECASE)
+_SHORT_YEAR_DATE = re.compile(r'^\s*(?:[a-z]+\.?,?\s+)?\d{1,2}[-/.]\d{1,2}[-/.]\d{2}(?!\d)', re.IGNORECASE)
 EARLIEST, LATEST = pd.Timestamp('1990-01-01'), pd.Timestamp('2100-12-31 23:59:59')
 
 
@@ -319,8 +328,11 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
         frames.append(raw)
     if rep.missing_columns or rep.unreadable or not frames:
         return None, rep
-    df = normalize(pd.concat(frames, ignore_index=True))
+    combined = pd.concat(frames, ignore_index=True)
+    short_year = combined['Created'].astype(str).str.match(_SHORT_YEAR_DATE)
+    df = normalize(combined)
     rep.unparsed_dates = int(df['Created'].isna().sum())
+    rep.short_year_dates = int((df['Created'].isna() & short_year.reindex(df.index, fill_value=False)).sum())
     df = df[df['Created'].notna()]
     rep.coverage = coverage(df)
     rep.gaps = gaps(rep.coverage)
