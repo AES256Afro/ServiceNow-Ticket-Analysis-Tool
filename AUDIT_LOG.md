@@ -6,6 +6,11 @@ Verification for every batch: `python -m compileall -q ticket_analysis scripts`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
 the session's permission classifier, so lint is limited to compileall plus the tests (see Blocked).
 
+## Push hold (owner rule, 2026-12-08)
+`main` is not pushed, tagged or released again until the audit has finished, unless the owner says otherwise at the
+time. `main` was pushed once at 9170e45 on owner instruction (aa094cf..9170e45); every commit after that stays local.
+Sweep commits, merges into the local `main` and log updates go on as before.
+
 ## Stage checklist
 - [x] Stage 1 Design and usability: 36 sweeps. Design and function ran 10 each; quality of life retired at #9, usability at #9 (3 clean in a row).
 - [ ] Stage 2 Code, bug and security audit
