@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 77
+Current category / sweep: bugs 78
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -225,6 +225,8 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 83 | 12 | 12 | 0 | no |
 | 2 | bugs | 76 | 3 | 3 | 0 | no |
 | 2 | code quality | 84 | 10 | 10 | 0 | no |
+| 2 | bugs | 77 | 3 | 3 | 0 | no |
+| 2 | code quality | 85 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1435,6 +1437,21 @@ Review of the bugs 61 narrowing for holes it opened.
 - charts.py: unused color branch of trend() removed; gap breaking moved to _break_at_gaps; BAR and MARK come from the snapshot module so app and page share a palette; the two inline greys are named
 - test_privacy_exports.py: 28 local imports that repeated module-level ones removed
 - 879 tests pass; check PASS
+
+### S2 bugs #77
+- Release impact: Streamlit drops the state of widgets a screen does not draw, so a drill to the explorer and back reset the release pick, its window length, and the custom date and label; each keeps a *_value copy that seeds the widget (window lengths per release). Repeat devices' platform radio reset to macOS the same way; same fix. App test added (fails on the old code)
+- Sidebar: it is drawn before the page, so in the run that loaded new data, switched rules folders or failed a load it described the previous data and rules; each outcome now reruns (a failed load's report survives the rerun). App test added (fails on the old code)
+- load.py: two unreadable files with the same name gave one problem line; the (n) renaming now applies to unreadable files too (_unique_name). Test added
+- Checked clean: the code quality 84 refactor changed no output beyond its two intended lines (12 snapshot scenarios diffed, 1,200 random line_chart and hbar inputs, 150 trend figures); no import cycle; explorer drill counts, literal search, CSV rows; theme detail after a rules save; duplicate, non-xlsx, empty and OLE uploads
+- 882 tests pass; check PASS
+
+### S2 code quality #85
+- Theme detail's interval radio and Repeat devices' asset pick and typed asset ID reset after a drill to the explorer (the Repeat devices drill is the one users come back from); each keeps a copy now. The asset box stays unkeyed so a selected table row still redraws it with that asset. Drill test extended (fails on the old screens)
+- Release impact: one comment names every copy (ri_*_value, ri_win_values) and what the export reads; the custom label copy keeps the raw text so a cleared label stays cleared; 14 int() casts around number_input values dropped
+- DEFAULT_BASELINE_DAYS in pipeline/releases.py replaces the 20 written in releases.py (3), export/common.py (2), the Release impact screen and the Export screen
+- export.py: three plain bordered containers instead of a list left from the old column layout; load_data docstring no longer claims a window picker
+- test_app.py: _screen reads an optional _screen key, replacing the duplicate _screen_from_state helper
+- 882 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -25,6 +25,8 @@ def _screen(name, filters=None):
         st.session_state.update(filters)
     st.session_state['pages'] = {}
     state.sidebar_filters(st.session_state['data'])
+    # A test can switch screens within one session by setting _screen.
+    name = st.session_state.get('_screen', name)
     importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
 
 
@@ -522,3 +524,50 @@ def test_hand_written_version_line_is_not_a_draft_change():
     edited = live.texts['tags'].replace(f"version: '{live.version}'", f'version: {live.version}  # hand edit')
     rules = dataclasses.replace(live, texts={**live.texts, 'tags': edited})
     assert _changed(dict(live.texts), rules) == []
+
+
+def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at.run()
+    second = at.selectbox(key='ri_pick').options[1]
+    at.selectbox(key='ri_pick').select(second).run()
+    at.number_input(key=f'ri_win_{second}').set_value(4).run()
+
+    def visit(name):
+        at.session_state['_screen'] = name
+        at.run()
+        assert not at.exception, [e.value for e in at.exception]
+
+    visit('explorer')
+    visit('release_impact')
+    assert at.selectbox(key='ri_pick').value == second
+    assert at.number_input(key=f'ri_win_{second}').value == 4
+    visit('repeat_devices')
+    at.radio(key='rd_plat').set_value('All').run()
+    asset_box = next(s for s in at.selectbox if s.label.startswith('Asset'))
+    second_asset = asset_box.options[1]
+    asset_box.select(second_asset).run()
+    at.text_input(key='rd_typed').input('mac-00001').run()
+    visit('explorer')
+    visit('repeat_devices')
+    assert at.radio(key='rd_plat').value == 'All'
+    assert next(s for s in at.selectbox if s.label.startswith('Asset')).value == second_asset
+    assert at.text_input(key='rd_typed').value == 'mac-00001'
+    visit('theme_detail')
+    at.radio(key='td_freq').set_value('month').run()
+    visit('explorer')
+    visit('theme_detail')
+    assert at.radio(key='td_freq').value == 'month'
+
+
+def test_sidebar_describes_the_data_loaded_in_this_run():
+    from ticket_analysis.pipeline.run import RunInfo
+    at = AppTest.from_file('../app/streamlit_app.py', default_timeout=60)
+    at.session_state['info'] = RunInfo(rules_version='old-1', rows=1000, template_lines=0, template_lines_removed=0,
+                                       seconds=0.0)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    line = next(c.value for c in at.sidebar.caption if 'tickets loaded' in c.value)
+    assert '6,000 tickets loaded' in line and 'old-1' not in line

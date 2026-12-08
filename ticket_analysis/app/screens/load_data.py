@@ -1,4 +1,4 @@
-"""Screen 1: load one or more exports, validate, pick the window and rules."""
+"""Screen 1: load one or more exports, validate, pick the rules folder."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -47,6 +47,8 @@ def render():
     st.title('Load data')
     if st.session_state.get('ld_flash'):
         st.success(st.session_state.pop('ld_flash'))
+    if st.session_state.get('ld_failed_report'):
+        _show_report(st.session_state.pop('ld_failed_report'))
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
     # Button states are known before the buttons render, so the guide hides in the run that loads data.
     loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last'))
@@ -68,8 +70,11 @@ def render():
                 # A draft from the previous folder would show as changes against the new rules.
                 st.session_state.pop('draft_texts', None)
                 state.reanalyze()
-                st.success(f'Loaded rules version {st.session_state["rules"].version} from `{d}`'
-                           + ('; loaded data was classified again.' if state.data() is not None else '.'))
+                st.session_state['ld_flash'] = (f'Loaded rules version {st.session_state["rules"].version} from `{d}`'
+                                                + ('; loaded data was classified again.' if state.data() is not None
+                                                   else '.'))
+                # The sidebar was drawn before this screen and still names the old rules version.
+                st.rerun()
             except (RulesError, OSError) as e:
                 st.error(str(e))
         if Path(d) != DEFAULT_RULES_DIR:
@@ -99,15 +104,17 @@ def render():
     if files:
         with st.spinner('Loading and classifying…'):
             df, info, rep = state.load_and_analyze(files, rules)
+        # The sidebar is drawn before this screen, so it still describes the old data; each outcome reruns.
         if df is None:
             # The sidebar and "Use this rules folder" read these too; none may describe the old data.
             state.forget_data()
-            _show_report(rep)
-            st.stop()
+            st.session_state['ld_failed_report'] = rep
+            st.rerun()
         if [n for n, _ in files] != [n for n, _ in st.session_state.get('files') or []]:
             state.reset_filters()  # sites, groups and models from other files may not exist here
         state.set_data(df, info, rep, files)
         state.remember_files(files)
+        st.rerun()
 
     if state.data() is not None:
         st.subheader('Validation summary')

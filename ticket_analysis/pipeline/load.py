@@ -296,6 +296,13 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _unique_name(name: str, taken: list[str]) -> str:
+    # Two uploads may share a name (same file name from different folders); keep them apart.
+    if name not in taken:
+        return name
+    return next(f'{name} ({i})' for i in range(2, len(taken) + 3) if f'{name} ({i})' not in taken)
+
+
 def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     """Load one or more exports. Each item is a path, or a (name, bytes|file-like) pair.
 
@@ -311,14 +318,13 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
             raw, name = read_export(src, name)
         except (ValueError, OSError, KeyError, zipfile.BadZipFile) as e:
             # A renamed CSV or a damaged file should be named in the report, not crash the screen.
+            shown = _unique_name(shown, rep.files)
             rep.files.append(shown)
             # openpyxl reports a zip without a workbook part (a renamed .docx) as a bare KeyError.
             why = 'a zip file, not an Excel workbook' if isinstance(e, KeyError) else str(e).splitlines()[0][:200]
             rep.unreadable[shown] = why
             continue
-        if name in rep.files:
-            # Two uploads may share a name (same file name from different folders); keep them apart.
-            name = next(f'{name} ({i})' for i in range(2, len(rep.files) + 3) if f'{name} ({i})' not in rep.files)
+        name = _unique_name(name, rep.files)
         rep.files.append(name)
         rep.rows_per_file[name] = len(raw)
         missing = [c for c in REQUIRED_COLUMNS if c not in raw.columns]

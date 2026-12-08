@@ -13,7 +13,11 @@ def render():
     st.title('Repeat devices')
     st.caption('The asset ID stands in for the user, because exports have no caller column.')
     df = state.filtered()
-    platform = st.radio('Platform', ['macOS', 'All'], horizontal=True, key='rd_plat')
+    # A copy outside the widget, so a drill to the explorer and back keeps the choice.
+    choices = ['macOS', 'All']
+    platform = st.radio('Platform', choices, horizontal=True, key='rd_plat',
+                        index=choices.index(st.session_state.get('rd_plat_value', 'macOS')))
+    st.session_state['rd_plat_value'] = platform
     d = df if platform == 'All' else df[df['platform'] == 'macOS']
     if d.empty:
         if platform == 'macOS' and not df.empty:
@@ -68,11 +72,15 @@ def render():
 
     st.subheader('Ticket timeline for one asset')
     assets = top['asset_id'].tolist()
-    pre = top.iloc[sel_rows[0]]['asset_id'] if sel_rows else None
+    # A selected row picks the asset; otherwise the last pick comes back after a drill to the explorer.
+    # Unkeyed on purpose: a new index (another row selected) has to redraw the box with that asset.
+    pre = top.iloc[sel_rows[0]]['asset_id'] if sel_rows else st.session_state.get('rd_asset_value')
     asset = st.selectbox('Asset (top assets; select a row above to pick one)', assets,
                          index=assets.index(pre) if pre in assets else 0) if assets else None
-    typed = st.text_input('…or type any asset ID', help='Not case-sensitive; a model suffix such as '
-                          '" - Standard Laptop" is ignored.')
+    st.session_state['rd_asset_value'] = asset
+    typed = st.text_input('…or type any asset ID', value=st.session_state.get('rd_typed_value', ''), key='rd_typed',
+                          help='Not case-sensitive; a model suffix such as " - Standard Laptop" is ignored.')
+    st.session_state['rd_typed_value'] = typed
     if typed.strip():
         asset = typed.split(' - ', 1)[0].strip().upper()  # asset IDs are stored upper-cased
     if asset:

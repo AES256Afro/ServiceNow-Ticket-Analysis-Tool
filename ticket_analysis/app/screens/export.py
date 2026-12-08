@@ -9,6 +9,7 @@ from ...export.methodology import methodology_note
 from ...export.static_html import SnapshotPrivacyError, build_snapshot
 from ...export.workbook import build_workbook
 from ...pipeline import focus as F
+from ...pipeline.releases import DEFAULT_BASELINE_DAYS
 from .. import state
 from . import focus as focus_screen
 
@@ -21,7 +22,7 @@ def render():
     # release baselines can still reach before it.
     base = state.filtered(full, use_window=False)
     ctx = ExportContext.build(base, st.session_state['info'], state.current_rules(), s, e,
-                              baseline_days=int(st.session_state.get('ri_base_value', 20)),
+                              baseline_days=st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS),
                               after_days=st.session_state.get('ri_after_value'),
                               filters=state.active_filters(),
                               data_range=state.coverage(),
@@ -47,8 +48,7 @@ def render():
             st.session_state.pop(k, None)
 
     # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
-    c = [st.container(border=True) for _ in range(4)]
-    with c[0]:
+    with st.container(border=True):
         st.markdown('#### Findings report')
         st.caption('The Focus list as a document: evidence, proposed actions with the security requirement each '
                    'must keep and its reference, and settings of our own to check. Markdown, aggregates only.')
@@ -64,7 +64,7 @@ def render():
                                f'ticket_findings_{stamp}.md', 'text/markdown')
             with st.expander('Findings preview'):
                 st.markdown(st.session_state['findings'])
-    with c[1]:
+    with st.container(border=True):
         st.markdown('#### Workbook')
         st.caption('Every table as a sheet. Text cells scrubbed. Includes asset IDs; keep it internal.')
         if st.button('Build workbook'):
@@ -73,7 +73,7 @@ def render():
         if st.session_state.get('xlsx'):
             st.download_button('Download workbook', st.session_state['xlsx'], f'ticket_analysis_{stamp}.xlsx',
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    with c[2]:
+    with st.container(border=True):
         st.markdown('#### Static snapshot')
         st.caption('Read-only HTML, aggregates only: no ticket text, incident numbers or asset IDs. Works offline.')
         if st.button('Build snapshot'):
@@ -86,7 +86,7 @@ def render():
         if st.session_state.get('html'):
             st.download_button('Download snapshot', st.session_state['html'].encode(), f'ticket_snapshot_{stamp}.html',
                                'text/html')
-    with c[3]:
+    with st.container(border=True):
         st.markdown('#### Methodology note')
         st.caption('Rules version, data window and source files.')
         note = methodology_note(ctx)

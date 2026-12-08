@@ -6,8 +6,8 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
-from ...pipeline.releases import (breakdown, daily_series, phase_days, rank_releases, release_impact, release_start,
-                                  round1, windows_for)
+from ...pipeline.releases import (DEFAULT_BASELINE_DAYS, breakdown, daily_series, phase_days, rank_releases,
+                                  release_impact, release_start, round1, windows_for)
 from ...pipeline.rules import MAX_ROLLOUT_DAYS
 from .. import charts, state
 
@@ -29,36 +29,46 @@ def render():
 
     c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     names = [r['name'] for r in configured] + ['Custom date…']
-    pick = c1.selectbox('Release', names)
+    # Streamlit drops the state of widgets a screen does not draw, so a drill to the explorer and back would
+    # reset every choice here. Each one keeps a copy that seeds the widget when it is drawn again: ri_*_value,
+    # and ri_win_values for the window length of each release. The export reads ri_base_value and ri_after_value.
+    saved = st.session_state.get('ri_pick_value')
+    pick = c1.selectbox('Release', names, index=names.index(saved) if saved in names else 0, key='ri_pick')
+    st.session_state['ri_pick_value'] = pick
     if pick == 'Custom date…':
         lo, hi = mac['Created'].min().date(), mac['Created'].max().date()
-        d = c1.date_input('Release or change date', value=max(lo, hi - dt.timedelta(days=60)), min_value=lo,
-                          max_value=hi)
-        cname = c1.text_input('Label', value='Custom change').strip() or 'Custom change'
+        d0 = st.session_state.get('ri_date_value') or max(lo, hi - dt.timedelta(days=60))
+        d = c1.date_input('Release or change date', value=min(max(d0, lo), hi), min_value=lo, max_value=hi,
+                          key='ri_date')
+        st.session_state['ri_date_value'] = d
+        label = c1.text_input('Label', value=st.session_state.get('ri_label_value', 'Custom change'), key='ri_label')
+        st.session_state['ri_label_value'] = label
+        cname = label.strip() or 'Custom change'
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)
-    # Widget state is dropped on screens that do not draw the widget, so the export reads a copy.
-    baseline_days = c2.number_input('Baseline business days', 5, 60, int(st.session_state.get('ri_base_value', 20)),
-                                    key='ri_base')
-    st.session_state['ri_base_value'] = int(baseline_days)
+    baseline_days = c2.number_input('Baseline business days', 5, 60,
+                                    st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS), key='ri_base')
+    st.session_state['ri_base_value'] = baseline_days
     # Keyed per release: one shared key kept the previous release's length after switching.
-    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS, int(rel['rollout_business_days']),
-                                  key=f'ri_win_{pick}')
+    win_values = st.session_state.setdefault('ri_win_values', {})
+    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS,
+                                  int(win_values.get(pick, rel['rollout_business_days'])), key=f'ri_win_{pick}')
+    win_values[pick] = window_days
     after_days = c4.number_input('After business days', 0, 60,
-                                 int(st.session_state.get('ri_after_value', baseline_days)), key='ri_after')
-    st.session_state['ri_after_value'] = int(after_days)
+                                 st.session_state.get('ri_after_value', baseline_days), key='ri_after')
+    st.session_state['ri_after_value'] = after_days
 
-    rel = {**rel, 'rollout_business_days': int(window_days)}
+    rel = {**rel, 'rollout_business_days': window_days}
     all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
-    imp = release_impact(mac, all_rel, int(baseline_days), None, int(after_days), data_range=cov)
+    imp = release_impact(mac, all_rel, baseline_days, None, after_days, data_range=cov)
     me = imp[imp['name'] == rel['name']].iloc[0]
 
     st.subheader('Phase comparison')
     wins = windows_for(all_rel)
-    ph = phase_days(rel, wins, int(baseline_days), int(after_days), ranges=cov)
-    if len(ph['baseline']) < int(baseline_days):
-        st.warning(f'Only {len(ph["baseline"])} of {int(baseline_days)} baseline business days fall inside the '
+    ph = phase_days(rel, wins, baseline_days, after_days, ranges=cov)
+    if len(ph['baseline']) < baseline_days:
+        st.warning(f'Only {len(ph["baseline"])} of {baseline_days} baseline business days fall inside the '
                    'loaded data, so the baseline is short' + (' and the comparison is not possible.'
                                                                if not ph['baseline'] else '.'))
     daily = daily_series(mac)
@@ -94,7 +104,7 @@ def render():
                    'loaded file covers.')
 
     st.subheader('Change by theme')
-    bt = breakdown(mac, rel, all_rel, 'theme', int(baseline_days), data_range=cov)
+    bt = breakdown(mac, rel, all_rel, 'theme', baseline_days, data_range=cov)
     ev = st.plotly_chart(charts.hbar(bt.head(15), 'theme', 'excess_tickets', 'Excess tickets by theme (click for tickets)',
                                      '{:+,.0f}', diverging=True), on_select='rerun', selection_mode='points', key='ri_theme',
                          width='stretch')
@@ -105,14 +115,14 @@ def render():
                     platform='macOS', business_days=True)
     state.table(bt)
     with st.expander('Change by sub-theme'):
-        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], int(baseline_days),
+        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], baseline_days,
                               data_range=cov))
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '
                'ranked by excess tickets. Equal excess shares a rank. A release whose baseline or window has no '
                'days in the loaded data has no excess and is listed last without a rank.')
-    rank = (rank_releases(release_impact(mac, configured, int(baseline_days), None, int(after_days),
+    rank = (rank_releases(release_impact(mac, configured, baseline_days, None, after_days,
                                          data_range=cov))
             if configured else pd.DataFrame())
     state.table(rank)
