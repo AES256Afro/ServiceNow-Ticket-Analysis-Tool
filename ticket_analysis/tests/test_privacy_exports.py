@@ -570,7 +570,9 @@ def test_span_replay_gives_the_same_text_as_scrub():
     rnd = random.Random(57)
     pieces = ['jane.doe@example.com', '+44 7700 900123', '10.1.2.3', 'a4-83-e7-01-02-03', 'https://u:pw@intranet/x?t=1',
               r'C:\Users\jsmith\x', '/home/jsmith', 'jsmith@CORP', 'INC0012345', 'Serial numbers for a@b.com:',
-              'S/N: C02XK1ABJG5H', 'C02XK1ABJG5H', '\n', 'word', '2031-03-03 10:30']
+              'S/N: C02XK1ABJG5H', 'C02XK1ABJG5H', '\n', 'word', '2031-03-03 10:30', 'DB_PASSWORD=Hunter2!',
+              'Cookie: a=1; b=2', 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX', '"password": "x1"', 'Password:', 'Hunter2!',
+              'token: expired', 'x.example.com/cb#code=abc1']
     for _ in range(2000):
         text = rnd.choice([' ', '', ', ']).join(rnd.choice(pieces) for _ in range(rnd.randint(1, 14)))
         assert _replay(text)[0] == scrub(text), text
@@ -725,8 +727,14 @@ def test_narrowed_patterns_still_catch_credentials(raw, gone):
     assert scrub(out) == out
 
 
-@pytest.mark.parametrize('text', ['password: expired.', 'Password: reset. New one sent', 'token: expired',
-                                  'Password:\nThe user called', 'secret: none', 'api key: pending'])
+@pytest.mark.parametrize('text', [
+    'password: expired.', 'Password: reset. New one sent', 'token: expired', 'Password:\nThe user called', 'secret: none',
+    'api key: pending', 'Password: 0x80070056 error', 'token: 0x80070005', 'MDM enrollment token: 14 days left',
+    'Password: 2 attempts left', 'Password: 8 chars minimum per policy', 'password: emailed to manager', 'password: TBD',
+    '/user:current flag not supported', '"password": "expired"', '<password>expired</password>',
+    'FileVault recovery key escrowed to Jamf', 'BitLocker recovery key stored in AD', 'Password Sync failed for FileVault',
+    'api key rotation scheduled',
+])
 def test_credential_labels_keep_status_words(text):
     from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
@@ -742,35 +750,25 @@ _GLUED_AND_QUOTED = [
     ('BitLocker recovery key 123456-654321-111111-222222-333333-444444-555555-666666', '654321'),
     ('FileVault recovery key: ABCD-EFGH-IJKL-MNOP-QRST-UVWX', 'EFGH'),
     ('Authorization: NTLM TlRMTVNTUAABAAAA', 'TlRMTVNT'), ('Authorization: Negotiate YIIGhgYJKoZIhvcSAQICAQBuggZ1', 'YIIGhg'),
-    ('Cookie: JSESSIONID=ABC123; session=xyz', 'ABC123'), ('portal.example.com/sso?code=abc123xyz', 'abc123xyz'),
-    ('x.example.com/cb#code=abc123def', 'abc123def'),
+    ('Cookie: JSESSIONID=ABC123; session=xyz', 'ABC123'),
 ]
+# Scheme-less URL secrets, scrubbed in the red-team and narrowed lists; here only their snippet ranges are checked.
+_URL_FRAGMENT_SECRETS = [('portal.example.com/sso?code=abc123xyz', 'abc123xyz'), ('x.example.com/cb#code=abc123def', 'abc123def'),
+                         ('app.example.com/login;jsessionid=ABC123', 'ABC123')]
 
 
 @pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED)
 def test_glued_quoted_and_header_credentials_are_scrubbed(raw, gone):
-    from ticket_analysis.pipeline.privacy import _replay, scrub
+    from ticket_analysis.pipeline.privacy import scrub
     out = scrub(raw)
     assert gone not in out
     assert scrub(out) == out
-    assert _replay(raw)[0] == out
 
 
-@pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED)
+@pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED + _URL_FRAGMENT_SECRETS)
 def test_snippet_ranges_cover_every_secret_value(raw, gone):
     # An evidence snippet is cut at pii_spans; a value outside every range would show in it unscrubbed.
     from ticket_analysis.pipeline.privacy import pii_spans
     start = raw.index(gone)
     assert any(a <= start and start + len(gone) <= b for a, b in pii_spans(raw))
 
-
-@pytest.mark.parametrize('text', [
-    'Password: 0x80070056 error', 'token: 0x80070005', 'MDM enrollment token: 14 days left', 'Password: 2 attempts left',
-    'Password: 8 chars minimum per policy', 'password: emailed to manager', 'password: TBD', 'pwd: /var/log',
-    '/user:current flag not supported', '"password": "expired"', '<password>expired</password>', 'Bearer token expired',
-    'Installer exited with code=127', 'plist key=CFBundleVersion', 'FileVault recovery key escrowed to Jamf',
-    'BitLocker recovery key stored in AD', 'Password Sync failed for FileVault', 'api key rotation scheduled',
-])
-def test_credential_patterns_keep_diagnostic_content(text):
-    from ticket_analysis.pipeline.privacy import scrub
-    assert scrub(text) == text

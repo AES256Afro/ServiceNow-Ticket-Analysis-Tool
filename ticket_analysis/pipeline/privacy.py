@@ -30,15 +30,15 @@ _LISTED_CODE = r'(?!0x|KB\d)(?-i:(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{{{},{}}})'
 _LIST_MARK = r'[ \t]*+(?:[-*•]|\d{1,2}[.)])?[ \t]*+'
 # Folders under a home root that belong to no one.
 _SHARED_FOLDERS = r'Shared|Public|Default|All Users|Guest'
-# Words after "password:" that report the ticket's status rather than give the password.
-_PASSWORD_STATUS = (r'reset|resetting|expired|expires|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|'
+# Words after a credential label that describe the ticket's state rather than give the value.
+_STATUS_WORDS = (r'reset|resetting|expired|expires|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|'
                     r'provided|same|unknown|none|done|n/?a|not|locked|synced|accepted|rejected|pending|emailed|set|ok|'
                     r'tbd|unchanged|temporary|verbal|given|via|in|complexity')
 # Values after a credential label that are the ticket's diagnostic content: a status word (whole, before a space or
-# the end, so "Reset!2026" is still a password), a Win32 or HRESULT code, a count with its unit.
-_NOT_SECRET = (rf'(?:{_PASSWORD_STATUS})(?=[.,;:!)]?(?:[\s"\'<]|$))|0x[0-9a-f]{{4,8}}\b'
+# the end, so "Reset!2026" is still a password), a Win32 or HRESULT code, a count with its unit, a path (pwd: /var/log
+# is the shell's working directory).
+_NOT_SECRET = (rf'(?:{_STATUS_WORDS})(?=[.,;:!)]?(?:[\s"\'<]|$))|0x[0-9a-f]{{4,8}}\b'
                r'|\d{1,3}[ \t]+(?:days?|chars?|characters?|attempts?|tries|minutes?|hours?|left)\b'
-               # a path ("pwd: /var/log" is the shell's working directory)
                r'|[/~]|[A-Za-z]:\\')
 # Endings that make a dotted name a domain (corp.example.com\user), not a package or provider name.
 _DOMAIN_SUFFIX = r'com|net|org|local|lan|corp|internal|intra|ad|edu|gov|mil|int|io|[a-z]{2}'
@@ -51,7 +51,7 @@ _SECRET_NAMES = (r'client[_ -]?secret|secret(?:[_ -]?(?:access[_ -]?)?key)?|(?:x
                  r'|(?:(?:access|refresh|id|auth)[_ -]?)?token|(?:wi-?fi|wpa2?|network)[ -]key|recovery[ -]key')
 # Parameters that hold a secret in a URL. The generic names (code, key, session) count only here, since
 # "exited with code=127" or "plist key=CFBundleVersion" in prose is the ticket's diagnostic content.
-_URL_SECRET_NAMES = (r'(?:access_|refresh_|id_|client_)?(?:token|secret)|api[_-]?key|x-api-key|password|passwd|pwd'
+_URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:token|secret)|(?:x-)?api[_-]?key'
                      r'|code|key|sig|signature|sas|session|sid|jsessionid')
 # Between a label and its value: ":" or "=" (with the value allowed on one of the next three lines, as mail
 # lays it out, when it looks like a credential), or ">" (XML), "is", a dash or plain space, where the value must
@@ -84,7 +84,7 @@ SCRUB_PATTERNS = {
     'secret_param': re.compile(rf'([?&#;](?:{_URL_SECRET_NAMES})=)(?!\[SECRET\])[^&;\s#"\'<>]+', re.IGNORECASE),
     # Password labels anywhere: "Password: x", DB_PASSWORD=x, "password": "x", <password>x<, -Password x,
     # "password is x". After ":" or "=" any value counts but diagnostic content; otherwise it must look like one.
-    'password': re.compile(rf'({_LABEL_START}(?:{_PASSWORD_NAMES})(?:["\']?{_COLON}|{_LOOSE}))'
+    'password': re.compile(rf'({_LABEL_START}(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE}))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
     # separators only one that looks like a credential, so "token: expired" stays.
@@ -101,7 +101,8 @@ SCRUB_PATTERNS = {
     # specific enough without a label.
     'recovery_key': re.compile(r'(?<![\w-])(?:\d{6}-){7}\d{6}(?![\w-])|(?<![\w-])(?-i:[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5})'
                                r'(?![\w-])'),
-    # runas /user:jsmith, net use ... /user:CORP\jsmith: whatever the case of the domain.
+    # runas /user:jsmith, net use ... /user:CORP\jsmith: whatever the case of the domain. /user:current is a flag
+    # value, not an account.
     'user_switch': re.compile(r'((?<![\w/])/user:)(?!\[ACCOUNT\]|current\b)[^\s"\'<>]+', re.IGNORECASE),
     'jwt': re.compile(r'\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+'),
     # The folder after a home or profile root is the account name; the shared system folders are not.
@@ -226,6 +227,7 @@ KEEP_PREFIX = {
     'cookie': r'\1[SECRET]',
     'user_switch': r'\1[ACCOUNT]',
     'jwt': '[SECRET]',
+    'recovery_key': '[SECRET]',
     'user_path': _user_path,
     'user_path_encoded': r'\1[USER_PATH]',
     'mac_labelled': r'\1[MAC_ADDRESS]',
