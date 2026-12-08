@@ -16,6 +16,8 @@ from ticket_analysis.app.screens import (explorer, export, load_data, overview, 
                                        repeat_devices, rule_tuning, theme_detail)
 
 st.set_page_config(page_title='Ticket analysis', layout='wide')
+# Streamlit's default top padding pushes the first chart below the fold on a laptop screen.
+st.html('<style>.block-container{padding-top:2.5rem}</style>')
 
 PAGES = {
     'load': st.Page(load_data.render, title='Load data', url_path='load', default=True),

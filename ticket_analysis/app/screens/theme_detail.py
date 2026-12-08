@@ -20,7 +20,7 @@ def render():
     theme = st.selectbox('Theme', themes, index=themes.index(pre) if pre in themes else 0)
     t = df[df['theme'] == theme]
     row = M.theme_table(t).iloc[0]
-    c = st.columns(3) + st.columns(3)
+    c = st.columns(5)
     c[0].metric('Tickets', f'{len(t):,}')
     c[1].metric('Share of all filtered', f'{len(t) / len(df):.1%}')
     c[2].metric('Escalation rate', f'{row["escalation_rate"]:.1%}')
@@ -29,7 +29,7 @@ def render():
     c[4].metric('Low-information', f'{int(t["low_info"].sum()):,}',
                 help='Close notes say nothing and no tag was found; these are not guessed.')
 
-    left = right = st.container()
+    left, right = st.columns(2, gap='large')
     with left:
         st.subheader('Sub-themes')
         st.caption('Click a bar to open its tickets.')

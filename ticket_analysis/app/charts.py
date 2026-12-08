@@ -12,7 +12,7 @@ MARK = '#b44d12'
 FONT = dict(family='-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif', size=13)
 
 
-def _layout(fig, height):
+def layout(fig, height):
     fig.update_layout(height=height, margin=dict(l=10, r=30, t=30, b=10), font=FONT, plot_bgcolor='white')
     return fig
 
@@ -25,7 +25,7 @@ def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: st
     fig.update_layout(title=title)
     fig.update_xaxes(showgrid=True, gridcolor='#e4e7eb')
     fig.update_yaxes(automargin=True)
-    return _layout(fig, max(220, 28 * len(d) + 60))
+    return layout(fig, max(220, 28 * len(d) + 60))
 
 
 def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.date, str]] = (),
@@ -42,10 +42,10 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
                            xanchor='left', font=dict(color=MARK, size=11))
     fig.update_layout(title=title)
     fig.update_yaxes(rangemode='tozero', gridcolor='#e4e7eb')
-    return _layout(fig, 340)
+    return layout(fig, 340)
 
 
 def heatmap(matrix: pd.DataFrame, title: str = '') -> go.Figure:
     fig = px.imshow(matrix, text_auto=True, color_continuous_scale='Blues', aspect='auto')
     fig.update_layout(title=title, xaxis_title='next ticket theme', yaxis_title='ticket theme')
-    return _layout(fig, max(360, 30 * len(matrix) + 160))
+    return layout(fig, max(360, 30 * len(matrix) + 160))

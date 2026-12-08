@@ -17,7 +17,7 @@ def render():
         st.stop()
     s = M.overview_stats(df)
     dev = s['mobile_by_device']
-    c = st.columns(3) + st.columns(3)
+    c = st.columns(5)
     c[0].metric('Tickets', f'{s["tickets"]:,}')
     c[1].metric('Mac tickets', f'{s["mac_tickets"]:,}')
     c[2].metric('Unique Mac assets', f'{s["unique_mac_assets"]:,}')
@@ -28,7 +28,7 @@ def render():
         st.caption('Mobile by device: ' + ' · '.join(f'{k} {v}' for k, v in sorted(dev.items())))
 
     mac = df[df['platform'] == 'macOS']
-    left = right = st.container()
+    left, right = st.columns(2, gap='large')
     with left:
         st.subheader('Mac themes')
         st.caption('Click a bar to open its tickets.')

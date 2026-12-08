@@ -26,7 +26,7 @@ def render():
                      title='Assets by number of tickets')
         fig.update_traces(marker_color=charts.BAR, textposition='outside', cliponaxis=False)
         fig.update_xaxes(dtick=1)
-        fig.update_layout(height=320, margin=dict(l=10, r=10, t=40, b=10), plot_bgcolor='white')
+        charts.layout(fig, 320)
         st.plotly_chart(fig, width='stretch')
     with right:
         n_assets = d.loc[d['asset_id'] != '', 'asset_id'].nunique()
@@ -72,8 +72,8 @@ def render():
             st.info('No tickets for that asset in the current selection.')
         else:
             fig = px.scatter(tl, x='Created', y='theme', text='subtheme', hover_data=['Number', 'Short description'])
-            fig.update_traces(textposition='top center', marker=dict(size=11, color='#2f6f9f'))
-            fig.update_layout(height=max(260, 50 * tl['theme'].nunique() + 120), margin=dict(l=10, r=10, t=20, b=10))
+            fig.update_traces(textposition='top center', marker=dict(size=11, color=charts.BAR))
+            charts.layout(fig, max(260, 50 * tl['theme'].nunique() + 120))
             st.plotly_chart(fig, width='stretch')
             st.dataframe(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']],
                          hide_index=True, width='stretch')

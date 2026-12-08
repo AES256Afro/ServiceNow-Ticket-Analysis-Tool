@@ -61,7 +61,7 @@ def render():
         dd = pd.DataFrame({'day': pd.to_datetime(span)})
         dd['tickets'] = [int(daily.get(d, 0)) for d in span]
         fig = charts.trend(dd, 'day', markers=[(ph['window'][0], rel['name'])], title='Mac tickets per business day')
-        fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor='#b44d12',
+        fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor=charts.MARK,
                       opacity=0.08, line_width=0, annotation_text='window', annotation_position='bottom left')
         st.plotly_chart(fig, width='stretch')
 
