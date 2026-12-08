@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 69
+Current category / sweep: code quality 77
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -209,6 +209,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 75 | 8 | 8 | 0 | no |
 | 2 | bugs | 68 | 5 | 5 | 0 | no |
 | 2 | code quality | 76 | 6 | 6 | 0 | no |
+| 2 | bugs | 69 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1269,6 +1270,20 @@ Review of the bugs 61 narrowing for holes it opened.
 - _NUMERIC_DATE took any 3-9 letter word as a weekday. Limited to weekday names, case-blind; comment says whitespace.
 - New snapshot test passed only through the prose. Folded into test_snapshot_states_after_days, asserting the column header.
 - Two test lines over 120 characters. Wrapped.
+
+### S2 bugs #69
+- themes.yaml Account lockout: log ?in, sign ?in matched "dialog in", "catalog in", "reassign in", "signing tool". Word-bounded with ed/ing forms; mobile.yaml Sign-in & MFA the same.
+- themes.yaml Hardware: dock (Docker), monitor (Monitoring, Activity Monitor), screen (screen sharing/recording), refresh (refresh token). Bounded with those phrases excluded.
+- themes.yaml Printing: print (fingerprint, blueprint). \bprint.
+- themes.yaml macOS updates: patch (dispatch). \bpatch.
+- themes.yaml Ticket follow-up: \bstatus\b anywhere in the text (battery status, FileVault status, "Status:" lines). Now status of/update, ticket/request/case status, a leading "Status", "any update".
+- themes.yaml Smart card and Network: SD card reader, notification badge, wired headphones. Excluded.
+- subthemes.yaml Linked to macOS update: \bupdate matched "updated my password". Now update(s), upgrade, updated to macOS.
+- tags.yaml smartcard_pairing: re-?paired is the word "repaired". Now re-paired or repaired the card/reader.
+- tags.yaml account_unlock: unlocked/reinstated (disk unlocked, reinstated the Dock layout). Needs the account or access.
+- Effect on the synthetic export: 0 theme, sub-theme, mobile theme or tag changes.
+- Clean: rule tuning save/history/conflict/read-only folder through AppTest; overview, workbook, releases and repeat numbers agree for one window.
+- Out of scope, not changed: Theme detail share divides by all filtered tickets while exports divide by Mac tickets (help text says so); the release screen's window override is not carried into exports.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -1,6 +1,6 @@
 # Ordered per theme; matched against short description + first 400 chars of description.
 # '.*' is the fallback. Mobile sub-theme is the device type parsed from the description.
-version: 'example-10'
+version: 'example-11'
 device_pattern: 'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
 subthemes:
   Smart card login & exemptions:
@@ -15,7 +15,7 @@ subthemes:
     - {name: OneDrive / SharePoint,  pattern: '(?i)onedrive|sharepoint'}
     - {name: Office apps,            pattern: '.*'}
   FileVault recovery & password sync:
-    - {name: Linked to macOS update,       pattern: '(?i)\bupdate'}
+    - {name: Linked to macOS update,       pattern: '(?i)\bupdates?\b|\bupgrad|updated (?:to )?macos'}
     - {name: Linked to badge / smart card, pattern: '(?i)badge'}
     - {name: Password out of sync,         pattern: '(?i)differ|no longer match'}
     - {name: Forgot password,              pattern: '(?i)forgot'}

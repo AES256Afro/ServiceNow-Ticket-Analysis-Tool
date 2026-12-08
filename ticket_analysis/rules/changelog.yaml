@@ -45,5 +45,13 @@
   previous: example-9
   author: audit
   saved: '2026-12-08T09:00:34'
-  note: 'Microsoft 365 theme: excel and office match whole words only (Office365 too), so
-    excellent, officer, OfficeJet and offices do not count'
+  note: 'Microsoft 365 theme: excel and office match whole words only (Office365 too),
+    so excellent, officer, OfficeJet and offices do not count'
+- version: example-11
+  previous: example-10
+  author: audit
+  saved: '2026-12-08T09:16:10'
+  note: 'Keywords bounded so they stop matching inside other words or phrases: log
+    in, sign in, dock, screen, refresh, monitor, print, patch, wired, card reader,
+    badge, status; sub-theme "Linked to macOS update" and tags smartcard_pairing and
+    account_unlock narrowed. No synthetic ticket changes theme, sub-theme or tag.'
