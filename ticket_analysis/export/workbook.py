@@ -8,7 +8,7 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 from ..pipeline import metrics as M
-from ..pipeline.privacy import scrub_frame
+from ..pipeline.privacy import IDENTIFIER_COLUMNS, scrub_frame
 from .common import ExportContext
 
 
@@ -31,7 +31,7 @@ def build_workbook(ctx: ExportContext) -> bytes:
                 if pd.api.types.is_datetime64_any_dtype(t[c]):
                     t[c] = t[c].dt.strftime('%Y-%m-%d %H:%M')
             # The workbook is internal and documented as carrying asset IDs; only free text is scrubbed.
-            scrub_frame(t, keep=('asset_id',)).to_excel(xw, sheet_name=name[:31], index=False)
+            scrub_frame(t, keep=IDENTIFIER_COLUMNS).to_excel(xw, sheet_name=name[:31], index=False)
         for ws in xw.book.worksheets:
             _tidy(ws)
     return buf.getvalue()

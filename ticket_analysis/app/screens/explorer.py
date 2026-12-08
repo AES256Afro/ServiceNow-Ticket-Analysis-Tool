@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from ...pipeline.privacy import scrub_frame
+from ...pipeline.privacy import IDENTIFIER_COLUMNS, scrub_frame
 from .. import state
 
 BASIS_HELP = ('Basis: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
@@ -119,7 +119,7 @@ def render():
     out = df.sort_values('Created', ascending=False)[full_cols].copy()
     out['tags'] = out['tags'].map(';'.join)
     if scrub_on:
-        out = scrub_frame(out, keep=('asset_id',))
+        out = scrub_frame(out, keep=IDENTIFIER_COLUMNS)
     else:
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
     out = out.map(state.csv_safe)

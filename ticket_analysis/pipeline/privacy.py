@@ -162,6 +162,10 @@ def scrub(text):
     return text
 
 
+# Identifier columns kept by the internal outputs (workbook, explorer CSV); the snapshot never shows them.
+IDENTIFIER_COLUMNS = ('asset_id',)
+
+
 def scrub_frame(df: pd.DataFrame, keep: tuple[str, ...] = ()) -> pd.DataFrame:
     """Every text column scrubbed except those named in keep (identifiers such as asset_id).
 

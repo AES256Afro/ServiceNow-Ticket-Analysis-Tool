@@ -51,14 +51,13 @@ def fmt(v) -> str:
 def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = ()) -> str:
     if df is None or df.empty:
         return f'<p class="muted">No data for {esc(caption) or "this table"}.</p>'
-    # Every row: these are aggregates, and a cut weekly table dropped the latest weeks the chart above it showed.
-    d = df
-    pct_cols = tuple(pct_cols) + tuple(c for c in d.columns if c in PERCENT)
-    head = ''.join(f'<th scope="col">{esc(label(str(c)))}</th>' for c in d.columns)
+    # No row limit: these are aggregates, and a cut weekly table dropped the latest weeks its chart showed.
+    pct_cols = tuple(pct_cols) + tuple(c for c in df.columns if c in PERCENT)
+    head = ''.join(f'<th scope="col">{esc(label(str(c)))}</th>' for c in df.columns)
     rows = []
-    for _, r in d.iterrows():
+    for _, r in df.iterrows():
         cells = []
-        for c in d.columns:
+        for c in df.columns:
             v = r[c]
             if c in pct_cols and isinstance(v, numbers.Real) and v == v:
                 cells.append(f'<td class="num">{v:.1%}</td>')
