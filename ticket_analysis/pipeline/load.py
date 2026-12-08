@@ -155,6 +155,18 @@ def _one_timestamp(v):
     return t.tz_localize(None) if t.tzinfo else t
 
 
+def _naive_times(s: pd.Series) -> pd.Series:
+    try:
+        out = pd.to_datetime(s, errors='coerce', format='mixed')
+        if out.dt.tz is None:
+            return out
+    except (ValueError, TypeError):
+        pass
+    # Offsets OFFSET does not know (GMT+0100, UTC+1, 9:15 PM +01:00): one value at a time, each
+    # kept at its wall time, so one odd row cannot make the whole column tz-aware or fail.
+    return pd.to_datetime(s.map(_one_timestamp), errors='coerce')
+
+
 def parse_created(values: pd.Series) -> pd.Series:
     """Naive timestamps at local wall time, whatever offset notation the export used."""
     s = values.fillna('').astype(str).str.strip().str.replace(OFFSET, r'\1', regex=True)
@@ -164,17 +176,7 @@ def parse_created(values: pd.Series) -> pd.Series:
     serial = days.between(20000, 80000)
     if serial.any():
         s = s.where(~serial, (pd.Timestamp('1899-12-30') + pd.to_timedelta(days, unit='D')).dt.round('s').astype(str))
-    out = None
-    try:
-        out = pd.to_datetime(s, errors='coerce', format='mixed')
-        if out.dt.tz is not None:
-            out = None
-    except (ValueError, TypeError):
-        pass
-    if out is None:
-        # Offsets OFFSET does not know (GMT+0100, UTC+1, 9:15 PM +01:00): one value at a time, each
-        # kept at its wall time, so one odd row cannot make the whole column tz-aware or fail.
-        out = pd.to_datetime(s.map(_one_timestamp), errors='coerce')
+    out = _naive_times(s)
     # The parsers fill in what a value leaves out: "14:30" becomes today, "March 2031" the 1st, "Dec 9"
     # year 1. One such row stretches the file's coverage by years and turns them into zero-ticket days,
     # so a value without a year, month and day, or outside 1990 to 2100, counts as unreadable.

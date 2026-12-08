@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 62
+Current category / sweep: bugs 56
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -181,6 +181,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 54 | 3 | 3 | 0 | no |
 | 2 | code quality | 61 | 2 | 2 | 0 | no |
 | 2 | bugs | 55 | 3 | 3 | 0 | no |
+| 2 | code quality | 62 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1025,6 +1026,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - A workbook with a cell that points past the shared strings, or holds 1e400, raised IndexError or OverflowError out of read_export. That gave a traceback in the CLI and an exception in the app. read_export now reports these files as damaged.
 - In a workbook saved on the 1904 date system, General-format serial dates were read 4 years and 1 day early. read_export now checks date1904 in xl/workbook.xml and shifts those serials by 1462 days. Date-formatted cells were already converted by openpyxl.
 - Clean per the reviewer: formula injection in the workbook, CSV and HTML escaping, exports on mobile-only, windows-only and single-row data, every app screen on edge data, release and breakdown maths, check, and about 50 zip corruptions.
+
+### S2 code quality #62
+- Bugs 55 added a range check after parsing, and to fit it, parse_created went through an `out = None` / try / `if out is None` sequence. The mixed-format parse and the per-value fallback now live in `_naive_times`, which uses early returns, and parse_created applies the full-date and range check to its result. Behaviour is the same: 450 tests pass and check passes.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
