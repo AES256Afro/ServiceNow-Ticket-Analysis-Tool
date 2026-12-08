@@ -583,7 +583,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #30
 - phase_days kept data_start/data_end after ec38f9a moved every caller to ranges=; two ways to trim the same phases. Removed the unused pair; ranges is the one input, documented with what happens without it.
 - The rewritten docstring line ran past 120 characters; rewrapped.
-- Rest of ec38f9a reviewed (coverage merge of touching ranges, as_ranges accepting one pair or a list, trend coverage, load-report gaps); lint clean, no line over 120.
+- Rest of ec38f9a reviewed (coverage merge of touching ranges, as_ranges accepting one pair or a list, trend coverage, load-report gaps); lint clean. Correction: 17 older lines across 8 files run to 121-130 characters; the project sets no line length (no pyproject or ruff config), so they are left as they are.
 
 ## Plan and milestones
 
