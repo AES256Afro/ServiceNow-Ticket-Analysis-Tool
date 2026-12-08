@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #2
+Current category / sweep: security #2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -61,6 +61,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | security | 1 | 8 | 6 | 0 | no |
 | 2 | code quality | 2 | 2 | 2 | 0 | no |
 | 2 | code quality | 3 | 3 | 3 | 0 | no |
+| 2 | bugs | 2 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -255,6 +256,18 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Release start parsing was copied in overview.py and static_html.py; both use pipeline.releases.markers (release_start renamed from _start).
 - explorer kept its own copy of its filter keys (and a second one for the Clear button's disabled check); both derive from state.EXPLORER_KEYS.
 - Two over-long call lines tidied (theme_detail, repeat_devices); stray extra blank line in overview.
+
+### S2 bugs #2
+- Rule tuning spot-check keyed radios by Number; two blank numbers (kept since bugs #1) raised a duplicate-key error and broke the whole screen. Keyed by row.
+- Release headline printed +nan% and +47.0 when another release had no data (None became NaN in the frame). pd.notna checks and int excess.
+- breakdown() for a window wholly outside the data divided by a fake 1 day (every theme -100%); it now returns an empty table like release_impact.
+- Phase table and chart counted window days before the data start that the headline already trimmed.
+- Offset timestamps were converted to UTC, moving evening tickets to the next (weekend) day while naive rows kept wall time. Offsets are now stripped and wall time kept.
+- Export read the ri_base widget key, which Streamlit drops on screens that do not draw it, so the baseline fell back to 20 after any click. Copied to ri_base_value; the release screen also restores it.
+- Repeat devices: a selected top-assets row past the end after a filter change raised IndexError; bounds-checked.
+- theme_table counted the blank asset ID as one unique asset.
+- breakdown pct_change computed from rates rounded to 2 places (4900% instead of 5900% for small groups).
+- 1 regression test added (72 total).
 
 ## Plan and milestones
 

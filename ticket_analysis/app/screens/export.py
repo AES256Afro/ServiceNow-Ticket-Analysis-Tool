@@ -18,7 +18,7 @@ def render():
     # release baselines can still reach before it.
     base = state.filtered(full, use_window=False)
     ctx = ExportContext.build(base, st.session_state['info'], state.current_rules(), s, e,
-                              baseline_days=int(st.session_state.get('ri_base', 20)),
+                              baseline_days=int(st.session_state.get('ri_base_value', 20)),
                               filters=state.active_filters())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '

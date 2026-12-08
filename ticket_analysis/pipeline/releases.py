@@ -125,10 +125,15 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
         sub = df[day.isin(set(ph[phase]))]
         counts[phase] = sub.groupby(by).size()
     t = pd.DataFrame(counts).fillna(0)
-    nb, nw = max(len(ph['baseline']), 1), max(len(ph['window']), 1)
+    if not ph['window']:
+        # No window day inside the data: nothing to compare, as in release_impact.
+        return pd.DataFrame(columns=by + ['baseline_tickets', 'window_tickets', 'baseline_per_day', 'window_per_day',
+                                          'pct_change', 'excess_tickets'])
+    nb, nw = max(len(ph['baseline']), 1), len(ph['window'])
     t['baseline_per_day'] = (t['baseline'] / nb).round(2)
     t['window_per_day'] = (t['window'] / nw).round(2)
-    t['pct_change'] = ((t['window_per_day'] / t['baseline_per_day'] - 1) * 100).round(1).where(t['baseline'] > 0)
+    # From the unrounded rates: rounding first turns 1/60 per day into 0.02 and skews small groups.
+    t['pct_change'] = ((t['window'] / nw) / (t['baseline'] / nb) * 100 - 100).round(1).where(t['baseline'] > 0)
     t['excess_tickets'] = (t['window'] - t['baseline'] / nb * nw).round(0).astype(int)
     t = t.rename(columns={'baseline': 'baseline_tickets', 'window': 'window_tickets'})
     t[['baseline_tickets', 'window_tickets']] = t[['baseline_tickets', 'window_tickets']].astype(int)

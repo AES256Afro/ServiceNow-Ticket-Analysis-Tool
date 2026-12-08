@@ -172,11 +172,12 @@ def render():
         else:
             s = pool.sample(min(30, len(pool)), random_state=int(seed))
             marks = {}
-            for _, r in s.iterrows():
-                num = r['Number']
+            for idx, r in s.iterrows():
+                # Keyed by row, not Number: blank numbers are kept, and two of them would share a key.
+                num = idx
                 with st.container(border=True):
                     a, b = st.columns([3, 1])
-                    a.markdown(f'**{state.md(num)}** · {state.md(r["Short description"])}  \n→ **{r["theme"]}** / {r["subtheme"]} '
+                    a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}  \n→ **{r["theme"]}** / {r["subtheme"]} '
                                f'({r["theme_basis"]})')
                     with a.expander('Description and close notes'):
                         st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
@@ -187,11 +188,11 @@ def render():
             if right + wrong:
                 st.metric('Spot-check accuracy', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
                           delta_color='off', delta_arrow='off')
-                wrong_ids = [k for k, v in marks.items() if v == 'wrong']
+                wrong_ids = [s.at[k, 'Number'] or '(no number)' for k, v in marks.items() if v == 'wrong']
                 if wrong_ids:
-                    st.write('Marked wrong: ' + ', '.join(wrong_ids))
+                    st.write('Marked wrong: ' + state.md(', '.join(wrong_ids)))
                 res = s[['Number', 'Short description', 'theme', 'subtheme', 'theme_basis']].assign(
-                    mark=s['Number'].map(marks)).map(state.csv_safe)
+                    mark=pd.Series(marks))
                 st.download_button('Download marks as CSV', res.to_csv(index=False).encode(),
                                    f'spot_check_{rules.version}_seed{int(seed)}.csv', 'text/csv',
                                    help='Ticket numbers are kept so the marks can be traced; keep the file '

@@ -34,7 +34,10 @@ def render():
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)
-    baseline_days = c2.number_input('Baseline business days', 5, 60, 20, key='ri_base')
+    # Widget state is dropped on screens that do not draw the widget, so the export reads a copy.
+    baseline_days = c2.number_input('Baseline business days', 5, 60, int(st.session_state.get('ri_base_value', 20)),
+                                    key='ri_base')
+    st.session_state['ri_base_value'] = int(baseline_days)
     # Keyed per release: one shared key kept the previous release's length after switching.
     window_days = c3.number_input('Window business days', 1, 40, int(rel['rollout_business_days']),
                                   key=f'ri_win_{pick}')
@@ -55,20 +58,22 @@ def render():
     daily = mac.groupby(mac['Created'].dt.date).size()
     phase_rows = []
     for name, days in (('Before (baseline)', ph['baseline']), ('During (window)', ph['window']), ('After', ph['after'])):
-        days = [d for d in days if d <= mac['Created'].max().date()]
+        days = [d for d in days if mac['Created'].min().date() <= d <= mac['Created'].max().date()]
         n = sum(int(daily.get(d, 0)) for d in days)
         phase_rows.append({'phase': name, 'first day': days[0] if days else None, 'last day': days[-1] if days else None,
                            'business days': len(days), 'tickets': n,
                            'tickets per business day': round(n / len(days), 1) if days else None})
     state.table(pd.DataFrame(phase_rows))
     m = st.columns(3)
-    m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if me['pct_change'] is not None else 'n/a')
-    m[1].metric('Excess tickets in window', f'{me["excess_tickets"]:+,}' if me['excess_tickets'] is not None else 'n/a')
-    m[2].metric('After vs baseline per day',
-                f'{me["after_per_day"] - me["baseline_per_day"]:+.1f}' if me['after_per_day'] is not None else 'n/a')
+    # Missing values arrive as None or, once another release has a number, as NaN.
+    m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if pd.notna(me['pct_change']) else 'n/a')
+    m[1].metric('Excess tickets in window', f'{int(me["excess_tickets"]):+,}' if pd.notna(me['excess_tickets']) else 'n/a')
+    m[2].metric('After vs baseline per day', f'{me["after_per_day"] - me["baseline_per_day"]:+.1f}'
+                if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a')
 
-    span = ph['baseline'] + ph['window'] + ph['after']
-    if span:
+    lo_d, hi_d = mac['Created'].min().date(), mac['Created'].max().date()
+    span = [d for d in ph['baseline'] + ph['window'] + ph['after'] if lo_d <= d <= hi_d]
+    if span and ph['window']:
         dd = pd.DataFrame({'day': pd.to_datetime(span)})
         dd['tickets'] = [int(daily.get(d, 0)) for d in span]
         fig = charts.trend(dd, 'day', markers=[(ph['window'][0], rel['name'])], title='Mac tickets per business day')

@@ -62,6 +62,9 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
     return df, name or 'upload.xlsx'
 
 
+OFFSET = r'(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|UTC|GMT|[+-]\d{2}:?\d{2})$'
+
+
 def split_asset(asset: str) -> tuple[str, str]:
     asset = asset or ''
     if ' - ' in asset:
@@ -77,10 +80,10 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
             df[c] = df[c].fillna('').astype(str)
     df['Number'] = df['Number'].str.strip()
     # Element-wise parsing: a format inferred from the first row would turn every row in another
-    # format into NaT. Offsets are converted to UTC and dropped, so window comparisons with naive
-    # dates keep working; naive values are left as they are.
-    df['Created'] = pd.to_datetime(df['Created'].str.strip(), errors='coerce', format='mixed', utc=True) \
-        .dt.tz_convert(None)
+    # format into NaT. A UTC offset is dropped and the local wall time kept, as for naive rows,
+    # so an evening ticket stays on its own business day.
+    created = df['Created'].str.strip().str.replace(OFFSET, r'\1', regex=True)
+    df['Created'] = pd.to_datetime(created, errors='coerce', format='mixed')
     parts = [split_asset(a) for a in df['Asset']]
     df['asset_id'] = [p[0] for p in parts]
     df['model'] = [p[1] for p in parts]

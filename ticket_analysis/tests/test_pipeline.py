@@ -150,3 +150,14 @@ def test_release_window_past_the_data_end_is_trimmed(analyzed):
     gone = release_impact(mac, [{'name': 'after', 'start': str(end + dt.timedelta(days=30)),
                                  'rollout_business_days': 5}]).iloc[0]
     assert gone['business_days'] == 0 and gone['excess_tickets'] is None
+
+
+def test_breakdown_after_the_data_is_empty_and_blank_assets_not_counted(analyzed):
+    from ticket_analysis.pipeline.releases import breakdown
+    out, _ = analyzed
+    mac = out[out['platform'] == 'macOS']
+    late = {'name': 'late', 'start': str(mac['Created'].max().date() + dt.timedelta(days=30)),
+            'rollout_business_days': 5}
+    assert breakdown(mac, late, [late]).empty
+    t = mac.head(3).assign(asset_id='')
+    assert M.theme_table(t)['unique_assets'].sum() == 0

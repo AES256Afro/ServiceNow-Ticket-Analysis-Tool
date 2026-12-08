@@ -44,7 +44,7 @@ def render():
     st.subheader('Top assets')
     top = M.top_assets(d, 50)
     ev = state.table(top, on_select='rerun', selection_mode='single-row', key='rd_top')
-    sel_rows = ev.selection.rows if ev and ev.selection else []
+    sel_rows = [i for i in (ev.selection.rows if ev and ev.selection else []) if i < len(top)]
 
     st.subheader('Which theme follows which within 30 days')
     fm = M.followup_matrix(d)

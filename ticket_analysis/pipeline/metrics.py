@@ -47,7 +47,7 @@ def theme_table(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     g = df.groupby(by)
     t = pd.DataFrame({
         'tickets': g.size(),
-        'unique_assets': g['asset_id'].nunique(),
+        'unique_assets': g['asset_id'].agg(lambda s: s[s != ''].nunique()),
         'escalation_rate': g['escalated'].mean().round(3),
         'repeat_share': g['repeat_30d'].mean().round(3),
         'reopen_rate': g['reopens'].apply(lambda s: (s.fillna(0) > 0).mean()).round(3),

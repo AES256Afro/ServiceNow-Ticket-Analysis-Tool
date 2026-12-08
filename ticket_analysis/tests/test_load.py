@@ -80,6 +80,6 @@ def test_mixed_and_offset_dates_and_blank_numbers():
     assert rep.unparsed_dates == 0
     assert df['Created'].dt.tz is None
     assert str(df.loc[0, 'Created']) == '2031-12-31 17:45:39'
-    assert str(df.loc[1, 'Created']) == '2031-12-30 08:00:00'
+    assert str(df.loc[1, 'Created']) == '2031-12-30 09:00:00'
     assert rep.duplicate_numbers == [raw.loc[11, 'Number']]
     assert rep.rows == 39
