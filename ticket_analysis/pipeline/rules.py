@@ -245,7 +245,7 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
             raise RulesError(f'current version {old_version!r} cannot name a history folder; fix themes.yaml first')
         if base_version is not None and old_version != str(base_version):
             raise RulesError(f'the rules folder is now at version {old_version}, saved since this draft started from '
-                             f'{base_version}; reload the rules folder and apply the change again')
+                             f'{base_version}; load the folder again (Load data, Rules) and reapply the change')
         if old_version == new_version:
             raise RulesError(f'version {new_version} is already the current version; pick a new one')
         if (dest / 'history' / new_version).exists():

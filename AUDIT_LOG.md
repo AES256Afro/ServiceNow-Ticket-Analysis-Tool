@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #37
+Current category / sweep: bugs #31
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -131,6 +131,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 29 | 4 | 4 | 0 | no |
 | 2 | code quality | 36 | 2 | 2 | 0 | no |
 | 2 | bugs | 30 | 4 | 4 | 0 | no |
+| 2 | code quality | 37 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -670,6 +671,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Version '.' passed validation and then archived into history/ itself, unrestorable. Versions must start with a letter or digit.
 - history_versions sorts numbers as numbers (example-10 after example-9).
 - Tests: 6 new, all failing on the old code. 205 pass, check PASS, lint clean.
+
+### S2 code quality #37
+- Reviewed fc83bd2. Logic fine; the version sort key compares (kind, number, text) tuples so mixed parts never compare int to str.
+- The stale-save error said "reload the rules folder" with no hint where; it now points at Load data, Rules.
+- 205 pass, check PASS.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
