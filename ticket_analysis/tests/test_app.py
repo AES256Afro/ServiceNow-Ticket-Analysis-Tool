@@ -522,3 +522,57 @@ def test_hand_written_version_line_is_not_a_draft_change():
     edited = live.texts['tags'].replace(f"version: '{live.version}'", f'version: {live.version}  # hand edit')
     rules = dataclasses.replace(live, texts={**live.texts, 'tags': edited})
     assert _changed(dict(live.texts), rules) == []
+
+
+def _screen_from_state():
+    import importlib
+
+    import streamlit as st
+
+    from ticket_analysis.app import state
+    if 'data' not in st.session_state:
+        from ticket_analysis import PROJECT_DIR
+        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+        files = [(p.name, p.read_bytes())]
+        df, info, rep = state.load_and_analyze(files, state.current_rules())
+        state.set_data(df, info, rep, files)
+    st.session_state['pages'] = {}
+    state.sidebar_filters(st.session_state['data'])
+    name = st.session_state.get('_screen', 'release_impact')
+    importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
+
+
+def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
+    at = AppTest.from_function(_screen_from_state, default_timeout=60)
+    at.run()
+    second = at.selectbox(key='ri_pick').options[1]
+    at.selectbox(key='ri_pick').select(second).run()
+    at.number_input(key=f'ri_win_{second}').set_value(4).run()
+
+    def visit(name):
+        at.session_state['_screen'] = name
+        at.run()
+        assert not at.exception, [e.value for e in at.exception]
+
+    visit('explorer')
+    visit('release_impact')
+    assert at.selectbox(key='ri_pick').value == second
+    assert at.number_input(key=f'ri_win_{second}').value == 4
+    visit('repeat_devices')
+    at.radio(key='rd_plat').set_value('All').run()
+    visit('explorer')
+    visit('repeat_devices')
+    assert at.radio(key='rd_plat').value == 'All'
+
+
+def test_sidebar_describes_the_data_loaded_in_this_run():
+    from ticket_analysis.pipeline.run import RunInfo
+    at = AppTest.from_file('../app/streamlit_app.py', default_timeout=60)
+    at.session_state['info'] = RunInfo(rules_version='old-1', rows=1000, template_lines=0, template_lines_removed=0,
+                                       seconds=0.0)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    line = next(c.value for c in at.sidebar.caption if 'tickets loaded' in c.value)
+    assert '6,000 tickets loaded' in line and 'old-1' not in line

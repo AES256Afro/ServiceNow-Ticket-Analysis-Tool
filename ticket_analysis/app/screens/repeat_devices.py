@@ -13,7 +13,11 @@ def render():
     st.title('Repeat devices')
     st.caption('The asset ID stands in for the user, because exports have no caller column.')
     df = state.filtered()
-    platform = st.radio('Platform', ['macOS', 'All'], horizontal=True, key='rd_plat')
+    # A copy outside the widget, so a drill to the explorer and back keeps the choice.
+    choices = ['macOS', 'All']
+    platform = st.radio('Platform', choices, horizontal=True, key='rd_plat',
+                        index=choices.index(st.session_state.get('rd_plat_value', 'macOS')))
+    st.session_state['rd_plat_value'] = platform
     d = df if platform == 'All' else df[df['platform'] == 'macOS']
     if d.empty:
         if platform == 'macOS' and not df.empty:

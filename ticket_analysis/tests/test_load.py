@@ -428,3 +428,9 @@ def test_export_column_named_like_a_derived_flag_is_dropped():
     raw['repeat_30d'] = 'False'
     df, rep = load_exports([('extra.xlsx', _xlsx(raw))])
     assert rep.ok and 'repeat_30d' not in df
+
+
+def test_two_unreadable_files_with_one_name_get_a_line_each():
+    _, rep = load_exports([('x.xlsx', b'junk'), ('x.xlsx', b'')])
+    assert list(rep.unreadable) == ['x.xlsx', 'x.xlsx (2)']
+    assert len(rep.problems()) == 2

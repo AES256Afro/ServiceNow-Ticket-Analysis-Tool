@@ -29,22 +29,32 @@ def render():
 
     c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     names = [r['name'] for r in configured] + ['Custom date…']
-    pick = c1.selectbox('Release', names)
+    # Streamlit drops the state of widgets a screen does not draw, so a drill to the explorer and back would
+    # reset every choice here; each one keeps a *_value copy that seeds the widget when it is drawn again.
+    saved = st.session_state.get('ri_pick_value')
+    pick = c1.selectbox('Release', names, index=names.index(saved) if saved in names else 0, key='ri_pick')
+    st.session_state['ri_pick_value'] = pick
     if pick == 'Custom date…':
         lo, hi = mac['Created'].min().date(), mac['Created'].max().date()
-        d = c1.date_input('Release or change date', value=max(lo, hi - dt.timedelta(days=60)), min_value=lo,
-                          max_value=hi)
-        cname = c1.text_input('Label', value='Custom change').strip() or 'Custom change'
+        d0 = st.session_state.get('ri_date_value') or max(lo, hi - dt.timedelta(days=60))
+        d = c1.date_input('Release or change date', value=min(max(d0, lo), hi), min_value=lo, max_value=hi,
+                          key='ri_date')
+        st.session_state['ri_date_value'] = d
+        cname = c1.text_input('Label', value=st.session_state.get('ri_label_value', 'Custom change'),
+                              key='ri_label').strip() or 'Custom change'
+        st.session_state['ri_label_value'] = cname
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)
-    # Widget state is dropped on screens that do not draw the widget, so the export reads a copy.
+    # The export reads this copy too.
     baseline_days = c2.number_input('Baseline business days', 5, 60, int(st.session_state.get('ri_base_value', 20)),
                                     key='ri_base')
     st.session_state['ri_base_value'] = int(baseline_days)
     # Keyed per release: one shared key kept the previous release's length after switching.
-    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS, int(rel['rollout_business_days']),
-                                  key=f'ri_win_{pick}')
+    win_values = st.session_state.setdefault('ri_win_values', {})
+    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS,
+                                  int(win_values.get(pick, rel['rollout_business_days'])), key=f'ri_win_{pick}')
+    win_values[pick] = int(window_days)
     after_days = c4.number_input('After business days', 0, 60,
                                  int(st.session_state.get('ri_after_value', baseline_days)), key='ri_after')
     st.session_state['ri_after_value'] = int(after_days)
