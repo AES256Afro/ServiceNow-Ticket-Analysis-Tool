@@ -1,14 +1,17 @@
-"""Screen 8: workbook, aggregates-only snapshot and methodology note."""
+"""Screen 9: workbook, aggregates-only snapshot, findings report and methodology note."""
 from __future__ import annotations
 
 import streamlit as st
 
 from ...export.common import ExportContext, loaded_asset_ids
+from ...export.findings import findings_report
 from ...export.methodology import methodology_note
 from ...export.static_html import SnapshotPrivacyError, build_snapshot
 from ...export.workbook import build_workbook
+from ...pipeline import focus as F
 from ...pipeline.releases import DEFAULT_BASELINE_DAYS
 from .. import state
+from . import focus as focus_screen
 
 
 def render():
@@ -24,10 +27,12 @@ def render():
                               filters=state.active_filters(),
                               data_range=state.coverage(),
                               # From all loaded data: a model filter can name an asset the other filters dropped.
-                              asset_ids=loaded_asset_ids(full))
+                              asset_ids=loaded_asset_ids(full),
+                              focus_by=focus_screen.level(), focus_top=focus_screen.top_n())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
-             f'file: {state.md("; ".join(ctx.filters)) or "none"}.')
+             f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in each file is the top '
+             f'{ctx.focus_top} {F.LEVEL_LABELS[ctx.focus_by].lower()}, as set on the Focus screen.')
     if not len(ctx.df):
         # The CLI refuses the same case; a file of zeros would read as a quiet period, not an empty selection.
         st.info('No tickets in this window and these filters, so there is nothing to export. Widen the window or '
@@ -36,12 +41,29 @@ def render():
     stamp = f'{ctx.rules.version}_{s}_{e}'
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.
-    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df))
-    for k in ('xlsx', 'html'):
+    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df),
+           ctx.focus_by, ctx.focus_top)
+    for k in ('xlsx', 'html', 'findings'):
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)
 
     # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
+    with st.container(border=True):
+        st.markdown('#### Findings report')
+        st.caption('The Focus list as a document: evidence, proposed actions with the security requirement each '
+                   'must keep and its reference, and settings of our own to check. Markdown, aggregates only.')
+        if st.button('Build findings report'):
+            try:
+                st.session_state['findings'] = findings_report(ctx)
+                st.session_state['findings_sig'] = sig
+            except SnapshotPrivacyError as err:
+                st.session_state.pop('findings', None)
+                st.error(str(err))
+        if st.session_state.get('findings'):
+            st.download_button('Download findings report', st.session_state['findings'].encode(),
+                               f'ticket_findings_{stamp}.md', 'text/markdown')
+            with st.expander('Findings preview'):
+                st.markdown(st.session_state['findings'])
     with st.container(border=True):
         st.markdown('#### Workbook')
         st.caption('Every table as a sheet. Text cells scrubbed. Includes asset IDs; keep it internal.')

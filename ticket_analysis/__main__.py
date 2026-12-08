@@ -1,4 +1,5 @@
-"""Command line: acceptance check, workbook and static snapshot. Needs only pandas, openpyxl and pyyaml."""
+"""Command line: acceptance check, findings report, workbook and static snapshot. Needs only pandas, openpyxl
+and pyyaml."""
 from __future__ import annotations
 
 import argparse
@@ -45,6 +46,18 @@ def _date(s: str) -> str:
         raise argparse.ArgumentTypeError(f'{s!r} is not a date in YYYY-MM-DD form') from None
     # fromisoformat also reads 20310105 and 2031-W10-1; the rest of the CLI compares and parses YYYY-MM-DD.
     return d.isoformat()
+
+
+def _count(lo: int, hi: int):
+    def parse(s: str) -> int:
+        try:
+            n = int(s)
+        except ValueError:
+            n = lo - 1
+        if not lo <= n <= hi:
+            raise argparse.ArgumentTypeError(f'{s!r} is not a whole number from {lo} to {hi}')
+        return n
+    return parse
 
 
 def main(argv=None):
@@ -102,7 +115,8 @@ def _main(argv=None):
                    help='rules folder (default: rules_example, which the reference results use)')
     c.add_argument('--json', help='also write the full result, per-tag scores included, to this file')
 
-    for name, hlp in (('snapshot', 'write the aggregates-only static HTML snapshot'),
+    for name, hlp in (('findings', 'write the findings report: top problems, proposed actions, settings to check'),
+                      ('snapshot', 'write the aggregates-only static HTML snapshot'),
                       ('workbook', 'write the multi-sheet xlsx of every table'),
                       ('methodology', 'write the methodology note')):
         p = sub.add_parser(name, help=hlp)
@@ -111,6 +125,12 @@ def _main(argv=None):
         p.add_argument('--out', required=True, help='file to write')
         p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: all data')
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
+        p.add_argument('--last-days', type=_count(1, 3660), metavar='N',
+                       help='analysis window: the N days up to --end, or up to the last ticket (the app uses 180)')
+        p.add_argument('--focus-by', choices=('theme', 'subtheme'), default='theme',
+                       help='what the Focus list ranks (default: theme)')
+        p.add_argument('--top', type=_count(1, 50), default=10, metavar='N',
+                       help='how many problems the Focus list holds (default: 10)')
 
     a = ap.parse_args(argv)
     clash = _overwrites_input(a)
@@ -130,11 +150,18 @@ def _main(argv=None):
     if a.start and a.end and a.start > a.end:
         print(f'error: --start {a.start} is after --end {a.end}', file=sys.stderr)
         return 2
+    if a.start and a.last_days:
+        print('error: give --start or --last-days, not both', file=sys.stderr)
+        return 2
     loaded = _load(a)
     if loaded is None:
         return 2
     out, info, rules, cov = loaded
-    ctx = ExportContext.build(out, info, rules, a.start, a.end, data_range=cov)
+    start = a.start
+    if a.last_days:
+        last = dt.date.fromisoformat(a.end) if a.end else out['Created'].max().date()
+        start = (last - dt.timedelta(days=a.last_days - 1)).isoformat()
+    ctx = ExportContext.build(out, info, rules, start, a.end, data_range=cov, focus_by=a.focus_by, focus_top=a.top)
     covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
     if ctx.start > ctx.end:
         print(f'error: the window {ctx.start} to {ctx.end} is reversed ({covers})', file=sys.stderr)
@@ -143,7 +170,10 @@ def _main(argv=None):
         print(f'error: no tickets between {ctx.start} and {ctx.end} ({covers})', file=sys.stderr)
         return 2
     target = Path(a.out)
-    if a.cmd == 'snapshot':
+    if a.cmd == 'findings':
+        from .export.findings import findings_report
+        target.write_text(findings_report(ctx), encoding='utf-8')
+    elif a.cmd == 'snapshot':
         from .export.static_html import build_snapshot
         target.write_text(build_snapshot(ctx), encoding='utf-8')
     elif a.cmd == 'workbook':

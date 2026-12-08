@@ -1,8 +1,12 @@
-# Ticket Analysis Tool
+# ServiceNow Ticket Analysis Tool
 
-Local tool for classifying and exploring helpdesk incident exports from a Mac fleet (with a small
-mobile slice). Classification is rules-based and lives in versioned YAML; a Streamlit app on
-`127.0.0.1` explores the results, and a static HTML snapshot shares aggregates without any ticket text.
+Local tool that reads helpdesk incident exports (ServiceNow `.xlsx`) from a Mac fleet (with a small mobile
+slice), finds the top 5 to 10 themes in the last 180 days, and proposes ways to address each one: a fix, the
+security requirement the fix must keep, the public guidance behind it, and settings of our own that may be
+producing the tickets. Classification and proposals are rules-based and live in versioned YAML; a Streamlit
+app on `127.0.0.1` explores the results, and a static HTML snapshot shares aggregates without any ticket text.
+
+Not affiliated with or endorsed by ServiceNow. The tool only reads files exported from it.
 
 Built from the offsite kit spec in [docs/HANDOFF.md](docs/HANDOFF.md). All data in this repository is
 synthetic (fictional year 2031). Real ticket exports never go in this repository.
@@ -18,17 +22,24 @@ synthetic (fictional year 2031). Real ticket exports never go in this repository
 On the Load data screen, drop one or more `.xlsx` exports or click **Load the bundled synthetic export**.
 
 Requires Python 3.11 or newer (tested on 3.13 and 3.14). Where Streamlit cannot be installed,
-`./setup.sh --core` installs only pandas, openpyxl and pyyaml; the check, workbook and static snapshot
-still work. For an offline install, put wheel files in `./wheels` before running `setup.sh`.
+`./setup.sh --core` installs only pandas, openpyxl and pyyaml; the check, findings report, workbook and
+static snapshot still work. For an offline install, put wheel files in `./wheels` before running `setup.sh`.
 
 ## Command line
 
 ```bash
 python -m ticket_analysis check [--export a.xlsx b.xlsx] [--rules rules_example] [--json out.json]
+python -m ticket_analysis findings    --export export.xlsx --out findings.md --last-days 180 [--top 10] [--focus-by theme]
 python -m ticket_analysis snapshot    --export export.xlsx --out snapshot.html [--start 2031-07-01 --end 2031-12-31]
 python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
 python -m ticket_analysis methodology --export export.xlsx --out methodology.md
 ```
+
+`findings` writes the report this tool exists for: the top problems, the evidence for each, proposed actions
+with what each must keep and its reference, and settings of our own to check. The window is all loaded data
+unless `--start`/`--end` or `--last-days N` (the N days up to `--end`, or up to the last ticket) narrow it;
+the app's default window is the last 180 days. `--focus-by subtheme` ranks sub-themes instead of themes, and
+`--top` sets how many problems are listed. All three options also apply to `snapshot` and `workbook`.
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
@@ -40,13 +51,14 @@ into the rules folder, which every load reads.
 | Screen | What it does |
 |---|---|
 | Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. |
+| Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). Each shows why it ranks there, up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme. Opened from Load data after loading. |
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes; weekly trend with release markers. Bars and points open the explorer. |
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
 | Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days (pick a pair to list its tickets), timeline for any asset. Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
 | Ticket explorer | Search and filter; shows platform, theme, sub-theme, basis, tags; full text of a selected row; CSV export scrubbed by default. |
 | Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, save as a new version. Spot-check mode for accuracy on real data. |
-| Export | Workbook of every table, static HTML snapshot, methodology note. |
+| Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note. The Focus list in each uses the level and count set on the Focus screen. |
 
 The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen except Rule
 tuning, whose previews and spot-checks use all loaded tickets.
@@ -58,10 +70,10 @@ All from the bundled synthetic export.
 
 | | |
 |---|---|
-| ![Overview](docs/screenshots/overview.png) Overview | ![Theme detail](docs/screenshots/theme-detail.png) Theme detail |
+| ![Focus](docs/screenshots/focus.png) Focus | ![Overview](docs/screenshots/overview.png) Overview |
+| ![Theme detail](docs/screenshots/theme-detail.png) Theme detail | ![Load data](docs/screenshots/load-data.png) Load data |
 | ![Release impact](docs/screenshots/release-impact.png) Release impact | ![Repeat devices](docs/screenshots/repeat-devices.png) Repeat devices |
 | ![Ticket explorer](docs/screenshots/ticket-explorer.png) Ticket explorer | ![Rule tuning](docs/screenshots/rule-tuning.png) Rule tuning |
-| ![Load data](docs/screenshots/load-data.png) Load data | |
 
 Regenerate them with `.venv/bin/python scripts/screenshots.py` (needs Google Chrome; it starts its own
 server and drives headless Chrome).
@@ -69,7 +81,7 @@ server and drives headless Chrome).
 ## Rules
 
 `ticket_analysis/rules/` holds the active rule set: `themes.yaml`, `subthemes.yaml`, `tags.yaml`,
-`releases.yaml` and `mobile.yaml`. All files share one `version` string, recorded in every run and export.
+`releases.yaml`, `mobile.yaml` and `playbook.yaml`. All files share one `version` string, recorded in every run and export.
 `rules_example/` is the kit's original set (version `example-1`), kept unchanged for the acceptance check.
 
 Order of evaluation:
@@ -85,6 +97,45 @@ Order of evaluation:
 
 Mobile tickets keep the out-of-scope platform theme in `theme` and get a `mobile_theme` (enrollment,
 compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
+
+### Focus and the playbook
+
+Focus ranks every Mac theme with at least 5 tickets in the analysis window, or every theme / sub-theme pair
+when ranking by sub-theme:
+
+```
+score = tickets × (1 + escalation rate) × (1 + 30-day repeat share) × growth factor
+```
+
+The growth factor compares tickets per covered day in the last 28 days with the 84 days before, capped
+to 0.75 to 1.5, and is 1 when the earlier period has fewer than 10 tickets. A release whose rollout
+window falls in the analysis window and added 3 or more tickets to the group is named in the reasons.
+On the synthetic export the top 10 themes hold 86% of Mac tickets in the window; the top 10 sub-themes hold 40%.
+
+`playbook.yaml` holds the suggestions. A play is one of two kinds:
+
+- `action` (the default): a fix. `keeps` states the security requirement the fix must not weaken, shown as
+  "Must keep", and `guidance` names the publication and control behind it.
+- `check`: a setting or process of our own that may be producing the tickets, such as forced password
+  changes, a long compliance check-in interval or admin tasks that need a ticket. It is a question to answer,
+  not a finding.
+
+Each play has a `when` (theme, sub-theme, a tag at a minimum share, or minimum escalation, repeat, reopen,
+low-information, growth, release excess or model lift) and a `suggest` text with placeholders such as
+`{tag_rate}` and `{release}`. A problem shows the first three actions and the first two checks it matches, in
+file order. A theme is also tested through its three largest sub-themes, where a repeated fix is not diluted,
+and a suggestion drawn from one is led by its name. Validation refuses unknown themes, sub-themes, tags,
+conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire. Without
+`playbook.yaml` problems are ranked with no suggestions.
+
+The shipped playbook cites public guidance only (NIST SP 800-53, 800-63B, 800-40, 800-219, OMB M-22-09 and
+similar), named by publication and control. Confirm the current revision before quoting one. Keep
+organization policy and internal playbooks in your own rules folder outside this repository: copy
+`ticket_analysis/rules/`, edit its `playbook.yaml`, and point the app (Load data, Rules) or `--rules` at it.
+
+The Focus list is in the findings report, the workbook (sheet Focus) and the HTML snapshot. The report and
+the snapshot are refused if they hold personal data, an incident number or an asset ID; the workbook's text
+cells are scrubbed like its other sheets.
 
 Saving from the Rule tuning screen writes the new files in place, moves the previous version to
 `rules/history/<version>/`, and appends who, when and why to `rules/changelog.yaml`.
@@ -136,10 +187,10 @@ match for the evidence snippets); 12,000 rows load and classify in about 2.5 s.
 
 ```
 ticket_analysis/
-  pipeline/   load, clean, classify, subthemes, tags, metrics, releases, privacy, rules, run
+  pipeline/   load, clean, classify, subthemes, tags, metrics, releases, focus, privacy, rules, run
   rules/      active YAML rule set, history/ of earlier versions, changelog.yaml
   app/        streamlit_app.py, state.py, charts.py, screens/ (one module per screen)
-  export/     workbook.py, static_html.py, methodology.py, common.py
+  export/     findings.py, workbook.py, static_html.py, methodology.py, common.py
   tests/
   acceptance.py   scoring against ground truth
 synthetic_data/  generator, 6,000-row export (seed 7), ground truth, expected results

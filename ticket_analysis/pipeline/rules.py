@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 REQUIRED_FILES = ('themes', 'tags', 'subthemes', 'releases')
-OPTIONAL_FILES = ('mobile',)
+OPTIONAL_FILES = ('mobile', 'playbook')
 VERSION_LINE = re.compile(r'^version:.*$', re.MULTILINE)
 # Starts with a letter or digit: '.' or '..' would name history/ itself or its parent.
 VERSION_RE = re.compile(r'\w[\w.\-]*')
@@ -60,6 +60,7 @@ class Rules:
     subthemes: dict
     releases: dict
     mobile: dict | None = None
+    playbook: dict | None = None
     texts: dict[str, str] = field(default_factory=dict)
     source: str = ''
 
@@ -95,7 +96,8 @@ def validate(r: Rules) -> list[str]:
 
 def _validate(r: Rules) -> list[str]:
     # Patterns are only compiled once every document has the shape the classifiers expect.
-    return _structure_problems(r) or _pattern_problems(r)
+    # The playbook names themes, sub-themes and tags, so it is checked once those are known to be sound.
+    return _structure_problems(r) or _pattern_problems(r) or _playbook_problems(r)
 
 
 def _shape(problems: list, where: str, value, kind: type) -> bool:
@@ -184,6 +186,70 @@ def _structure_problems(r: Rules) -> list[str]:
     if not problems:
         problems += _name_problems(r)
     return problems
+
+
+def _playbook_problems(r: Rules) -> list[str]:
+    from .focus import KINDS, PLACEHOLDER_RE, PLACEHOLDERS, PLAY_FIELDS, PLAY_KEYS, PLAY_MEASURES
+    problems: list[str] = []
+    plays = (r.playbook or {}).get('plays') or []
+    if not _shape(problems, 'playbook.yaml plays', plays, list):
+        return problems
+    themes = _theme_names(r.themes)
+    subs = {s['name'] for rules in (r.subthemes.get('subthemes') or {}).values() if isinstance(rules, list)
+            for s in rules if isinstance(s, dict) and 'name' in s}
+    tags = set(r.tags.get('tags') or {})
+    for i, play in enumerate(plays):
+        where = f'playbook.yaml plays[{i}]'
+        if not _shape(problems, where, play, dict):
+            continue
+        if not isinstance(play.get('name'), str) or not play['name'].strip():
+            problems.append(f'{where}: name must be non-empty text')
+        for key in play:
+            if key not in PLAY_FIELDS:
+                # "keep:" for "keeps:" would otherwise drop the security requirement without a word.
+                problems.append(f'{where}: unknown field {key!r}; use {", ".join(sorted(PLAY_FIELDS))}')
+        if play.get('kind', 'action') not in KINDS:
+            problems.append(f'{where}: kind must be one of {", ".join(KINDS)}, got {play.get("kind")!r}')
+        text = play.get('suggest')
+        if not isinstance(text, str) or not text.strip():
+            problems.append(f'{where}: suggest must be non-empty text')
+        if 'keeps' in play and (not isinstance(play['keeps'], str) or not play['keeps'].strip()):
+            problems.append(f'{where}: keeps must be non-empty text')
+        for field in ('suggest', 'keeps'):
+            for ph in PLACEHOLDER_RE.findall(play[field]) if isinstance(play.get(field), str) else []:
+                if ph not in PLACEHOLDERS:
+                    problems.append(f'{where}: unknown placeholder {{{ph}}} in {field}; use one of '
+                                    f'{", ".join(sorted(PLACEHOLDERS))}')
+        refs = play.get('guidance', [])
+        refs = refs if isinstance(refs, list) else [refs]
+        if any(not isinstance(g, str) or not g.strip() for g in refs):
+            problems.append(f'{where}: guidance must be text or a list of texts')
+        when = play.get('when') or {}
+        if not _shape(problems, f'{where} when', when, dict):
+            continue
+        for key, value in when.items():
+            if key not in PLAY_KEYS:
+                problems.append(f'{where} when: unknown condition {key!r}; use one of {", ".join(sorted(PLAY_KEYS))}')
+            elif key in PLAY_MEASURES or key == 'min_tag_rate':
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    problems.append(f'{where} when {key}: must be a number, got {value!r}')
+            else:
+                names = value if isinstance(value, list) else [value]
+                known = {'theme': themes, 'subtheme': subs, 'tag': tags}[key]
+                for v in names:
+                    if v not in known:
+                        # A misspelt name would make the play silently never fire.
+                        problems.append(f'{where} when {key}: {v!r} is not a {key} in the rules')
+        if 'min_tag_rate' in when and 'tag' not in when:
+            problems.append(f'{where} when: min_tag_rate needs a tag')
+    return problems
+
+
+def _theme_names(th: dict) -> set:
+    names = {th.get('unclassified_theme')}
+    names |= set(th.get('category_map') or {})
+    names |= {kr.get('theme') for kr in th.get('keyword_rules') or [] if isinstance(kr, dict)}
+    return {n for n in names if n}
 
 
 def _theme_map_problems(problems: list, where: str, doc: dict) -> None:

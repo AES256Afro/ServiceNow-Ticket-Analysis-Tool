@@ -1,0 +1,335 @@
+"""Rank the Mac problems worth fixing first and attach suggestions from playbook.yaml.
+
+A problem is one theme / sub-theme pair, or a whole theme when ranking by theme. Its score is weighted tickets:
+every ticket counts once, an escalated ticket or one on an asset that had another ticket in the previous 30 days
+counts more, and a problem that is growing counts more than one that is fading. The score orders the list; the
+reasons and the plays are what the engineer acts on.
+
+A play is either an action (a fix, with the security requirement it must keep and the guidance behind it) or a
+check (a setting or process of our own that may be producing the tickets).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+from collections import Counter
+
+import pandas as pd
+
+from . import metrics as M
+from .releases import as_ranges, breakdown, release_start, windows_for
+
+TOP = 10
+MIN_TICKETS = 5
+RECENT_DAYS = 28
+PRIOR_DAYS = 84
+# Below this many tickets in the prior period a growth figure is noise (2 to 4 tickets reads as +100%).
+MIN_PRIOR_TICKETS = 10
+GROWTH_CLIP = (0.75, 1.5)
+# A release counts as linked to a problem when the problem gained at least this many tickets in its window.
+MIN_RELEASE_EXCESS = 3
+MAX_ACTIONS = 3
+MAX_CHECKS = 2
+# A theme's suggestions also draw on its largest sub-themes, where the repeated fix is not diluted.
+DRIVERS = 3
+LEVELS = ('theme', 'subtheme')
+DEFAULT_LEVEL = 'theme'
+LEVEL_LABELS = {'theme': 'Themes', 'subtheme': 'Sub-themes'}
+KINDS = ('action', 'check')
+
+SCORE_NOTE = ('Score = tickets in the window × (1 + escalation rate) × (1 + 30-day repeat share) × growth factor. '
+              f'The growth factor compares the last {RECENT_DAYS} days with the {PRIOR_DAYS} days before them, per '
+              f'covered day, and stays between {GROWTH_CLIP[0]} and {GROWTH_CLIP[1]}; it is 1 when the earlier period '
+              f'has fewer than {MIN_PRIOR_TICKETS} tickets. Groups with fewer than {MIN_TICKETS} tickets are left out.')
+PLAYS_NOTE = (f'Each problem shows the first {MAX_ACTIONS} actions and the first {MAX_CHECKS} checks in playbook.yaml '
+              'whose conditions it meets. An action is a fix, with the security requirement it must keep and the '
+              'guidance behind it. A check names a setting or process of our own that may be producing the tickets. '
+              f'A theme is also tested through its {DRIVERS} largest sub-themes, and a suggestion that comes from '
+              'one names it.')
+REFERENCE_NOTE = ('References name public guidance by publication and control. Confirm the current revision and the '
+                  'organization\'s own policy before changing a control.')
+
+# Measures a play can test, with the column they read. All are "at least" thresholds.
+PLAY_MEASURES = {
+    'min_tickets': 'tickets',
+    'min_escalation_rate': 'escalation_rate',
+    'min_repeat_share': 'repeat_share',
+    'min_reopen_rate': 'reopen_rate',
+    'min_low_info_share': 'low_info_share',
+    'min_growth': 'growth',
+    'min_release_excess': 'release_excess',
+    'min_model_lift': 'model_lift',
+}
+PLAY_KEYS = {'theme', 'subtheme', 'tag', 'min_tag_rate'} | set(PLAY_MEASURES)
+PLAY_FIELDS = {'name', 'kind', 'when', 'suggest', 'keeps', 'guidance'}
+PLACEHOLDERS = {'tickets', 'item', 'theme', 'subtheme', 'tag', 'tag_rate', 'escalation_rate', 'repeat_share',
+                'reopen_rate', 'low_info_share', 'growth', 'release', 'release_excess', 'model', 'model_share',
+                'model_fleet_share', 'kb'}
+PLACEHOLDER_RE = re.compile(r'\{(\w+)\}')
+DEFAULT_TAG_RATE = 0.2
+
+COLUMNS = ['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'escalation_rate', 'repeat_share',
+           'reopen_rate', 'low_info_share', 'growth', 'release', 'release_excess', 'top_tag', 'top_tag_rate',
+           'model', 'model_share', 'model_fleet_share', 'model_lift', 'kb', 'why', 'drivers', 'suggestions']
+
+
+def _keys(by: str) -> list[str]:
+    if by not in LEVELS:
+        raise ValueError(f'by must be one of {LEVELS}, got {by!r}')
+    return ['theme', 'subtheme'] if by == 'subtheme' else ['theme']
+
+
+def _covered_days(ranges: list, lo: dt.date, hi: dt.date) -> int:
+    return sum(max(0, (min(b, hi) - max(a, lo)).days + 1) for a, b in ranges)
+
+
+def _growth(all_mac: pd.DataFrame, end: dt.date, ranges: list, keys: list[str]) -> dict:
+    """Per group: change in tickets per covered day, last RECENT_DAYS against the PRIOR_DAYS before."""
+    r_lo = end - dt.timedelta(days=RECENT_DAYS - 1)
+    p_hi = r_lo - dt.timedelta(days=1)
+    p_lo = p_hi - dt.timedelta(days=PRIOR_DAYS - 1)
+    nr, np_ = _covered_days(ranges, r_lo, end), _covered_days(ranges, p_lo, p_hi)
+    if not nr or not np_:
+        return {}
+    day = all_mac['Created'].dt.date
+    recent = all_mac[(day >= r_lo) & (day <= end)].groupby(keys).size()
+    prior = all_mac[(day >= p_lo) & (day <= p_hi)].groupby(keys).size()
+    t = pd.DataFrame({'recent': recent, 'prior': prior}).fillna(0)
+    g = ((t['recent'] / nr) / (t['prior'] / np_) - 1).where(t['prior'] >= MIN_PRIOR_TICKETS).round(3)
+    return {(k if isinstance(k, tuple) else (k,)): float(v) for k, v in g.items() if pd.notna(v)}
+
+
+def _release_links(all_mac: pd.DataFrame, releases: list[dict], start: dt.date, end: dt.date, ranges: list,
+                   baseline_days: int, window_days: int | None, keys: list[str]) -> dict:
+    """Group -> (release name, excess tickets) for the release in the window that added most."""
+    best: dict = {}
+    wins = windows_for(releases, window_days)
+    for r in releases:
+        days = wins.get(r['name']) or []
+        if not days or days[-1] < start or release_start(r) > end:
+            continue
+        b = breakdown(all_mac, r, releases, keys, baseline_days, window_days, ranges)
+        for row in b.to_dict('records'):
+            x = int(row['excess_tickets'])
+            key = tuple(row[k] for k in keys)
+            if x >= MIN_RELEASE_EXCESS and x > best.get(key, ('', 0))[1]:
+                best[key] = (str(r['name']), x)
+    return best
+
+
+def _top(counter: Counter, n: int) -> tuple[str, float]:
+    if not counter or not n:
+        return '', 0.0
+    k, c = counter.most_common(1)[0]
+    return k, round(c / n, 3)
+
+
+def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None = None, end=None,
+             ranges=None, baseline_days: int = 20, window_days: int | None = None,
+             by: str = DEFAULT_LEVEL) -> pd.DataFrame:
+    """Every Mac group with at least MIN_TICKETS tickets in df, scored and sorted.
+
+    A group is a theme / sub-theme pair (by='subtheme') or a whole theme (by='theme', sub-theme left blank).
+    df is the analysis window (filters applied); full is all loaded tickets with the same filters but no window,
+    for the growth and release comparisons that reach back before the window. ranges are the day ranges the
+    loaded files cover (releases.coverage); without them they come from full.
+    """
+    keys = _keys(by)
+    full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
+    if 'repeat_30d' not in df:
+        df = df.join(full['repeat_30d']) if full.index.is_unique and df.index.isin(full.index).all() \
+            else M.add_repeat_flags(df)
+    mac = df[df['platform'] == 'macOS']
+    if mac.empty:
+        return pd.DataFrame(columns=COLUMNS)
+    all_mac = full[full['platform'] == 'macOS']
+    ranges = as_ranges(ranges, full)
+    end = pd.Timestamp(end).date() if end is not None else mac['Created'].max().date()
+    start = mac['Created'].min().date()
+    growth = _growth(all_mac, end, ranges, keys)
+    links = _release_links(all_mac, releases or [], start, end, ranges, baseline_days, window_days, keys)
+    # A fleet that is mostly one model puts most of every problem on it; only a share well above the model's
+    # share of all Mac tickets points at the hardware.
+    fleet = mac.loc[mac['model'] != '', 'model'].value_counts(normalize=True)
+    rows = []
+    for key, g in mac.groupby(keys, sort=False):
+        key = key if isinstance(key, tuple) else (key,)
+        n = len(g)
+        if n < MIN_TICKETS:
+            continue
+        tags = Counter(t for ts in g['tags'] for t in ts)
+        top_tag, top_rate = _top(tags, n)
+        model, model_share = _top(Counter(g['model'][g['model'] != '']), n)
+        kbs = Counter(k for ks in g['kb_articles'] for k, _ in ks)
+        gr = growth.get(key)
+        rel, excess = links.get(key, ('', 0))
+        row = {
+            'theme': key[0], 'subtheme': key[1] if by == 'subtheme' else '', 'tickets': n,
+            'share': round(n / len(mac), 3),
+            'escalation_rate': round(float(g['escalated'].mean()), 3),
+            'repeat_share': round(float(g['repeat_30d'].mean()), 3),
+            'reopen_rate': round(float((g['reopens'].fillna(0) > 0).mean()), 3),
+            'low_info_share': round(float(g['low_info'].mean()), 3),
+            'growth': gr, 'release': rel, 'release_excess': excess,
+            'top_tag': top_tag, 'top_tag_rate': top_rate, 'model': model, 'model_share': model_share,
+            'model_fleet_share': round(float(fleet.get(model, 0.0)), 3),
+            'model_lift': round(model_share / fleet[model], 2) if model in fleet and fleet[model] else 0.0,
+            'kb': kbs.most_common(1)[0][0] if kbs else '',
+            'tag_rates': {t: c / n for t, c in tags.items()},
+        }
+        factor = 1.0 if gr is None else min(max(1 + gr, GROWTH_CLIP[0]), GROWTH_CLIP[1])
+        row['score'] = round(n * (1 + row['escalation_rate']) * (1 + row['repeat_share']) * factor, 1)
+        rows.append(row)
+    if not rows:
+        return pd.DataFrame(columns=COLUMNS)
+    out = pd.DataFrame(rows).sort_values(['score', 'tickets', 'theme', 'subtheme'],
+                                         ascending=[False, False, True, True], kind='stable').reset_index(drop=True)
+    # A column of floats and None becomes NaN, and NaN passes "is None" and fails every comparison: a play
+    # with min_growth would then match a problem that has no growth figure.
+    out['growth'] = pd.Series([None if pd.isna(v) else float(v) for v in out['growth']], index=out.index,
+                              dtype=object)
+    out.insert(0, 'rank', range(1, len(out) + 1))
+    out['why'] = [why(r) for r in out.to_dict('records')]
+    return out
+
+
+def item(r: dict) -> str:
+    """What a problem is called: its sub-theme, or its theme when ranking by theme."""
+    return r['subtheme'] or r['theme']
+
+
+def _pct(x: float) -> str:
+    return f'{x:.0%}'
+
+
+def why(r: dict) -> str:
+    """The reasons behind a problem's rank, in plain words."""
+    parts = [f'{r["tickets"]} tickets ({_pct(r["share"])} of Mac tickets)']
+    if r['growth'] is not None and abs(r['growth']) >= 0.15:
+        parts.append(f'{"up" if r["growth"] > 0 else "down"} {_pct(abs(r["growth"]))} in the last {RECENT_DAYS} days')
+    if r['escalation_rate'] >= 0.5:
+        parts.append(f'{_pct(r["escalation_rate"])} escalated')
+    if r['repeat_share'] >= 0.2:
+        parts.append(f'{_pct(r["repeat_share"])} on a device with another ticket in 30 days')
+    if r['release']:
+        parts.append(f'+{r["release_excess"]} during {r["release"]}')
+    if r['top_tag'] and r['top_tag_rate'] >= DEFAULT_TAG_RATE:
+        parts.append(f'{_pct(r["top_tag_rate"])} resolved with {r["top_tag"]}')
+    if r['model_lift'] >= 1.5:
+        parts.append(f'{_pct(r["model_share"])} on {r["model"]} ({_pct(r["model_fleet_share"])} of all Mac tickets)')
+    if r['low_info_share'] >= 0.2:
+        parts.append(f'{_pct(r["low_info_share"])} closed without a usable note')
+    return '; '.join(parts)
+
+
+def _as_list(v) -> list:
+    return [] if v is None else list(v) if isinstance(v, (list, tuple)) else [v]
+
+
+def play_matches(play: dict, r: dict) -> str | None:
+    """The tag a play matched on ('' when it names none), or None when it does not apply to problem r."""
+    when = play.get('when') or {}
+    if 'theme' in when and r['theme'] not in _as_list(when['theme']):
+        return None
+    # A problem ranked by theme has no sub-theme, so a play that names one waits for the sub-theme ranking.
+    if 'subtheme' in when and r['subtheme'] not in _as_list(when['subtheme']):
+        return None
+    for key, col in PLAY_MEASURES.items():
+        if key in when and (r[col] is None or r[col] < when[key]):
+            return None
+    if 'tag' in when:
+        hit = [t for t in _as_list(when['tag']) if r['tag_rates'].get(t, 0) >= when.get('min_tag_rate', DEFAULT_TAG_RATE)]
+        if not hit:
+            return None
+        return max(hit, key=lambda t: r['tag_rates'][t])
+    return ''
+
+
+def fill(text: str, r: dict, tag: str) -> str:
+    """Put a problem's figures into a play's text. Only the names in PLACEHOLDERS are replaced: str.format
+    would let a rules file reach object attributes through a field like {tickets.__class__}."""
+    tag = tag or r['top_tag']
+    values = {
+        'tickets': str(r['tickets']), 'item': item(r), 'theme': r['theme'], 'subtheme': r['subtheme'], 'tag': tag,
+        'tag_rate': _pct(r['tag_rates'].get(tag, 0.0)),
+        'escalation_rate': _pct(r['escalation_rate']), 'repeat_share': _pct(r['repeat_share']),
+        'reopen_rate': _pct(r['reopen_rate']), 'low_info_share': _pct(r['low_info_share']),
+        'growth': '' if r['growth'] is None else f'{r["growth"]:+.0%}',
+        'release': r['release'], 'release_excess': str(r['release_excess']),
+        'model': r['model'], 'model_share': _pct(r['model_share']),
+        'model_fleet_share': _pct(r['model_fleet_share']), 'kb': r['kb'],
+    }
+    return PLACEHOLDER_RE.sub(lambda m: values.get(m.group(1), m.group(0)), ' '.join(str(text).split()))
+
+
+def suggestions(r: dict, playbook: dict | None, drivers: list[dict] | tuple = ()) -> list[dict]:
+    """The plays that fit problem r, in file order: up to MAX_ACTIONS actions and MAX_CHECKS checks.
+
+    drivers are the problem's largest sub-themes when r is a whole theme. A play is tried on r first and then on
+    each driver, and is used once, with the figures of the row it matched.
+    Each suggestion is {'name', 'kind', 'source', 'text', 'keeps', 'guidance'}: source is the driver's sub-theme
+    or '', keeps is '' and guidance [] when the play has none.
+    """
+    out, left = [], {'action': MAX_ACTIONS, 'check': MAX_CHECKS}
+    for play in (playbook or {}).get('plays') or []:
+        kind = play.get('kind', 'action')
+        if not left.get(kind):
+            continue
+        for row in (r, *drivers):
+            tag = play_matches(play, row)
+            if tag is not None:
+                break
+        else:
+            continue
+        left[kind] -= 1
+        out.append({'name': str(play.get('name', '')), 'kind': kind, 'source': '' if row is r else item(row),
+                    'text': fill(play['suggest'], row, tag),
+                    'keeps': fill(play['keeps'], row, tag) if play.get('keeps') else '',
+                    'guidance': [' '.join(str(g).split()) for g in _as_list(play.get('guidance'))]})
+    return out
+
+
+def lead(s: dict) -> str:
+    """A suggestion's text, led by the sub-theme it was drawn from.
+
+    A full stop, not a colon: "Forgot password: 86% ..." reads to the export privacy check as a disclosed
+    password, and the snapshot and findings report would be refused.
+    """
+    return f'{s["source"]}. {s["text"]}' if s['source'] else s['text']
+
+
+def as_text(s: dict) -> str:
+    """One suggestion on one line, for a spreadsheet cell."""
+    parts = [lead(s)]
+    if s['keeps']:
+        parts.append(f'Must keep: {s["keeps"]}')
+    if s['guidance']:
+        parts.append(f'Reference: {"; ".join(s["guidance"])}')
+    return ' '.join(parts)
+
+
+def split(sugg: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(actions, checks)."""
+    return [s for s in sugg if s['kind'] == 'action'], [s for s in sugg if s['kind'] == 'check']
+
+
+def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, baseline_days: int = 20,
+          window_days: int | None = None, top: int | None = TOP, by: str = DEFAULT_LEVEL) -> pd.DataFrame:
+    """The top problems with their reasons and suggestions (from the rules' playbook, if any). top=None: all.
+
+    drivers holds a theme's largest sub-themes as {'subtheme', 'tickets', 'share'} (share of the theme's
+    tickets); it is empty when ranking by sub-theme.
+    """
+    args = (df, full, rules.release_list, end, ranges, baseline_days, window_days)
+    p = problems(*args, by)
+    p = p if top is None else p.head(top)
+    subs: dict = {}
+    if by == 'theme' and len(p):
+        for row in problems(*args, 'subtheme').to_dict('records'):
+            subs.setdefault(row['theme'], []).append(row)
+    rows = p.to_dict('records')
+    lists = [sorted(subs.get(r['theme'], []), key=lambda d: -d['tickets'])[:DRIVERS] for r in rows]
+    p['drivers'] = [[{'subtheme': d['subtheme'], 'tickets': d['tickets'], 'share': round(d['tickets'] / r['tickets'], 3)}
+                     for d in ds] for r, ds in zip(rows, lists)]
+    p['suggestions'] = [suggestions(r, rules.playbook, ds) for r, ds in zip(rows, lists)]
+    return p.drop(columns=['tag_rates'], errors='ignore')[COLUMNS]

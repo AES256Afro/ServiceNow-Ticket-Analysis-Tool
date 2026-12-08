@@ -4,7 +4,7 @@ import pytest
 st_testing = pytest.importorskip('streamlit.testing.v1')
 AppTest = st_testing.AppTest
 
-SCREENS = ['load_data', 'overview', 'theme_detail', 'release_impact', 'repeat_devices', 'explorer', 'rule_tuning',
+SCREENS = ['load_data', 'focus', 'overview', 'theme_detail', 'release_impact', 'repeat_devices', 'explorer', 'rule_tuning',
            'export']
 
 

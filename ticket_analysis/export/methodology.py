@@ -45,6 +45,8 @@ def methodology_note(ctx: ExportContext) -> str:
    day times window days. Release baselines use all loaded data, not only the analysis window.
 7. Repeat share (repeat_share, "Repeat 30d"): {m['repeat_30d']}. All loaded data is used because
    a repeat describes the device's history.
+8. Focus (the problems to work on first): Mac {m['focus_level']} ranked by score. {m['focus_score']}
+   Suggestions come from the {m['playbook_plays']} plays in playbook.yaml. {m['focus_plays']}
 
 ## Privacy
 All exports pass through a scrub of email addresses, accounts, phone numbers, ticket numbers, IP and MAC
