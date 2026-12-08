@@ -386,12 +386,17 @@ def test_1904_workbook_serial_dates(tmp_path):
     (['01/05/2031', '01/13/2031'], 'mdy', False, ['2031-01-05', '2031-01-13']),
     (['05/01/2031', '6-1-2031'], 'mdy', True, ['2031-05-01', '2031-06-01']),
     (['13/01/2031', '01/14/2031', '05/01/2031'], 'conflict', False, ['2031-01-13', '2031-01-14', '2031-05-01']),
+    (['05/01/2031, 09:00:00', '13/01/2031, 10:00:00'], 'dmy', False, ['2031-01-05', '2031-01-13']),
+    (['05/01/2031\xa009:00', 'Mon 06/01/2031', '13/01/2031\t10:00'], 'dmy', False,
+     ['2031-01-05', '2031-01-06', '2031-01-13']),
+    (['99/99/2031', '31/13/2031', '05/01/2031', '13/01/2031'], 'dmy', False,
+     ['NaT', 'NaT', '2031-01-05', '2031-01-13']),
 ])
 def test_a_file_reads_all_numeric_dates_in_one_order(dates, order, guessed, want):
     from ticket_analysis.pipeline.load import _order_numeric_dates
     s, got, was_guessed = _order_numeric_dates(pd.Series(dates, dtype=object))
     assert (got, was_guessed) == (order, guessed)
-    assert parse_created(s).dt.strftime('%Y-%m-%d').tolist() == want
+    assert parse_created(s).dt.strftime('%Y-%m-%d').fillna('NaT').tolist() == want
 
 
 def test_day_first_dates_load_into_their_month_and_a_guess_is_reported():

@@ -155,8 +155,8 @@ FULL_DATE = re.compile(
     rf'|{_MONTH}\s*\d{{1,2}}(?:st|nd|rd|th)?,?\s*\d{{4}}')          # Jan 6, 2031
 # FULL_DATE only tests that a date is there; this one captures day, month and year to rewrite them. It is anchored
 # and needs the same separator twice so a version or a phone number in the cell is not taken for a date, and stops
-# before a space or T so the time stays.
-_NUMERIC_DATE = re.compile(r'^\s*(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?=$|[ T])')
+# before a space, T or comma so the time stays. A leading weekday (Mon 05/01/2031) is dropped with the rewrite.
+_NUMERIC_DATE = re.compile(r'^\s*(?:[A-Za-z]{3,9}\.?,?\s+)?(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?=$|[\sT,])')
 EARLIEST, LATEST = pd.Timestamp('1990-01-01'), pd.Timestamp('2100-12-31 23:59:59')
 
 
@@ -179,9 +179,13 @@ def _order_numeric_dates(created: pd.Series) -> tuple[pd.Series, str, bool]:
     """
     text = created.map(lambda v: v if isinstance(v, str) else None)
     parts = text.str.extract(_NUMERIC_DATE).dropna()
+    first, second = parts[0].astype(int), parts[2].astype(int)
+    # A cell that is a date in neither order (99/99/2031, 31/13/2031) is dropped as unreadable later; it must
+    # not vote, or one typo would make a day-first file a conflict.
+    real = first.between(1, 31) & second.between(1, 31) & ((first <= 12) | (second <= 12))
+    parts, first, second = parts[real], first[real], second[real]
     if parts.empty:
         return created, '', False
-    first, second = parts[0].astype(int), parts[2].astype(int)
     guessed = False
     if (first > 12).any() and (second > 12).any():
         order = 'conflict'

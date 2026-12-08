@@ -229,10 +229,10 @@ def build_snapshot(ctx: ExportContext) -> str:
 <details><summary>Weekly data</summary>{table(weekly)}</details>
 
 <h2 id="releases">Release impact</h2>
-<p class="muted">Tickets per business day. Baseline {esc(meth['release_baseline_days'])} business days before the
-rollout window, skipping other release windows; after phase {esc(meth['release_after_days'])} business days. Ranked by
-excess tickets.</p>
-{table(t['Releases'].drop(columns=['baseline_days'], errors='ignore'))}
+<p class="muted">Tickets per business day. Baseline up to {esc(meth['release_baseline_days'])} business days before
+the rollout window, skipping other release windows and days no file covers (baseline_days gives the days used);
+after phase {esc(meth['release_after_days'])} business days. Ranked by excess tickets.</p>
+{table(t['Releases'])}
 {''.join(rel_detail)}
 
 <h2 id="subthemes">Sub-themes and tags by theme</h2>
@@ -250,7 +250,7 @@ excess tickets.</p>
 <h2 id="method">Methodology</h2>
 <div class="card">
 <p>Rules version {esc(meth['rules_version'])}; source files: {esc(', '.join(meth['source_files']))};
-{fmt(meth['rows_loaded'])} tickets loaded, {fmt(meth['template_lines'])} template lines removed before tagging.
+{fmt(meth['rows_loaded'])} tickets loaded, {fmt(meth['template_lines'])} template lines found and removed from notes before tagging.
 Repeat 30d: {esc(meth['repeat_30d'])}.</p>
 {table(t['Classification basis'], 'Classification basis per theme')}
 {table(t['KB articles'], 'Knowledge articles cited (Mac)')}

@@ -825,3 +825,11 @@ def test_office_build_versions_are_not_phone_numbers(text):
     from ticket_analysis.pipeline.privacy import scrub
     assert scrub(text) == text
     check_snapshot(f'<p>{text}</p>', set())
+
+
+def test_snapshot_release_table_shows_the_baseline_days_used(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.static_html import build_snapshot
+    out, info = analyzed
+    doc = build_snapshot(ExportContext.build(out, info, package_rules))
+    assert 'baseline_days' in doc and 'template lines found and removed' in doc

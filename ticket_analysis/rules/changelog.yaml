@@ -41,3 +41,9 @@
   saved: '2026-12-08T06:35:04'
   note: KB drop patterns anchored to reference-only lines; resolution sentences that
     cite a KB keep their tags
+- version: example-10
+  previous: example-9
+  author: audit
+  saved: '2026-12-08T09:00:34'
+  note: 'Microsoft 365 theme: excel and office no longer match inside excellent, officer
+    or OfficeJet'

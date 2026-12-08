@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 68
+Current category / sweep: code quality 76
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -207,6 +207,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 74 | 10 | 10 | 0 | no |
 | 2 | bugs | 67 | 2 | 2 | 0 | no |
 | 2 | code quality | 75 | 8 | 8 | 0 | no |
+| 2 | bugs | 68 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1251,6 +1252,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - README date bullet sat under Privacy and left out dashes and the conflict warning. Moved to the Load data row, complete.
 - Overlapping test and a substring that also matched the conflict warning. Asserts the exact (order, guessed); a conflict case added.
 - test_full_dates_still_parse gained a dotted date.
+
+### S2 bugs #68
+- Wrong numbers: "05/01/2031, 09:00:00", a no-break space or tab after the date, or a leading weekday skipped the per-file order. _NUMERIC_DATE accepts them; the weekday is dropped in the rewrite.
+- Wrong numbers: one impossible date (99/99/2031, 31/13/2031) made a day-first file a conflict. Such cells no longer vote.
+- Cosmetic: snapshot said a fixed baseline length and hid baseline_days; a late-starting file had a 6-day baseline. Text says "up to" and the column is shown.
+- Cosmetic: snapshot said "31 template lines removed" (31 distinct lines found). Now "found and removed from notes".
+- Out of scope, fixed: theme keywords excel and office matched inside excellent, officer, OfficeJet. Rules example-10 (saved via save_rules, author audit) bounds them; no ticket in the synthetic export changes theme.
+- Not changed: .claude/.cc-writes folders under ticket_analysis/ are the Claude Code harness's write tracking, not project files; the follow-up matrix uses in-window Mac tickets while repeat share uses all data (documented behaviour, left for Stage 3 readability).
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
