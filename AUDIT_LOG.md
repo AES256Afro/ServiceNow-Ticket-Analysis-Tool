@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #26
+Current category / sweep: code quality #33
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -122,6 +122,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 31 | 3 | 3 | 0 | no |
 | 2 | bugs | 25 | 3 | 3 | 0 | no |
 | 2 | code quality | 32 | 1 | 1 | 0 | no |
+| 2 | bugs | 26 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -608,6 +609,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S2 code quality #32
 - static_html.line_chart built each run as preformatted "x,y" strings, picked a tag name, then split the string back to place a single-point dot. Runs now hold (x, y) pairs and the polyline or dot is formatted once from them; output is unchanged.
 - Rest of e5d9754 reviewed (daily break test in charts.trend, corrected data_gaps comment); lint clean.
+
+### S2 bugs #26
+- setup.sh kept an existing .venv and called pip in it; a venv made by uv (this checkout's) has no pip, so both the full and the core install failed with "No module named pip". setup.sh now runs ensurepip (bundled with Python, works offline) when pip is missing, and otherwise says to remove .venv or use `uv pip install`. Checked on a venv made with --without-pip; this checkout's interpreter has ensurepip.
+- README said the sidebar filters apply to every screen; Rule tuning uses all loaded tickets, as the app's own sidebar caption says. README corrected.
+- Release impact daily chart: the new line break also fires where another release's window days are left out of the baseline or after phase, with nothing on the chart naming that release. Other configured releases inside the span are now marked, and a caption says the line breaks at another release's window or at days no file covers. Test test_release_chart_marks_other_release_in_its_span fails without the fix.
+- Review also confirmed: every README CLI command works, the CLI runs with streamlit and plotly blocked, privacy and caching claims hold, rules save writes history and changelog.
 
 ## Plan and milestones
 

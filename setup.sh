@@ -13,6 +13,12 @@ if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; t
 fi
 
 [ -d .venv ] || "$PY" -m venv .venv
+# A venv made by uv has no pip; ensurepip adds it from the copy bundled with Python, offline.
+if ! .venv/bin/python -m pip --version >/dev/null 2>&1 && ! .venv/bin/python -m ensurepip --upgrade >/dev/null 2>&1; then
+  echo ".venv has no pip and ensurepip is unavailable. Remove .venv and run this again, or install with" >&2
+  echo "  uv pip install --python .venv/bin/python -r requirements.txt" >&2
+  exit 1
+fi
 
 PIP_ARGS=()
 if [ -d wheels ]; then

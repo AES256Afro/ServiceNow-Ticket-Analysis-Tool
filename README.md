@@ -46,7 +46,8 @@ matches `reference/reference_results.json` exactly.
 | Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, save as a new version. Spot-check mode for accuracy on real data. |
 | Export | Workbook of every table, static HTML snapshot, methodology note. |
 
-The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen.
+The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen except Rule
+tuning, whose previews and spot-checks use all loaded tickets.
 Release impact ignores the date window, because baselines reach back before it.
 
 ### Screenshots

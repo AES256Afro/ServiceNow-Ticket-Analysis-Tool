@@ -80,10 +80,17 @@ def render():
     if span and ph['window']:
         dd = pd.DataFrame({'day': pd.to_datetime(span)})
         dd['tickets'] = [int(daily.get(d, 0)) for d in span]
-        fig = charts.trend(dd, 'day', markers=[(release_start(rel), rel['name'])], title='Mac tickets per business day')
+        # Other releases inside the span are marked too: their window days are left out of this
+        # release's baseline and after phase, which is where the line breaks.
+        others = [(release_start(r), r['name']) for r in all_rel
+                  if r['name'] != rel['name'] and span[0] <= release_start(r) <= span[-1]]
+        fig = charts.trend(dd, 'day', markers=[(release_start(rel), rel['name'])] + others,
+                           title='Mac tickets per business day')
         fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor=charts.MARK,
                       opacity=0.08, line_width=0, annotation_text='window', annotation_position='bottom left')
         st.plotly_chart(fig, width='stretch')
+        st.caption('The line breaks where days are left out: another release\'s window (marked) or days no '
+                   'loaded file covers.')
 
     st.subheader('Change by theme')
     bt = breakdown(mac, rel, all_rel, 'theme', int(baseline_days), data_range=cov)

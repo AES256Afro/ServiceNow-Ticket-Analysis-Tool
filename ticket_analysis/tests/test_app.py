@@ -300,3 +300,16 @@ def test_release_phase_rate_matches_the_ranking():
     pick = next(s for s in at.selectbox if s.label == 'Release').value
     base = phases.loc[phases['phase'] == 'Before (baseline)', 'tickets per business day'].iloc[0]
     assert base == rank.loc[rank['name'] == pick, 'baseline_per_day'].iloc[0]
+
+
+def test_release_chart_marks_other_release_in_its_span():
+    import datetime as dt
+    import json
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at.run()
+    next(s for s in at.selectbox if s.label == 'Release').select('Custom date…').run()
+    next(d for d in at.date_input if d.label == 'Release or change date').set_value(dt.date(2031, 5, 28)).run()
+    assert not at.exception, [e.value for e in at.exception]
+    figs = [json.loads(c.proto.spec) for c in at.get('plotly_chart')]
+    notes = [a.get('text', '') for f in figs for a in f.get('layout', {}).get('annotations', [])]
+    assert any('Bravo' in n for n in notes)
