@@ -16,7 +16,8 @@ from ticket_analysis.__main__ import main
 from ticket_analysis.acceptance import CheckInputError, compare_counts, pinned_counts
 from ticket_analysis.convert_rules import NOTES_FILE, ConversionError, convert_folder
 from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, normalize
-from ticket_analysis.pipeline.rules import TEXT_FIELDS, RulesError, load_rules, rules_from_texts
+from ticket_analysis.pipeline.rules import (TEXT_FIELDS, RulesError, load_rules, rules_from_texts, save_rules,
+                                            set_version)
 from ticket_analysis.pipeline.run import analyze
 
 from .conftest import APP_TIMEOUT, EXPECTED, RULES_EXAMPLE, app_screen, classify_one
@@ -212,20 +213,20 @@ def test_conversion_refuses_repeated_names(tmp_path, edit, message):
 
 
 def test_conversion_refuses_a_folder_holding_another_rule_sets_optional_files(tmp_path):
-    """Converting into the active rules folder would leave mobile.yaml and playbook.yaml at the old version."""
+    """A mobile.yaml at another version (copied in by hand) would stop the folder loading."""
     dst = tmp_path / 'rules'
     shutil.copytree(RULES_EXAMPLE, dst)
     (dst / 'mobile.yaml').write_text('version: example-1\n')
     before = (dst / 'themes.yaml').read_text()
-    with pytest.raises(ConversionError, match=re.escape('holds mobile.yaml (version example-1); it would not load '
-                                                        'with the converted files (version example-1-repo)')):
+    with pytest.raises(ConversionError, match=re.escape('holds mobile.yaml (version example-1); a rule file at '
+                                                        'another version stops the folder loading with the '
+                                                        'converted files (version example-1-repo)')):
         convert_folder(KIT_RULES, dst, overwrite=True)
     assert (dst / 'themes.yaml').read_text() == before
 
 
 def test_conversion_keeps_a_mobile_yaml_added_under_the_converted_version(tmp_path, package_rules):
     """The notes suggest adding a mobile.yaml; converting again must not refuse it."""
-    from ticket_analysis.pipeline.rules import set_version
     out = tmp_path / 'out'
     convert_folder(KIT_RULES, out)
     (out / 'mobile.yaml').write_text(set_version(package_rules.texts['mobile'], 'example-1-repo'))
@@ -252,7 +253,6 @@ def test_conversion_never_writes_through_a_link(tmp_path):
 
 
 def test_conversion_refuses_a_folder_with_versions_saved_from_the_app(tmp_path):
-    from ticket_analysis.pipeline.rules import save_rules
     out = tmp_path / 'out'
     convert_folder(KIT_RULES, out)
     save_rules(load_rules(out).texts, out, 'org-2', note='tuned')
@@ -284,7 +284,7 @@ def test_category_under_a_platform_theme_and_a_mac_theme_is_a_conflict(tmp_path)
         themes[3]['categories'] = [*themes[3]['categories'], '365']
     notes, _ = convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
     assert len(notes.warnings) == 2
-    assert notes.warnings[0].startswith("Category 'Kiosk Devices' is listed under both 'iOS / iPadOS / Android")
+    assert notes.warnings[0].startswith(f"Category 'Kiosk Devices' is listed under both {MOBILE!r}")
     assert notes.warnings[1].startswith("Category '365' is listed under both")
 
 
@@ -299,9 +299,8 @@ def test_category_under_both_platform_themes(tmp_path, first, warned):
             t['categories'] = ['Shared Device']
         themes[:0] = sorted(plat, key=lambda t: t['key'] != first)
     notes, _ = convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
-    assert [w.split('.')[0] for w in notes.warnings] == (
-        ["Category 'Shared Device' is listed under both 'iOS / iPadOS / Android mobile (out of scope)' and "
-         "'Windows / PC (out of scope)'"] if warned else [])
+    assert notes.warnings == ([f"Category 'Shared Device' is listed under both {MOBILE!r} and {WINDOWS!r}. "
+                               f'Onsite the later theme wins; here {MOBILE!r} does.'] if warned else [])
     assert classify_one(load_rules(tmp_path / 'out'), 'x', '', category='Shared Device')['platform'] == 'mobile'
 
 
@@ -312,17 +311,11 @@ def test_category_repeated_in_one_theme_or_generic_is_not_a_conflict(tmp_path):
         cats += [cats[0], 365, '365', cats[0] + ' ']
         for t in themes[:2]:
             t['categories'] = [*t['categories'], 'Other']   # a generic category
+        # The classifiers strip the value, so this would send every "Other" ticket to mobile.
+        next(t for t in d['themes']['themes'] if t['key'] == 'MOB')['categories'] = ['Other ']
     notes, _ = convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
     assert notes.warnings == []
-
-
-def test_line_anchored_last_rule_is_not_a_catch_all(tmp_path):
-    """The sub-theme text can hold a line break, which '^.*$' does not match without a multiline flag."""
-    def edit(d):
-        d['subthemes']['themes'][0]['rules'][-1]['pattern'] = '^.*$'
-    convert_folder(source_copy(tmp_path, edit), tmp_path / 'out')
-    rules = load_rules(tmp_path / 'out')
-    assert rules.subthemes['subthemes']['Smart card login & exemptions'][-1] == {'name': 'Other', 'pattern': '.*'}
+    assert classify_one(load_rules(tmp_path / 'out'), 'x', '', category='Other')['platform'] == 'macOS'
 
 
 @pytest.mark.parametrize('edit, where', [
@@ -364,9 +357,14 @@ def test_unusable_version_is_refused_before_anything_is_written(tmp_path):
     assert not (tmp_path / 'out').exists()
 
 
-def test_theme_without_a_catch_all_gets_the_default_subtheme(tmp_path):
+@pytest.mark.parametrize('change', [
+    lambda rules: rules.pop(),
+    # The sub-theme text can hold a line break, which '^.*$' does not match without a multiline flag.
+    lambda rules: rules[-1].update(pattern='^.*$'),
+])
+def test_theme_without_a_catch_all_gets_the_default_subtheme(tmp_path, change):
     def edit(d):
-        d['subthemes']['themes'][0]['rules'].pop()
+        change(d['subthemes']['themes'][0]['rules'])
     out = tmp_path / 'out'
     convert_folder(source_copy(tmp_path, edit), out)
     last = load_rules(out).subthemes['subthemes']['Smart card login & exemptions'][-1]

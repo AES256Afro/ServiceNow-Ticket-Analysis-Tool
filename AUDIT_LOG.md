@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 90
+Current category / sweep: bugs 83
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -241,6 +241,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 81 | 8 | 8 | 0 | no |
 | 2 | code quality | 89 | 17 | 17 | 0 | no |
 | 2 | bugs | 82 | 7 | 7 | 0 | no |
+| 2 | code quality | 90 | 10 | 10 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1560,6 +1561,15 @@ Review of the bugs 61 narrowing for holes it opened.
 - The source version was read through YAML typing, so 2.10 became 2.1 in the default version, the header and the notes, and sources 2.1 and 2.10 converted to one version. It is read as written. Test added (fails on the old code)
 - Checked clean: pinned counts through the CLI (kit JSON, aliases given together, timestamp windows including Z, blank and Unspecified sub-themes, bad values failing before analysis); converter refusals from bugs 81; a folder holding only CONVERSION_NOTES.md; cleaned_fields in the workbook, note and snapshot (escaped, passes the privacy gate) and all four CLI exports with converted rules; VERSION_HELP; the themes.yaml comment edit (only effect is one cache miss)
 - 1,034 tests pass; check PASS; lint clean
+
+### S2 code quality #90
+- Platform categories skipped generic ones by raw text while the classifiers strip it, so 'Other ' under the mobile theme sent every Mac ticket with Category 3 "Other" to mobile, with no warning (the conflict check skipped it as generic). The platform list now uses the stripped generic set. Test extended (fails on the old code)
+- convert_folder did six jobs, and its first refusal told the user to pass --overwrite when a later refusal (saved from the app, a link, a rule file at another version) would still stop them. The source, version and conversion are checked first; check_destination then refuses in an order where only the last refusal is one --overwrite clears
+- The optional-file check turned any read failure into "version unreadable" with advice to change the version (a non-UTF-8 mobile.yaml); it now reads the file with read_mapping, shared with load(), so the real cause is reported. The message names each file and says how to fix it; others/other renamed to found/stale
+- version_as_written had error handling its only caller could never reach (load() has already parsed the file); removed. It also puts the version on one line, so a source version holding a line break no longer writes a stray key into the header of every converted file
+- The link refusal advised replacing the link with a copy, which the converter would overwrite anyway, and a dangling link has nothing to copy; it now says the converted file would be written to the target and to remove the link
+- Tests: the platform-conflict test cut off the "here ... does" sentence that bugs 82 added and now checks the whole warning, using MOBILE and WINDOWS; the two catch-all sub-theme tests are one parametrized test; a docstring described a case the saved-folder check now catches; save_rules and set_version imported at the top like the rest of the module's rule helpers
+- 1,034 tests pass (176 s); check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

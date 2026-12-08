@@ -93,22 +93,20 @@ class Notes:
                 + '\n' + block('Warnings about these rules', self.warnings))
 
 
+def read_mapping(f: Path) -> dict:
+    try:
+        doc = yaml.safe_load(_read_rule_file(f))
+    except (yaml.YAMLError, RecursionError) as e:
+        raise ConversionError(f'{f.name} cannot be read as YAML ({type(e).__name__})') from None
+    if not isinstance(doc, dict):
+        raise ConversionError(f'{f.name} is not a mapping of settings')
+    return doc
+
+
 def version_as_written(path: Path) -> str:
-    """The version line's value as text. Read as YAML it would be a number for 2.10, which becomes 2.1."""
-    try:
-        doc = yaml.load(_read_rule_file(path), Loader=yaml.BaseLoader)
-    except (yaml.YAMLError, RecursionError, RulesError, OSError):
-        return 'None'
-    return str(doc.get('version')) if isinstance(doc, dict) else 'None'
-
-
-def loaded_version(path: Path) -> str:
-    """The version as this tool's rule check reads it, to compare with the version being written."""
-    try:
-        doc = yaml.safe_load(_read_rule_file(path))
-    except (yaml.YAMLError, RecursionError, RulesError, OSError):
-        return 'unreadable'
-    return str(doc.get('version')) if isinstance(doc, dict) else 'unreadable'
+    """The version line's value as text, on one line. Read as YAML it would be a number for 2.10, which becomes
+    2.1. Called after load(), so the file is known to parse."""
+    return ' '.join(str(yaml.load(_read_rule_file(path), Loader=yaml.BaseLoader).get('version')).split())
 
 
 def load(src: Path) -> dict:
@@ -119,12 +117,7 @@ def load(src: Path) -> dict:
         f = src / f'{name}.yaml'
         if not f.exists():
             raise ConversionError(f'missing {f}')
-        try:
-            docs[name] = yaml.safe_load(_read_rule_file(f))
-        except (yaml.YAMLError, RecursionError) as e:
-            raise ConversionError(f'{f.name} cannot be read as YAML ({type(e).__name__})') from None
-        if not isinstance(docs[name], dict):
-            raise ConversionError(f'{f.name} is not a mapping of settings')
+        docs[name] = read_mapping(f)
     if not isinstance(docs['themes'].get('themes'), list):
         raise ConversionError('themes.yaml has no `themes` list: this does not look like the onsite schema '
                               '(rules already in this tool\'s schema need no conversion)')
@@ -178,7 +171,7 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
         # categories are skipped, as the onsite category map skips them.
         theme_cats = [c for t in th['themes'] if t['key'] == plat.get(f'{kind}_theme')
                       for c in as_list(f'themes.yaml {t["key"]} categories', t.get('categories'))
-                      if str(c) not in generic]
+                      if str(c).strip() not in generic_keys]
         cats = list(dict.fromkeys(as_list(f'themes.yaml platform.{kind}_categories', plat.get(f'{kind}_categories'))
                                   + theme_cats))
         if cats:
@@ -369,6 +362,35 @@ def dump(doc: dict, header: str) -> str:
     return header + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=200)
 
 
+def check_destination(src: Path, dst: Path, version: str, overwrite: bool) -> None:
+    """Refuse a --to folder the converted files must not go into. Only the last refusal is one --overwrite clears,
+    so the advice to pass it is never followed by a refusal it cannot help with."""
+    if dst.exists() and not dst.is_dir():
+        raise ConversionError(f'--to must be a folder: {dst}')
+    # samefile, not equal paths: on a case-insensitive disk "kit" and "KIT" are one folder.
+    if dst.exists() and os.path.samefile(dst, src):
+        raise ConversionError('--to must be a different folder from --from')
+    if (dst / 'changelog.yaml').exists() or (dst / 'history').exists():
+        raise ConversionError(f'{dst} holds rules saved from the app (changelog.yaml or history/); converting over '
+                              'them would discard the current version without archiving it. Pick a new folder')
+    names = [f'{n}.yaml' for n in REQUIRED_FILES] + [NOTES_FILE]
+    links = [n for n in names if (dst / n).is_symlink()]
+    if links:
+        raise ConversionError(f'{dst / links[0]} is a link to {(dst / links[0]).resolve()}; the converted file '
+                              'would be written there. Remove the link, or pick a new folder')
+    found = {f'{n}.yaml': str(read_mapping(dst / f'{n}.yaml').get('version'))
+             for n in OPTIONAL_FILES if (dst / f'{n}.yaml').exists()}
+    stale = {n: v for n, v in found.items() if v != version}
+    if stale:
+        held = ', '.join(f'{n} (version {v})' for n, v in stale.items())
+        raise ConversionError(f'{dst} holds {held}; a rule file at another version stops the folder loading with the '
+                              f'converted files (version {version}). Move each one out or set its version to '
+                              f'{version}, or pick a new folder')
+    taken = [n for n in names if (dst / n).exists()]
+    if taken and not overwrite:
+        raise ConversionError(f'{dst} already holds {", ".join(taken)}; pick a new folder or pass --overwrite')
+
+
 def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
                    overwrite: bool = False) -> tuple[Notes, str]:
     """Convert the rules in src and write them, with the notes, into dst. Returns the notes and the new version.
@@ -378,35 +400,14 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
     """
     src, dst = Path(src), Path(dst)
     docs = load(src)
-    if dst.exists() and not dst.is_dir():
-        raise ConversionError(f'--to must be a folder: {dst}')
-    # samefile, not equal paths: on a case-insensitive disk "kit" and "KIT" are one folder.
-    if dst.exists() and os.path.samefile(dst, src):
-        raise ConversionError('--to must be a different folder from --from')
-    names = [f'{n}.yaml' for n in REQUIRED_FILES] + [NOTES_FILE]
-    taken = [n for n in names if (dst / n).exists()]
-    if taken and not overwrite:
-        raise ConversionError(f'{dst} already holds {", ".join(taken)}; pick a new folder or pass --overwrite')
-    links = [n for n in names if (dst / n).is_symlink()]
-    if links:
-        raise ConversionError(f'{dst / links[0]} is a link to {(dst / links[0]).resolve()}; writing would change '
-                              'that file. Replace the link with a copy, or pick a new folder')
-    if (dst / 'changelog.yaml').exists() or (dst / 'history').exists():
-        raise ConversionError(f'{dst} holds rules saved from the app (changelog.yaml or history/); converting over '
-                              'them would discard the current version without archiving it. Pick a new folder')
     src_version = version_as_written(src / 'themes.yaml')
     # The characters the rule check accepts, starting with one it accepts first.
     version = version or re.sub(r'^\W+', '', re.sub(r'[^\w.-]', '-', f'{src_version}-repo'))
     if not VERSION_RE.fullmatch(version):
         raise ConversionError(f'version {version!r}: {VERSION_HELP}')
-    others = {f'{n}.yaml': loaded_version(dst / f'{n}.yaml') for n in OPTIONAL_FILES if (dst / f'{n}.yaml').exists()}
-    other = {n: v for n, v in others.items() if v != version}
-    if other:
-        held = ', '.join(f'{n} (version {v})' for n, v in other.items())
-        raise ConversionError(f'{dst} holds {held}; it would not load with the converted files (version {version}). '
-                              'Move it out, give it the same version, or pick a new folder')
     notes = Notes()
     out = convert(docs, version, notes)
+    check_destination(src, dst, version, overwrite)
     header = f'# Converted from onsite rules version {src_version} by `{COMMAND}`. See {NOTES_FILE}.\n'
     texts = {n: dump(doc, header) for n, doc in out.items()}
     dst.mkdir(parents=True, exist_ok=True)
