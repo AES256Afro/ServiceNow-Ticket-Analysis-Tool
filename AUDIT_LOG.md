@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #38
+Current category / sweep: bugs #32
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -133,6 +133,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 30 | 4 | 4 | 0 | no |
 | 2 | code quality | 37 | 1 | 1 | 0 | no |
 | 2 | bugs | 31 | 3 | 3 | 0 | no |
+| 2 | code quality | 38 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -685,6 +686,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - pii_in_text used findall, which returns capture groups; now finditer.
 - README privacy list and the explorer checkbox help name what is scrubbed and that names in free text are not.
 - Tests: 16 new. 221 pass, check PASS, lint clean.
+
+### S2 code quality #38
+- Reviewed d0177f9. Patterns are linear, idempotent and tested. The block comment above SCRUB_PATTERNS still listed only the old detectors and did not say why order and the placeholder guards matter; it now does, and names the four-part-version over-redaction as intended.
+- 221 pass, check PASS.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

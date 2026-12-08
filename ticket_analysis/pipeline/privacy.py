@@ -14,7 +14,10 @@ PII_PATTERNS = {
 # PII_PATTERNS are the spec's three detectors; the acceptance report counts rows with them, so they
 # stay fixed. Scrubbing uses the wider set below, which also catches what real exports carry:
 # international and unseparated numbers, URL-encoded or apostrophe addresses, lower-case or
-# spaced ticket numbers and more record prefixes. It over-redacts some plain numbers on purpose.
+# spaced ticket numbers and more record prefixes, and the network, device and account identifiers
+# below. It over-redacts some plain numbers on purpose (a four-part version reads as an IP).
+# Order matters: a URL query or path is cut before the email and phone patterns see its parts. The
+# (?!\[...\]) guards let check_snapshot rescan scrubbed text without matching a placeholder.
 SCRUB_PATTERNS = {
     # A query string can carry a reset token or session id; the host and path stay, they name the service.
     'url_query': re.compile(r'(\bhttps?://[^\s?#<>"]+)\?(?!\[URL_QUERY\])[^\s#<>"]+', re.IGNORECASE),
