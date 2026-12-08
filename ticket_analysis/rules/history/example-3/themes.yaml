@@ -1,0 +1,63 @@
+# Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
+# Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
+version: 'example-3'
+
+platform:
+  # Evaluated first, in order. A ticket matching none of these is macOS.
+  # description_pattern catches mobile tickets logged against a laptop asset.
+  - platform: mobile
+    model_pattern: '(?i)iPadOS|iOS|iPhone|Android|Tablet'
+    categories: [Mobile MDM, Mobile Enrollment, Mobile Compliance]
+    description_pattern: 'Type of Device \(iPad \| iPhone \| Android\)'
+  - platform: windows
+    model_pattern: '(?i)\(Windows\)|^PC '
+    categories: [Windows Update, Windows OS]
+
+platform_theme:
+  mobile: iOS / iPadOS / Android mobile (out of scope)
+  windows: Windows / PC (out of scope)
+
+# Specific Category 3 values map straight to a theme.
+category_map:
+  Smart card login & exemptions: [Smart Card Reader, Smart Card Exemption, Smart Card Login]
+  Microsoft 365 apps on Mac: [Email Client, Chat and Meetings, Cloud File Sync, Office Apps]
+  FileVault recovery & password sync: [Disk Encryption, Disk Encryption Reset]
+  macOS updates & compliance: [macOS Update, macOS Patch, Security Compliance, MDM Client]
+  Elevated privileges & software installs: [Admin Rights, Admin Rights Request, Software Installation]
+  'Network access: Wi-Fi, NAC & VPN': [Wi-Fi, VPN Client, Network Connectivity]
+  Hardware, peripherals & refresh: [Docking Station, Hardware Damage, Peripherals]
+  Account lockout & password reset: [Account Unlock, Password Reset, Account Lockout]
+  Ticket follow-up & admin: [Status Inquiry, Request Status Inquiry]
+  Keychain, SSO & certificates: [Certificates, Keychain]
+  Other applications: [PDF Editor, Web Browser, File Transfer]
+  Printing (Mac side): [Printer Connectivity, Print Release]
+  Backup: [Backup Agent]
+
+# Generic Category 3 values carry no meaning; these tickets use keyword_rules instead.
+generic_categories: [MacOS, Other, Walk-up Visit, Request for Information, Performance Issue, '']
+
+# Ordered. Matched against the short description first; if nothing matches,
+# against description + close notes. First match wins.
+keyword_rules:
+  - {theme: Ticket follow-up & admin,            pattern: '(?i)status (of|update)|\bstatus\b'}
+  - {theme: FileVault recovery & password sync, pattern: '(?i)file ?vault|recovery key'}
+  - {theme: 'Keychain, SSO & certificates',      pattern: '(?i)keychain|kerberos|\bsso\b|certificate'}
+  - {theme: Smart card login & exemptions,       pattern: '(?i)smart ?card|card ?reader|badge|\bpin\b|exemption'}
+  - {theme: Microsoft 365 apps on Mac,           pattern: '(?i)outlook|e-?mail|teams|onedrive|sharepoint|\bword\b|excel|office|chat message|\bbot\b'}
+  - {theme: macOS updates & compliance,          pattern: '(?i)\bupdate|upgrade|compliant|compliance|macos version|patch'}
+  - {theme: Elevated privileges & software installs, pattern: '(?i)elevat|admin rights|install(ing)? software'}
+  - {theme: 'Network access: Wi-Fi, NAC & VPN',  pattern: '(?i)\bvpn\b|wi-?fi|wired|network'}
+  - {theme: Printing (Mac side),                 pattern: '(?i)print'}
+  - {theme: Backup,                              pattern: '(?i)backup'}
+  - {theme: 'Hardware, peripherals & refresh',     pattern: '(?i)dock|keyboard|screen|battery|refresh|monitor'}
+  - {theme: Other applications,                  pattern: '(?i)pdf|browser|software'}
+  - {theme: Account lockout & password reset,    pattern: '(?i)account|password reset|log ?in|log ?on|sign ?in'}
+
+unclassified_theme: Other / unclassified
+
+# Template-line removal before tagging (applied to work notes, comments, close notes).
+template_cleaning:
+  applies_to: [Work notes, Additional comments]   # never Close notes
+  min_repeat_tickets: 25     # a line seen in this many tickets or more...
+  min_length: 40             # ...and at least this long is treated as template text
+  always_drop_patterns: ['DO NOT DELETE', 'Knowledge article', 'KB\d{7}']

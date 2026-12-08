@@ -47,10 +47,11 @@ def _date(s: str) -> str:
 
 
 def main(argv=None):
+    from .acceptance import CheckInputError
     from .export.static_html import SnapshotPrivacyError
     try:
         return _main(argv)
-    except (RulesError, OSError, SnapshotPrivacyError) as e:
+    except (RulesError, OSError, SnapshotPrivacyError, CheckInputError) as e:
         # Expected operator mistakes (wrong folder, unwritable output) get one line, not a traceback.
         print(f'error: {e}', file=sys.stderr)
         return 2
@@ -93,7 +94,8 @@ def _main(argv=None):
     from .export.common import ExportContext
     out, info, rules = _load(a)
     if a.start and a.end and a.start > a.end:
-        raise SystemExit(f'error: --start {a.start} is after --end {a.end}')
+        print(f'error: --start {a.start} is after --end {a.end}', file=sys.stderr)
+        return 2
     ctx = ExportContext.build(out, info, rules, a.start, a.end)
     if ctx.start > ctx.end:
         print(f'error: the window {ctx.start} to {ctx.end} is reversed (data covers '

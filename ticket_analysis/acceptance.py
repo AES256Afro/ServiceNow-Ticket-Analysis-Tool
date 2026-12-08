@@ -91,13 +91,29 @@ def score(df: pd.DataFrame, rules: Rules, truth: pd.DataFrame, expected: dict, t
     return res
 
 
+class CheckInputError(ValueError):
+    """An export, ground-truth or expected-results file that cannot be scored."""
+
+
+TRUTH_COLUMNS = ['Number', 'true_platform', 'true_device', 'true_theme', 'true_subtheme', 'true_tags']
+
+
 def run_check(export: list[str | Path], truth: str | Path, expected: str | Path, rules_dir: str | Path) -> dict:
     rules = load_rules(rules_dir)
     df, rep = load_exports([str(p) for p in export])
     if df is None:
-        raise SystemExit('cannot analyze: ' + '; '.join(rep.problems()))
+        raise CheckInputError('cannot analyze: ' + '; '.join(rep.problems()))
     out, info = analyze(df, rules, rep.files)
-    truth_df = pd.read_csv(truth, dtype=str).fillna('')
-    res = score(out, rules, truth_df, json.loads(Path(expected).read_text()), info.template_lines)
+    try:
+        truth_df = pd.read_csv(truth, dtype=str).fillna('')
+        exp = json.loads(Path(expected).read_text())
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise CheckInputError(f'cannot read {truth} or {expected}: {e}') from None
+    missing = [c for c in TRUTH_COLUMNS if c not in truth_df]
+    if missing:
+        raise CheckInputError(f'{truth}: missing columns {", ".join(missing)}')
+    if not isinstance(exp, dict) or not isinstance(exp.get('planted_releases'), list) or 'android_tickets' not in exp:
+        raise CheckInputError(f'{expected}: needs "android_tickets" and a "planted_releases" list')
+    res = score(out, rules, truth_df, exp, info.template_lines)
     res['seconds'] = info.seconds
     return res

@@ -192,3 +192,12 @@ def test_check_with_one_unmeasurable_release(raw, example_rules, truth):
     assert res['checks']['release_excess_within_tolerance'] is False
     charlie = next(r for r in res['releases'] if r['name'].startswith('Configuration'))
     assert 'tolerance' not in charlie
+
+
+@pytest.mark.parametrize('bad', ['[x]', '{a: 1}', 'null', 'true'])
+def test_release_name_must_be_text(package_rules, bad):
+    t = dict(package_rules.texts)
+    names = [r['name'] for r in yaml.safe_load(t['releases'])['releases']]
+    t['releases'] = t['releases'].replace(f'name: {names[0]},', f'name: {bad},', 1)
+    with pytest.raises(RulesError, match='non-empty text'):
+        rules_from_texts(t)

@@ -4,3 +4,9 @@
   saved: '2026-12-07T23:49:30'
   note: 'Outlook sub-theme: a contact "Email:" line in the description no longer matches,
     so other Microsoft 365 tickets stop landing in Outlook.'
+- version: example-4
+  previous: example-3
+  author: audit
+  saved: '2026-12-07T23:56:31'
+  note: 'Email patterns (Outlook sub-theme, Microsoft 365 theme, mobile Mail & chat)
+    skip a contact "Email: address" line but match "emails" again.'

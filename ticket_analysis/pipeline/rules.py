@@ -150,8 +150,9 @@ def _pattern_problems(r: Rules) -> list[str]:
             dt.date.fromisoformat(str(rel['start']))
             if int(rel['rollout_business_days']) < 1:
                 problems.append(f'releases.yaml releases[{i}]: rollout_business_days must be at least 1')
-            if not str(rel['name']).strip():
-                problems.append(f'releases.yaml releases[{i}]: name is empty')
+            # Names key the release windows and label every chart, so only plain text or a number will do.
+            if not isinstance(rel['name'], (str, int)) or isinstance(rel['name'], bool) or not str(rel['name']).strip():
+                problems.append(f'releases.yaml releases[{i}]: name must be non-empty text')
         except (KeyError, ValueError, TypeError) as e:
             problems.append(f'releases.yaml releases[{i}]: {type(e).__name__} {e}')
     if r.mobile:

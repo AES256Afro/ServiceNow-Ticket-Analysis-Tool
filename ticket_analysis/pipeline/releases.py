@@ -136,13 +136,16 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
     t['window_per_day'] = (t['window'] / nw).round(2)
     # From the unrounded rates: rounding first turns 1/60 per day into 0.02 and skews small groups.
     t['pct_change'] = ((t['window'] / nw) / (t['baseline'] / nb) * 100 - 100).round(1).where(t['baseline'] > 0)
-    t['excess_tickets'] = _round_to_total(t['window'] - t['baseline'] / nb * nw)
+    # The total comes from the summed counts, as in release_impact: summing the per-group floats can
+    # land a hair off an exact half and round the other way.
+    total = int(np.round(np.float64(t['window'].sum() - t['baseline'].sum() / nb * nw)))
+    t['excess_tickets'] = _round_to_total(t['window'] - t['baseline'] / nb * nw, total)
     t = t.rename(columns={'baseline': 'baseline_tickets', 'window': 'window_tickets'})
     t[['baseline_tickets', 'window_tickets']] = t[['baseline_tickets', 'window_tickets']].astype(int)
     return t.sort_values('excess_tickets', ascending=False).reset_index()
 
 
-def _round_to_total(raw: pd.Series) -> pd.Series:
+def _round_to_total(raw: pd.Series, total: int) -> pd.Series:
     """Whole tickets per group that add up to the rounded total release_impact reports.
 
     Rounding each group on its own let the theme rows of a release miss its total by a few tickets.
@@ -150,7 +153,7 @@ def _round_to_total(raw: pd.Series) -> pd.Series:
     if raw.empty:
         return raw.astype(int)
     floor = np.floor(raw)
-    short = int(np.round(np.float64(raw.sum()))) - int(floor.sum())
+    short = total - int(floor.sum())
     bump = (raw - floor).sort_values(ascending=False, kind='stable').index[:short]
     out = floor.astype(int)
     out.loc[bump] += 1

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #17
+Current category / sweep: code quality #24
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -104,6 +104,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 22 | 1 | 1 | 0 | no |
 | 2 | bugs | 16 | 3 | 3 | 0 | no |
 | 2 | code quality | 23 | 0 | 0 | 0 | yes |
+| 2 | bugs | 17 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -493,6 +494,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #23
 - Reviewed ba2072c: _round_to_total keeps `short` in 0..n (floor sum is at most the raw sum and within n of it), unique group index from groupby, docstring says why; CRLF evidence regex; test helper now rewrites any version line instead of a literal example-2. README names only the kit's example-1 set, which is unchanged. No findings; lint clean.
+
+### S2 bugs #17
+- The example-3 Outlook pattern `\be-?mail\b(?!:)` stopped matching "Emails" and "email: bounce errors". The Microsoft 365 theme rule (themes.yaml) and mobile Mail & chat rule (mobile.yaml) still matched the contact "Email: address" line, so a generic ticket with that line became Microsoft 365 or Mail & chat. All three now use `e-?mail(?!:\s*\S+@)`, saved as rules example-4 (example-3 in history). Test test_contact_email_line_does_not_pick_theme.
+- _round_to_total took its target from the sum of per-group floats, which can land just above an exact half (6.500000000000001) and round the other way from release_impact. breakdown now passes the total computed from the summed counts. Test test_breakdown_total_on_exact_half fails without the fix.
+- Release names that were lists, maps, null or booleans passed validation and crashed windows_for (unhashable) or showed as NaN. Validation requires non-empty text or a number. Test test_release_name_must_be_text.
+- CLI: a reversed --start/--end exited 1 via SystemExit; check with a missing export exited 1 without "error:"; a malformed --expected or --truth printed a traceback. acceptance.CheckInputError is caught in main and exits 2 with one error line; truth columns and expected keys are checked first. Test test_check_input_errors_exit_2.
 
 ## Plan and milestones
 

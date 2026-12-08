@@ -1,0 +1,54 @@
+# Ordered per theme; matched against short description + first 400 chars of description.
+# '.*' is the fallback. Mobile sub-theme is the device type parsed from the description.
+version: 'example-3'
+device_pattern: 'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
+subthemes:
+  Smart card login & exemptions:
+    - {name: Temporary exemption request,      pattern: '(?i)exemption'}
+    - {name: Card reader failure,              pattern: '(?i)card reader'}
+    - {name: Login fails after badge update,   pattern: '(?i)badge update|new badge'}
+    - {name: PIN or card not recognized,       pattern: '.*'}
+  Microsoft 365 apps on Mac:
+    - {name: Compliance bot message, pattern: '(?i)chat message|\bbot\b'}
+    - {name: Outlook,                pattern: '(?i)outlook|\be-?mail\b(?!:)'}
+    - {name: Teams,                  pattern: '(?i)teams'}
+    - {name: OneDrive / SharePoint,  pattern: '(?i)onedrive|sharepoint'}
+    - {name: Office apps,            pattern: '.*'}
+  FileVault recovery & password sync:
+    - {name: Linked to macOS update,       pattern: '(?i)\bupdate'}
+    - {name: Linked to badge / smart card, pattern: '(?i)badge'}
+    - {name: Password out of sync,         pattern: '(?i)differ|no longer match'}
+    - {name: Forgot password,              pattern: '(?i)forgot'}
+    - {name: New device / refresh,         pattern: '(?i)new laptop'}
+    - {name: Generic FileVault recovery,   pattern: '.*'}
+  macOS updates & compliance:
+    - {name: Password prompt blocks update,   pattern: '(?i)password'}
+    - {name: Travel compliance check,         pattern: '(?i)travel'}
+    - {name: Compliance notice,               pattern: '(?i)compliance agent|non-compliance'}
+    - {name: Version question,                pattern: '(?i)version|approved'}
+    - {name: Update stalled or failed,        pattern: '.*'}
+  Elevated privileges & software installs:
+    - {name: Elevation not working,  pattern: '(?i)missing|not working'}
+    - {name: Request process help,   pattern: '(?i)request'}
+    - {name: Software install help,  pattern: '.*'}
+  'Network access: Wi-Fi, NAC & VPN':
+    - {name: VPN client,   pattern: '(?i)\bvpn\b'}
+    - {name: NAC / wired,  pattern: '(?i)wired'}
+    - {name: Wi-Fi,        pattern: '.*'}
+  Hardware, peripherals & refresh:
+    - {name: Damage / failure,               pattern: '(?i)crack|battery'}
+    - {name: Refresh / migration,            pattern: '(?i)refresh'}
+    - {name: Docks / monitors / peripherals, pattern: '.*'}
+  Account lockout & password reset:
+    - {name: Suspended account,           pattern: '(?i)suspend'}
+    - {name: Directory account unlock,    pattern: '(?i)unlock|locked out'}
+    - {name: Password reset,              pattern: '(?i)password reset'}
+    - {name: 'Cannot log in, unspecified',  pattern: '.*'}
+  Keychain, SSO & certificates:
+    - {name: Kerberos / SSO,             pattern: '(?i)kerberos|\bsso\b'}
+    - {name: Certificate errors,         pattern: '(?i)certificate'}
+    - {name: Keychain password prompts,  pattern: '.*'}
+  Ticket follow-up & admin: [{name: Status inquiry, pattern: '.*'}]
+  Other applications:       [{name: Apps,           pattern: '.*'}]
+  Printing (Mac side):      [{name: Printing,       pattern: '.*'}]
+  Backup:                   [{name: Backup,         pattern: '.*'}]

@@ -208,3 +208,28 @@ def test_contact_email_line_is_not_outlook(package_rules):
     m365 = 'Microsoft 365 apps on Mac'
     assert s.subtheme(m365, 'Word crashes on open', 'Office app fails.\nEmail: a@example.com') == 'Office apps'
     assert s.subtheme(m365, 'Cannot send email', '') == 'Outlook'
+
+
+def test_contact_email_line_does_not_pick_theme(package_rules):
+    from ticket_analysis.pipeline.classify import ThemeClassifier, mobile_classifier
+    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
+    contact = 'Fans are loud and apps hang.\nCallback: (555) 012-3456  Email: user001@example.com'
+    theme, _ = ThemeClassifier.from_rules(package_rules.themes)('Other', 'Laptop running slow', contact)
+    assert theme != 'Microsoft 365 apps on Mac'
+    mob, _ = mobile_classifier(package_rules.mobile)('Mobile MDM', 'Device not working', contact)
+    assert mob != 'Mail & chat apps'
+    s = SubthemeClassifier(package_rules.subthemes)
+    assert s.subtheme('Microsoft 365 apps on Mac', 'Emails stuck in outbox', 'Mail is not going out.') == 'Outlook'
+
+
+def test_breakdown_total_on_exact_half():
+    days = business_days(dt.date(2031, 1, 6), 80)
+    base, win = days[:36], days[36:58]
+    rows = []
+    for theme, nbase, nwin in (('a', 8, 2), ('b', 28, 26), ('c', 9, 6)):
+        rows += [(theme, base[i % 36]) for i in range(nbase)] + [(theme, win[i % 22]) for i in range(nwin)]
+    df = pd.DataFrame({'theme': [r[0] for r in rows], 'Created': pd.to_datetime([r[1] for r in rows])})
+    rel = [{'name': 'R', 'start': str(win[0]), 'rollout_business_days': 22}]
+    total = release_impact(df, rel, baseline_days=36, data_range=(days[0], days[-1]))['excess_tickets'].iloc[0]
+    got = breakdown(df, rel[0], rel, 'theme', baseline_days=36, data_range=(days[0], days[-1]))
+    assert got['excess_tickets'].sum() == total

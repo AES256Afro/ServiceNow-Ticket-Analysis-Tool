@@ -152,7 +152,7 @@ def test_date_like_version_and_file_name_do_not_block_snapshot(analyzed, package
 def test_cli_rejects_reversed_or_empty_window(tmp_path):
     base = [sys.executable, '-m', 'ticket_analysis', 'methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md')]
     r = subprocess.run(base + ['--start', '2031-03-01', '--end', '2031-01-01'], capture_output=True, text=True)
-    assert r.returncode != 0 and 'after --end' in r.stderr
+    assert r.returncode == 2 and 'after --end' in r.stderr
     r = subprocess.run(base + ['--start', '2040-01-01'], capture_output=True, text=True)
     assert r.returncode == 2 and 'reversed' in r.stderr
     r = subprocess.run(base + ['--start', '2031-12-31', '--end', '2031-12-31'], capture_output=True, text=True)
@@ -220,3 +220,16 @@ def test_snapshot_states_after_days(analyzed, package_rules):
     out, info = analyzed
     doc = build_snapshot(ExportContext.build(out, info, package_rules, baseline_days=30, after_days=12))
     assert 'after phase 12 business days' in doc
+
+
+def test_check_input_errors_exit_2(tmp_path, capsys):
+    bad = tmp_path / 'e.json'
+    bad.write_text('{}')
+    assert main(['check', '--expected', str(bad)]) == 2
+    assert main(['check', '--export', str(tmp_path / 'missing.xlsx')]) == 2
+    truth = tmp_path / 't.csv'
+    truth.write_text('a,b\n1,2\n')
+    assert main(['check', '--truth', str(truth)]) == 2
+    assert main(['methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md'),
+                 '--start', '2031-03-01', '--end', '2031-01-01']) == 2
+    assert 'Traceback' not in capsys.readouterr().err
