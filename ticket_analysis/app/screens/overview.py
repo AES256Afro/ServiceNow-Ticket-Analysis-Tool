@@ -53,7 +53,7 @@ def _mac_charts(mac):
     with right:
         wk = M.trend(mac, 'week', start=st.session_state['window'][0], end=st.session_state['window'][1],
                      ranges=state.coverage())
-        rel = state.current_rules().releases.get('releases') or []
+        rel = state.current_rules().release_list
         markers = release_markers(rel)
         lo, hi = wk['week'].min(), wk['week'].max()
         markers = [m for m in markers if lo.date() - dt.timedelta(days=7) <= m[0] <= hi.date() + dt.timedelta(days=7)]

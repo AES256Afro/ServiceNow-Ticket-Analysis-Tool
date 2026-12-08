@@ -39,7 +39,7 @@ def score(df: pd.DataFrame, rules: Rules, truth: pd.DataFrame, expected: dict, t
     prec, rec = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
     android = int(((j['platform'] == 'mobile') & (j['subtheme'] == 'Android')).sum())
 
-    rel = release_impact(df[df['platform'] == 'macOS'], rules.releases.get('releases') or [])
+    rel = release_impact(df[df['platform'] == 'macOS'], rules.release_list)
     rel = rel[['name', 'start', 'business_days', 'baseline_per_day', 'window_per_day', 'pct_change',
                'excess_tickets']].to_dict('records') if len(rel) else []
     planted = {r['name']: r['extra_tickets_total'] for r in expected['planted_releases']}

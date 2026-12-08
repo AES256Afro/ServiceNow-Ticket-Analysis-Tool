@@ -196,7 +196,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     themes = t['Themes']
     weekly = t['Weekly trend']
     full_weeks = weekly[~weekly['partial']] if 'partial' in weekly else weekly
-    rel_cfg = ctx.rules.releases.get('releases') or []
+    rel_cfg = ctx.rules.release_list
     markers = release_markers(rel_cfg)
 
     sub_sections = []

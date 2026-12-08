@@ -182,6 +182,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 61 | 2 | 2 | 0 | no |
 | 2 | bugs | 55 | 3 | 3 | 0 | no |
 | 2 | code quality | 62 | 1 | 1 | 0 | no |
+| 2 | code quality | 63 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1029,6 +1030,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #62
 - Bugs 55 added a range check after parsing, and to fit it, parse_created went through an `out = None` / try / `if out is None` sequence. The mixed-format parse and the per-value fallback now live in `_naive_times`, which uses early returns, and parse_created applies the full-date and range check to its result. Behaviour is the same: 450 tests pass and check passes.
+
+### S2 code quality #63
+- `rules.releases.get('releases') or []` was written out in nine places: acceptance, two app screens, the snapshot, the export context and the validator. It is now the `Rules.release_list` property.
+- ExportContext filtered all loaded data to Mac tickets in two methods. It now has a `mac_all` property with a comment saying why release phases read outside the window. The breakdown loop now filters once instead of once per release.
+- `_overwrites_input` in the CLI repeated the try/samefile/except that `_same` already does. It now calls `_same`. A stray third blank line after `_load` is removed.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

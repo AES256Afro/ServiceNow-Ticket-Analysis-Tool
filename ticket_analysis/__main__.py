@@ -29,7 +29,6 @@ def _load(args):
     return out, info, rules, rep.coverage
 
 
-
 def _json_safe(o):
     """NaN (a release with no window in the data) is not JSON; write null instead."""
     if isinstance(o, dict):
@@ -85,11 +84,8 @@ def _overwrites_input(a) -> str | None:
         inputs += [p for p in rules.rglob('*') if p.is_file()]
     # samefile compares device and inode, so another case on macOS or a hard link is caught too.
     for p in inputs:
-        try:
-            if p.exists() and os.path.samefile(p, t):
-                return f'the output would overwrite an input file: {p}'
-        except OSError:
-            continue
+        if _same(p, t):
+            return f'the output would overwrite an input file: {p}'
     return None
 
 

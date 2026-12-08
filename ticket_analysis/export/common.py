@@ -72,17 +72,20 @@ class ExportContext:
     def mac(self) -> pd.DataFrame:
         return self.df[self.df['platform'] == 'macOS']
 
+    @property
+    def mac_all(self) -> pd.DataFrame:
+        """Mac tickets in all loaded data: release baselines and after-phases can reach outside the window."""
+        return self.full[self.full['platform'] == 'macOS']
+
     def releases(self) -> pd.DataFrame:
-        rel = self.rules.releases.get('releases') or []
+        rel = self.rules.release_list
         if not rel:
             return pd.DataFrame()
-        mac_all = self.full[self.full['platform'] == 'macOS']
-        return rank_releases(release_impact(mac_all, rel, self.baseline_days, self.window_days,
+        return rank_releases(release_impact(self.mac_all, rel, self.baseline_days, self.window_days,
                                             self.after_days, data_range=self.data_range))
 
     def _release_breakdown(self, by) -> pd.DataFrame:
-        rel = self.rules.releases.get('releases') or []
-        mac_all = self.full[self.full['platform'] == 'macOS']
+        rel, mac_all = self.rules.release_list, self.mac_all
         parts = []
         for r in rel:
             b = breakdown(mac_all, r, rel, by, self.baseline_days, self.window_days, self.data_range)

@@ -39,6 +39,10 @@ class Rules:
     def version(self) -> str:
         return str(self.themes['version'])
 
+    @property
+    def release_list(self) -> list:
+        return self.releases.get('releases') or []
+
 
 def _check_regex(problems: list, where: str, pattern) -> None:
     if not isinstance(pattern, str) or not pattern:
@@ -187,11 +191,11 @@ def _pattern_problems(r: Rules) -> list[str]:
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         for s in rules:
             _check_regex(problems, f'subthemes.yaml {theme}/{s.get("name")}', s.get('pattern', ''))
-    names = [str(rel.get('name')).strip() for rel in r.releases.get('releases') or [] if isinstance(rel, dict)]
+    names = [str(rel.get('name')).strip() for rel in r.release_list if isinstance(rel, dict)]
     # Release windows are keyed by name, so a repeated name would give both releases one window.
     for n in sorted({n for n in names if names.count(n) > 1}):
         problems.append(f'releases.yaml: release name {n!r} is used more than once')
-    for i, rel in enumerate(r.releases.get('releases') or []):
+    for i, rel in enumerate(r.release_list):
         try:
             dt.date.fromisoformat(str(rel['start']))
             days = rel['rollout_business_days']

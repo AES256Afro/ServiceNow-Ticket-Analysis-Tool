@@ -25,7 +25,7 @@ def render():
         st.stop()
     st.caption('Mac tickets per business day. Uses all loaded dates; site, group, model and tag filters apply.')
     rules = state.current_rules()
-    configured = list(rules.releases.get('releases') or [])
+    configured = list(rules.release_list)
 
     c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     names = [r['name'] for r in configured] + ['Custom date…']
