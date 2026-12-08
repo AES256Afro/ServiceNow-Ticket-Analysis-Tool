@@ -275,3 +275,28 @@ def test_active_ignore_patterns_stay_fast_on_long_cells(package_rules, cell):
     t = time.perf_counter()
     _classify(package_rules, 'Help', cell)
     assert time.perf_counter() - t < 0.2
+
+
+def test_back_to_back_releases_keep_full_baselines():
+    import datetime as dt
+    from ticket_analysis.pipeline.releases import business_days, phase_days, windows_for
+    starts = business_days(dt.date(2031, 5, 5), 40)[::10]
+    releases = [{'name': f'R{i}', 'start': s, 'rollout_business_days': 10} for i, s in enumerate(starts)]
+    wins = windows_for(releases, None)
+    busy = {d for ws in wins.values() for d in ws}
+    for r in releases:
+        ph = phase_days(r, wins, 20, 20)
+        assert len(ph['baseline']) == 20 and len(ph['after']) == 20, r['name']
+        assert not busy & set(ph['baseline']) and not busy & set(ph['after'])
+        assert max(ph['baseline']) < min(wins[r['name']]) < max(wins[r['name']]) < min(ph['after'])
+
+
+def test_repeat_flag_ignores_load_order_on_tied_times():
+    import pandas as pd
+    from ticket_analysis.pipeline.metrics import add_repeat_flags
+    t = pd.Timestamp('2031-03-03 09:00')
+    df = pd.DataFrame({'asset_id': ['A1', 'A1'], 'Created': [t, t], 'Number': ['INC0000002', 'INC0000001'],
+                       'theme': ['X', 'Y']})
+    for frame in (df, df.iloc[::-1]):
+        flags = add_repeat_flags(frame).set_index('Number')['repeat_30d']
+        assert flags.to_dict() == {'INC0000001': False, 'INC0000002': True}

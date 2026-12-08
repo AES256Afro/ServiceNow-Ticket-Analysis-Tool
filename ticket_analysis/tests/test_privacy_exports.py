@@ -561,3 +561,4 @@ def test_cli_rules_folder_check_ignores_case(tmp_path, capsys):
     out = tmp_path / 'RCLI' / 'mobile_new.yaml'
     assert _main(['methodology', '--export', str(EXPORT), '--rules', str(rules), '--out', str(out)]) == 2
     assert 'rules folder' in capsys.readouterr().err
+

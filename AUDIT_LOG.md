@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 46
+Current category / sweep: code quality 53
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -162,6 +162,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 51 | 4 | 4 | 0 | no |
 | 2 | bugs | 45 | 10 | 10 | 0 | no |
 | 2 | code quality | 52 | 1 | 1 | 0 | no |
+| 2 | bugs | 46 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -896,6 +897,16 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #52
 - Reviewed 351d181. _UNREADABLE had become a one-item tuple (Exception,) named as if it listed specific errors; the two cache reads now say except Exception with the reason beside each. save_rules, _restore, NULL_WORDS, the keyword editor and the CLI _same helper read cleanly. 374 tests, check pass.
+
+### S2 bugs #46
+- Review of 351d181/96dae56 plus releases, metrics and workbook limits. Five defects, all fixed:
+- HIGH: a failed copy while building history/<old> made _restore delete or truncate live rule files (it took the half-built archive as the old folder). save_rules now records each file it actually replaced or removed, and _restore puts back only those; a failure before any replace only removes the archive.
+- Saved rule files became 0600 (mkstemp) and a symlinked rule file was replaced by a plain file. Temp files take the existing file's mode (0644 for a new one; the umask is not read because os.umask is process-wide under Streamlit's threads), and a link is written through to its target.
+- A rollback left a changelog.yaml the save had created; it is removed now, or the old text written back.
+- Release baselines and after phases looked only 15 business days past other releases' windows, so back-to-back rollouts got 3-day baselines while the data had more; the search now goes up to 260 business days for free days (PHASE_SEARCH_LIMIT). check unchanged.
+- Repeat flags and follow-up pairs followed upload order for tickets logged in the same second; the sort adds Number with a stable sort.
+- Checked, not changed: the 32,767-character cell limit is already enforced by openpyxl on assignment; a path-less URL glued to an email loses its host (no leak, as before).
+- 380 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

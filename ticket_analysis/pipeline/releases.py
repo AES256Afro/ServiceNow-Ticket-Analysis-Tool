@@ -6,7 +6,9 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-BASELINE_SEARCH_SLACK = 15
+# How far a phase may reach past other releases' windows to find its free business days (about a year), so
+# back-to-back rollouts still get a full baseline when the data has one.
+PHASE_SEARCH_LIMIT = 260
 
 
 def round1(x: float) -> float:
@@ -89,15 +91,20 @@ def phase_days(release: dict, all_windows: dict[str, list[dt.date]], baseline_da
     """
     w = all_windows[release['name']]
     busy = {d for ws in all_windows.values() for d in ws}
-    base = [d for d in business_days(w[0], baseline_days + BASELINE_SEARCH_SLACK, forward=False)
-            if d not in busy][-baseline_days:]
+    base = _free_days(w[0], baseline_days, busy, forward=False)
     after_n = baseline_days if after_days is None else after_days
-    after = [d for d in business_days(w[-1] + dt.timedelta(days=1), after_n + BASELINE_SEARCH_SLACK)
-             if d not in busy][:after_n]
+    after = _free_days(w[-1] + dt.timedelta(days=1), after_n, busy, forward=True)
 
     def inside(days):
         return [d for d in days if any(lo <= d <= hi for lo, hi in ranges)] if ranges is not None else days
     return {'baseline': inside(base), 'window': inside(w), 'after': inside(after)}
+
+
+def _free_days(start: dt.date, n: int, busy: set, forward: bool) -> list[dt.date]:
+    """The n business days nearest start (after it, or before it going back) that sit in no release window."""
+    days = business_days(start, n + PHASE_SEARCH_LIMIT, forward=forward)
+    free = [d for d in (days if forward else reversed(days)) if d not in busy][:n]
+    return free if forward else free[::-1]
 
 
 def _rate(daily: pd.Series, days: list[dt.date]) -> float:

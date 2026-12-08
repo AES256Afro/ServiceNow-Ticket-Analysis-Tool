@@ -19,7 +19,8 @@ def add_repeat_flags(df: pd.DataFrame, days: int = FOLLOWUP_DAYS) -> pd.DataFram
     """
     out = df.copy()
     has_asset = out['asset_id'] != ''
-    s = out.loc[has_asset].sort_values(['asset_id', 'Created'])
+    # Number breaks ties between tickets logged in the same second, so the flag does not follow upload order.
+    s = out.loc[has_asset].sort_values(['asset_id', 'Created', 'Number'], kind='stable')
     prev = s.groupby('asset_id')['Created'].shift(1)
     flag = (s['Created'] - prev) <= pd.Timedelta(days=days)
     out['repeat_30d'] = False
@@ -142,7 +143,7 @@ def top_assets(df: pd.DataFrame, n: int = 25) -> pd.DataFrame:
 
 def followup_pairs(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme') -> pd.DataFrame:
     """Consecutive tickets on one asset no more than `days` apart."""
-    d = df.loc[df['asset_id'] != ''].sort_values(['asset_id', 'Created'])
+    d = df.loc[df['asset_id'] != ''].sort_values(['asset_id', 'Created', 'Number'], kind='stable')
     nxt = d.groupby('asset_id').shift(-1)
     gap = nxt['Created'] - d['Created']
     keep = gap <= pd.Timedelta(days=days)

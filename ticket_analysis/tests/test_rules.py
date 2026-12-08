@@ -1,6 +1,7 @@
 """Rule order, validation and versioned saves."""
 import re
 import shutil
+from pathlib import Path
 
 import pytest
 import yaml
@@ -308,3 +309,58 @@ def test_platform_names_are_the_two_the_pipeline_knows(package_rules):
     texts['themes'] = texts['themes'].replace('- platform: windows', '- platform: Windows', 1)
     with pytest.raises(RulesError, match="'Windows' is not one of mobile, windows"):
         rules_from_texts(texts)
+
+
+@pytest.mark.parametrize('fail_at', [1, 2])
+def test_failed_archive_copy_leaves_live_files_alone(tmp_path, package_rules, monkeypatch, fail_at):
+    from ticket_analysis.pipeline import rules as R
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    before = {p.name: p.read_bytes() for p in d.glob('*.yaml')}
+    calls, real = [], shutil.copy2
+
+    def flaky(a, b):
+        calls.append(b)
+        if len(calls) == fail_at:
+            Path(b).write_text('x' * 50)  # a partial copy, as a full disk leaves it
+            raise OSError(28, 'No space left on device')
+        return real(a, b)
+    monkeypatch.setattr(R.shutil, 'copy2', flaky)
+    with pytest.raises(RulesError, match='still at version v1'):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    assert {p.name: p.read_bytes() for p in d.glob('*.yaml')} == before
+    assert history_versions(d) == []
+
+
+def test_save_keeps_file_modes_and_links(tmp_path, package_rules):
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    for p in d.glob('*.yaml'):
+        assert p.stat().st_mode & 0o777 == 0o644, p
+    shared = tmp_path / 'shared_tags.yaml'
+    (d / 'tags.yaml').rename(shared)
+    (d / 'tags.yaml').symlink_to(shared)
+    (d / 'themes.yaml').chmod(0o664)
+    save_rules(dict(package_rules.texts), d, 'v2')
+    assert (d / 'tags.yaml').is_symlink() and "version: 'v2'" in shared.read_text()
+    assert (d / 'themes.yaml').stat().st_mode & 0o777 == 0o664
+
+
+def test_failed_save_removes_a_changelog_it_created(tmp_path, package_rules, monkeypatch):
+    from ticket_analysis.pipeline import rules as R
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    (d / 'changelog.yaml').unlink()
+    no_mobile = {k: v for k, v in package_rules.texts.items() if k != 'mobile'}
+    real = Path.unlink
+
+    def flaky(self, missing_ok=False):
+        if self.name == 'mobile.yaml' and self.parent == d:
+            raise OSError(13, 'Permission denied')
+        return real(self, missing_ok=missing_ok)
+    monkeypatch.setattr(R.Path, 'unlink', flaky)
+    with pytest.raises(RulesError, match='still at version v1'):
+        save_rules(no_mobile, d, 'v2')
+    monkeypatch.undo()
+    assert not (d / 'changelog.yaml').exists()
+    assert load_rules(d).version == 'v1'

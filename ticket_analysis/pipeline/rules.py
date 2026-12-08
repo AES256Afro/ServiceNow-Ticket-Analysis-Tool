@@ -298,7 +298,7 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     # An optional file left out of the draft would keep the old version and fail the next load.
     drop = [f'{n}.yaml' for n in OPTIONAL_FILES if n not in stamped]
     archive = dest / 'history' / old_version if old_version else None
-    temps = []
+    temps, changed = [], []
     try:
         if archive:
             archive.mkdir(parents=True)
@@ -309,37 +309,61 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
         # Every file is written in full before any is replaced, so a full disk or a read-only file stops the
         # save with the folder still at the old version.
         for name, text in files.items():
-            fd, tmp = tempfile.mkstemp(dir=dest, prefix=f'.{name}.', suffix='.tmp')
-            temps.append((Path(tmp), dest / name))
+            target = _write_target(dest / name)
+            fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f'.{target.name}.', suffix='.tmp')
+            temps.append((Path(tmp), target, name))
             with os.fdopen(fd, 'w') as f:
                 f.write(text)
-        for tmp, target in temps:
+            # mkstemp makes the file 0600; a rules folder shared with other accounts must stay readable to them.
+            os.chmod(tmp, _mode_for(target))
+        for tmp, target, name in temps:
             os.replace(tmp, target)
+            changed.append(name)
         for name in drop:
-            (dest / name).unlink(missing_ok=True)
+            if (dest / name).exists():
+                (dest / name).unlink()
+                changed.append(name)
     except OSError as e:
-        for tmp, _ in temps:
+        for tmp, _, _ in temps:
             tmp.unlink(missing_ok=True)
-        _restore(dest, archive, log_path, old_log)
+        _restore(dest, archive, changed, old_log)
         raise RulesError(f'could not write the rules folder ({e.strerror or e}); it is still at version '
                          f'{old_version}') from None
     return new_rules
 
 
-def _restore(dest: Path, archive: Path | None, log_path: Path, old_log: str | None) -> None:
-    """Put the folder back as it was before a failed save, as far as the disk allows."""
+def _write_target(path: Path) -> Path:
+    # A rule file kept as a link (to a shared copy) is updated where it points, not replaced by a plain file.
+    return path.resolve() if path.is_symlink() else path
+
+
+def _mode_for(path: Path) -> int:
     try:
-        if archive and archive.exists():
-            for n in REQUIRED_FILES + OPTIONAL_FILES:
-                saved, live = archive / f'{n}.yaml', dest / f'{n}.yaml'
-                if saved.exists():
-                    if not live.exists() or live.read_bytes() != saved.read_bytes():
-                        shutil.copy2(saved, live)
-                else:
+        return path.stat().st_mode & 0o777
+    except FileNotFoundError:
+        # Not read from the umask: os.umask is process-wide and the app serves several sessions on threads.
+        return 0o644
+
+
+def _restore(dest: Path, archive: Path | None, changed: list[str], old_log: str | None) -> None:
+    """Undo a failed save: only the files it replaced or removed, from the copies taken before them."""
+    try:
+        for name in changed:
+            live = _write_target(dest / name)
+            if name == 'changelog.yaml':
+                if old_log is None:
                     live.unlink(missing_ok=True)
+                else:
+                    live.write_text(old_log)
+                continue
+            # The archive is complete before any file changes; a name it lacks was new in this save.
+            saved = archive / name if archive else None
+            if saved and saved.exists():
+                shutil.copy2(saved, live)
+            else:
+                live.unlink(missing_ok=True)
+        if archive and archive.exists():
             shutil.rmtree(archive)
-        if old_log is not None and log_path.read_text() != old_log:
-            log_path.write_text(old_log)
     except OSError:
         pass
 
