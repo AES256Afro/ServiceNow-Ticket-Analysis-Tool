@@ -73,7 +73,7 @@ SCRUB_PATTERNS = {
         r'(?:\([^)\n]{1,30}\)[ \t]*+)?(?::[ \t]*+)?(?:</t[dh]>[ \t]*+)?(?:\r*\n[ \t]*+){1,3}+'
         r'(?:-{3,}[ \t]*+\r*\n)?(?:<t[dh][^>\n]{0,40}>)?'
         rf'{_LIST_MARK}'
-        r'(?=(?-i:(?=(?:[A-Z]*\d){3})[A-Z0-9]{8,14})\b|[A-Z0-9]{8,14}(?:[ \t]*(?:\r*\n|$)|\s*[,/]|\s+(?:and|&)\s))'
+        r'(?=(?-i:(?=(?:[A-Z]*\d){3})[A-Z0-9]{8,14})\b|[A-Z0-9]{8,14}(?:[ \t]*(?:[\r\n]|$)|\s*[,/]|\s+(?:and|&)\s))'
         # or later on the same line; the gap never crosses a line break or a placeholder, so a second scrub finds
         # nothing new
         r'|(?:(?![;,]\s|\.\s+(?-i:[A-Z][a-z]|[A-Z]{2,}\b)|\[SERIAL\])[^\n]){0,40}?(?:[.;,:][ \t]*+)?))'
@@ -84,7 +84,7 @@ SCRUB_PATTERNS = {
         # aside), so "RMA12345678 opened with Apple" on the next line stays.
         rf'(?:(?:\s*[,/]\s*|\s+(?:and|&)\s+){_LISTED_CODE.format(8, 14)}\b'
         rf'|[ \t]+{_LISTED_CODE.format(10, 12)}\b'
-        rf'|(?:\r*\n[ \t]*+){{1,3}}+{_LIST_MARK}{_LISTED_CODE.format(8, 14)}(?=[ \t]*(?:\r*\n|$)))*)',
+        rf'|(?:\r*\n[ \t]*+){{1,3}}+{_LIST_MARK}{_LISTED_CODE.format(8, 14)}(?=[ \t]*(?:[\r\n]|$)))*)',
         re.IGNORECASE),
     # The lookbehind starts a match only at the start of a run; without it every position of a
     # long unbroken cell was tried, quadratic in its length (2.6 s on a full 32k-character cell).

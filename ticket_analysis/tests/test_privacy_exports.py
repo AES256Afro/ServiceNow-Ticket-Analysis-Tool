@@ -501,6 +501,9 @@ def test_scrub_frame_rebuilds_categories():
     ('Serial numbers:\n\n- 5CD1234XYZ\n\n- 5CD1234XYA', 'Serial numbers:\n\n- [SERIAL]\n\n- [SERIAL]'),
     ('SerialNumber  \r\r\n5CD1234XYZ  \r\r\n', 'SerialNumber  \r\r\n[SERIAL]  \r\r\n'),
     ('Serial port (COM1):\n\nUSB3HUB12 connected', 'Serial port (COM1):\n\nUSB3HUB12 connected'),
+    ('Serial: 5CD1234XYZ\nC02XK1ABJG5H\r', 'Serial: [SERIAL]\n[SERIAL]\r'),
+    ('Serial:\r\nc02xk1abjg5h\r', 'Serial:\r\n[SERIAL]\r'),
+    ('Serial: 5CD1234XYZ\nC02XK1ABJG5H\r more', 'Serial: [SERIAL]\n[SERIAL]\r more'),
 ])
 def test_serial_on_the_next_line_without_colon(text, want):
     assert scrub(text) == want

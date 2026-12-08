@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #43
+Current category / sweep: code quality 50
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -156,6 +156,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 48 | 1 | 1 | 0 | no |
 | 2 | bugs | 42 | 5 | 2 | 0 | no |
 | 2 | code quality | 49 | 0 | 0 | 0 | yes |
+| 2 | bugs | 43 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -850,6 +851,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #49
 - Reviewed 15c8d83: \r*\n throughout the serial pattern, the continuation's up-to-three breaks, comments updated and pointing at M8. The break fragment appears twice (label branch and continuation); kept inline, a constant for a 20-character fragment used twice would not read better. No findings.
+
+### S2 bugs #43
+- A listed serial on its own line was kept when a bare CR ended the line (no LF after it, or text after the CR). The two end-of-line lookaheads in the serial pattern now accept any CR or LF. Three tests added. Found before 15c8d83, not caused by it.
+- Regression run clean: 344 tests, check, snapshot, workbook and methodology exports, pii_in_text over the scrubbed CSV and all 1,377 workbook text cells; 32k adversarial cells under 0.02 s; 200k-case idempotence fuzz clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
