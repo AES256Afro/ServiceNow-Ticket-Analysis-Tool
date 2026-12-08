@@ -200,3 +200,18 @@ def test_reopen_last_files_after_refresh(tmp_path, monkeypatch):
     fresh.run()
     assert not fresh.exception, [e.value for e in fresh.exception]
     assert fresh.metric[0].value == '6,000'
+
+
+def test_cache_keeps_only_recent_runs(tmp_path, monkeypatch):
+    import os
+
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path)
+    for i in range(6):
+        f = tmp_path / f'run{i}.pkl'
+        f.write_bytes(b'x')
+        os.utime(f, (1000 + i, 1000 + i))
+    (tmp_path / state.LAST).write_bytes(b'x')
+    os.utime(tmp_path / state.LAST, (1, 1))
+    state.prune_cache(keep=3)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['last_files.pkl', 'run3.pkl', 'run4.pkl', 'run5.pkl']

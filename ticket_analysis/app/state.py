@@ -17,6 +17,8 @@ from ..pipeline.rules import Rules, load_rules
 from ..pipeline.run import analyze
 
 DEFAULT_WINDOW_DAYS = 180
+CACHE_KEEP = 3
+LAST = 'last_files.pkl'
 
 
 def rules_dir() -> Path:
@@ -47,6 +49,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
     key = _cache_key(files, rules)
     path = CACHE_DIR / f'{key}.pkl'
     if path.exists():
+        path.touch()  # recently used entries survive pruning
         with open(path, 'rb') as fh:
             return pickle.load(fh)
     df, rep = load_exports([(n, b) for n, b in files])
@@ -57,15 +60,21 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
     CACHE_DIR.mkdir(exist_ok=True)
     with open(path, 'wb') as fh:
         pickle.dump((out, info, rep), fh)
+    prune_cache()
     return out, info, rep
+
+
+def prune_cache(keep: int = CACHE_KEEP) -> None:
+    """Each analysis pickle holds the full ticket text; keep only the most recent few."""
+    runs = sorted((p for p in CACHE_DIR.glob('*.pkl') if p.name != LAST), key=lambda p: p.stat().st_mtime,
+                  reverse=True)
+    for old in runs[keep:]:
+        old.unlink(missing_ok=True)
 
 
 def default_window(df: pd.DataFrame) -> tuple:
     end = df['Created'].max().date()
     return max(df['Created'].min().date(), end - pd.Timedelta(days=DEFAULT_WINDOW_DAYS - 1)), end
-
-
-LAST = 'last_files.pkl'
 
 
 def remember_files(files: list[tuple[str, bytes]]) -> None:
