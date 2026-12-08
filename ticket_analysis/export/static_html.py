@@ -319,16 +319,17 @@ def with_placeholders(meth: dict, quote) -> tuple[dict, dict]:
     return {**meth, 'rules_version': VERSION_TOKEN, 'generated': GENERATED_TOKEN}, real
 
 
-def checked(doc: str, asset_ids, real: dict) -> str:
+def checked(doc: str, asset_ids, real: dict, what: str = 'snapshot') -> str:
     """doc after check_snapshot, with the real values from with_placeholders put back."""
-    check_snapshot(doc, asset_ids)
+    check_snapshot(doc, asset_ids, what)
     for token, value in real.items():
         doc = doc.replace(token, value)
     return doc
 
 
-def check_snapshot(doc: str, asset_ids=()) -> None:
-    """Refuse to produce a snapshot that contains PII, incident numbers or asset IDs.
+def check_snapshot(doc: str, asset_ids=(), what: str = 'snapshot') -> None:
+    """Refuse to produce a document (what: the name the error gives it) that contains PII, incident numbers or
+    asset IDs.
 
     ASSET_ID knows one format in upper case; asset_ids, the IDs actually loaded, catch any other format or case.
     IDs without both a letter and a digit are left to the pattern, as they could equal an ordinary word or year.
@@ -336,4 +337,4 @@ def check_snapshot(doc: str, asset_ids=()) -> None:
     found = pii_in_text(doc)
     assets = ASSET_ID.findall(doc) + find_asset_ids(doc, asset_ids)
     if found or assets:
-        raise SnapshotPrivacyError(f'snapshot blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())
+        raise SnapshotPrivacyError(f'{what} blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())

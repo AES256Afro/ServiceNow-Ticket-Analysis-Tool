@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 80
+Current category / sweep: code quality 88
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -231,6 +231,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 86 | 7 | 7 | 0 | no |
 | 2 | bugs | 79 | 7 | 7 | 0 | no |
 | 2 | code quality | 87 | 20 | 18 | 0 | no |
+| 2 | bugs | 80 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1495,6 +1496,13 @@ Review of the bugs 61 narrowing for holes it opened.
 - Tests: two renamed to what they check, a faked rules object replaced by dataclasses.replace, an unused fixture dropped, window() reused, the rules-version string no longer hard-coded, test_save_note uses the shared _rules_copy and _save helpers
 - Not done: one helper for the three Export cards (they differ in label and preview; it would take eight arguments); sharing a hash with state._cache_key (it hashes names, rules and pipeline source together, a different key)
 - 951 tests pass; check PASS. One full run under load (load average 5 from other work) failed two AppTest cases that pass alone and in the next full run
+
+### S2 bugs #80
+- Snapshot refused (regression from code quality 87): F.drivers_text printed counts without a separator, so a large sub-theme named like 'Microsoft 365' read as '365 1296', a phone number, and the snapshot was blocked; the findings report was already refused and the workbook cell already read 'Microsoft [PHONE]' before that commit. drivers_text, why() and the {tickets} placeholder now write 1,296. Test added (fails on the old code)
+- Open unclassified tickets: the warning counts every loaded Mac ticket, but the explorer still applied the sidebar filters (219 counted, 60 shown with a site filter, 0 with a mobile filter). The drill now carries all_loaded, the explorer starts from all loaded data for it and says the window and sidebar filters are not applied. Two tests added (fail on the old code)
+- Methodology note wrote the rules version unescaped (_org_1_ rendered in italics; the findings report and snapshot escape it); escaped now. A refused findings report said 'snapshot blocked'; check_snapshot and checked take the document's name. Tests added (fail on the old code)
+- Checked clean: the placeholder swap gives the same output as before for both documents; stamp texts unchanged apart from the intended methodology title; the empty-list sentence; F.NO_PLAY and F.signed_pct; play names in messages with long, quoted, multi-line, blank and non-string names; nothing reads a suggestion's name; base_days in Release impact; every state.drill caller; open_theme; the Focus table drill; CLI help and flags; EX.BUNDLED_EXPORT; _with_version_of; model shares
+- 955 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

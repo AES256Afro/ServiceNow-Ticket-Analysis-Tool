@@ -43,10 +43,17 @@ def _clear_own_filters() -> None:
 def render():
     st.title('Ticket explorer')
     drill = st.session_state.get('drill') or {}
-    # A drill from the release screen targets a window that may lie outside the analysis window.
-    df = state.filtered(use_window=not drill.get('start'))
+    if drill.get('all_loaded'):
+        # The unclassified warning counts every loaded ticket, so its drill skips the window and sidebar filters.
+        df = state.require_data()
+    else:
+        # A drill from the release screen targets a window that may lie outside the analysis window.
+        df = state.filtered(use_window=not drill.get('start'))
     if drill:
-        st.info('Opened from another screen: ' + state.md(', '.join(f'{k} = {v}' for k, v in drill.items())))
+        shown = ', '.join(f'{k} = {v}' for k, v in drill.items() if k != 'all_loaded')
+        st.info('Opened from another screen: ' + state.md(shown)
+                + ('. All loaded tickets: the window and sidebar filters are not applied.'
+                   if drill.get('all_loaded') else ''))
         if st.button('Clear this filter'):
             st.session_state.pop('drill', None)
             st.rerun()
