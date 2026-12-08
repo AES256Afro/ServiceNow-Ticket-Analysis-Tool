@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 51
+Current category / sweep: bugs 45
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -159,6 +159,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 43 | 1 | 1 | 0 | no |
 | 2 | code quality | 50 | 0 | 0 | 0 | yes |
 | 2 | bugs | 44 | 7 | 7 | 0 | no |
+| 2 | code quality | 51 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -873,6 +874,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Also from the report: --out into the rules folder with a new name broke the next load; the CLI now refuses any target inside the rules folder.
 - Noted, not changed: bit-flip pickle corruption raising TypeError/MemoryError (writes are atomic); cache key without the pandas version; C:\Documents and Settings\<user>; /var/home/x over-scrubbed. These go to Stage 3 candidates.
 - 359 tests pass, check passes, three CLI exports exit 0.
+
+### S2 code quality #51
+- Reviewed bc94141. The duplicate-header check counted each label against every column; it now uses Index.duplicated.
+- Leftovers from review 44 done here rather than deferred: the cache error tuple also covers TypeError and MemoryError (bit-flipped pickles); the cache key includes the pandas version, so an upgrade misses instead of failing to unpickle; C:\Documents and Settings\<user> is scrubbed like C:\Users\<user>, shared profiles kept. /var/home/<user> is a real home root (Fedora Atomic), so scrubbing it stays.
+- 360 tests, check pass.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

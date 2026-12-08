@@ -25,7 +25,9 @@ DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
 LAST = 'last_files.pkl'
 # What reading a cut-off, foreign or outdated pickle raises (old class paths give AttributeError/ImportError).
-_UNREADABLE = (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError)
+# A flipped byte can also surface as a TypeError, or as a huge length that fails with MemoryError.
+_UNREADABLE = (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError, TypeError,
+               MemoryError)
 
 
 def rules_dir() -> Path:
@@ -41,6 +43,8 @@ def current_rules() -> Rules:
 def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
     # The pipeline source is part of the key, so a code change never reads a pickle with old columns.
     h = hashlib.sha256()
+    # A pandas upgrade can change the pickled frame layout; an old entry is then a miss, not an error.
+    h.update(f'{pd.__version__}\0'.encode())
     for src in sorted((PACKAGE_DIR / 'pipeline').glob('*.py')):
         h.update(src.read_bytes())
     # In load order: the first copy of a duplicate incident number wins, so order changes the data.

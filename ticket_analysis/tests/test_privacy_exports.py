@@ -538,3 +538,8 @@ def test_cli_refuses_a_new_file_in_the_rules_folder(tmp_path, capsys):
     assert _main(['snapshot', '--export', str(EXPORT), '--rules', str(rules), '--out', str(out)]) == 2
     assert 'rules folder' in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_legacy_windows_profile_path():
+    assert scrub(r'C:\Documents and Settings\jsmith\Desktop') == r'C:\Documents and Settings\[USER_PATH]\Desktop'
+    assert scrub(r'C:\Documents and Settings\All Users\x') == r'C:\Documents and Settings\All Users\x'

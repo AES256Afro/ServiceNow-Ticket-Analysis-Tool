@@ -49,7 +49,7 @@ SCRUB_PATTERNS = {
         r'(?:[^\s<>"\']|\'(?=\w))+', re.IGNORECASE),
     # The folder after a home or profile root is the account name; the shared system folders are not.
     # A web page path (https://intranet/home/dashboard) is not a home folder; scrub() checks for that.
-    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\Users\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
+    'user_path': re.compile(r'(/Users/|/home/|\b[A-Z]:\\(?:Users|Documents and Settings)\\|\\\\[\w.$-]+\\(?:home|users)\$?\\)'
                            r'(?!\[USER_PATH\]|(?:Shared|Public|Default|All Users|Guest)(?:[/\\\s"\'<>]|$))'
                            r'(?:[^\s/\\<>"\']|\'(?=\w))+', re.IGNORECASE),
     # Upper-case NETBIOS-style domain (jsmith@CORP): no dot, so the email pattern does not see it.

@@ -95,7 +95,7 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
     df.columns = [str(c).strip() for c in df.columns]
     # pandas renames an exact repeat (Description.1), but "Description " and "Description" meet only after the
     # strip; a column read twice would hand the classifiers a frame instead of a column.
-    dupes = sorted({c for c in df.columns if (df.columns == c).sum() > 1})
+    dupes = sorted(set(df.columns[df.columns.duplicated()]))
     if dupes:
         raise ValueError('more than one column named ' + ', '.join(f'"{c}"' for c in dupes)
                          + ': rename or delete the extra one in Excel')
