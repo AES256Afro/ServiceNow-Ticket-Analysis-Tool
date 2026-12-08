@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #27
+Current category / sweep: code quality #34
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -124,6 +124,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 32 | 1 | 1 | 0 | no |
 | 2 | bugs | 26 | 3 | 3 | 0 | no |
 | 2 | code quality | 33 | 0 | 0 | 0 | yes |
+| 2 | bugs | 27 | 5 | 5 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -619,6 +620,14 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #33
 - Reviewed d557f57: setup.sh pip check (bash -n passes, message gives the uv alternative), release chart markers and caption with a why-comment, the new AppTest. Lint clean. No findings.
+
+### S2 bugs #27
+- Load data: the rules folder box had no key and took value=rules_dir, so after a switch the next edit landed on a widget the following run no longer drew; switching back silently kept the old folder. Keyed the box (ld_rules_dir). Success message now names the folder and says loaded data was classified again.
+- Cache key hashed rule texts back to back, so a line moved from one rules file to the next gave the same key and could serve a stale run. Each file now adds its name and length.
+- Cache pickles were written in place; a crash or two sessions could leave a cut-off file that raised UnpicklingError on every load. Writes go to a temp file then os.replace; a damaged entry is deleted and computed again.
+- An existing last_files.pkl kept mode 0644 after a rewrite; the temp-file write sets 0600 every time.
+- setup.sh: the uv hint named requirements.txt under --core; it now names the file being installed.
+- Tests: 4 new (switch-back fails without the fix, moved-line cache key, damaged cache entry, mode of a rewritten file). 185 pass, check PASS.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

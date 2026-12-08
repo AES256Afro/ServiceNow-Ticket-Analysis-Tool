@@ -43,8 +43,11 @@ def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
     for name, data in files:
         h.update(name.encode())
         h.update(hashlib.sha256(data).digest())
+    # Name and length keep a line moved from one rules file to the next from hashing the same.
     for n in sorted(rules.texts):
-        h.update(rules.texts[n].encode())
+        text = rules.texts[n].encode()
+        h.update(f'{n}\0{len(text)}\0'.encode())
+        h.update(text)
     return h.hexdigest()[:24]
 
 
@@ -54,8 +57,11 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
     path = CACHE_DIR / f'{key}.pkl'
     if path.exists():
         path.touch()  # recently used entries survive pruning
-        with open(path, 'rb') as fh:
-            return pickle.load(fh)
+        try:
+            with open(path, 'rb') as fh:
+                return pickle.load(fh)
+        except (OSError, pickle.UnpicklingError, EOFError, AttributeError, ImportError, ValueError):
+            path.unlink(missing_ok=True)  # damaged entry: compute again rather than fail on every load
     df, rep = load_exports(files)
     if df is None:
         return None, None, rep
@@ -88,9 +94,17 @@ def _write_private(path: Path, obj) -> None:
     # The cache holds full ticket text; other accounts on the machine should not read it.
     CACHE_DIR.mkdir(mode=0o700, exist_ok=True)
     os.chmod(CACHE_DIR, 0o700)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, 'wb') as fh:
-        pickle.dump(obj, fh)
+    # Write a temp file and rename it, so a crash or a second session never leaves a cut-off pickle in place.
+    tmp = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(fd, 0o600)  # a leftover temp file keeps its old mode otherwise
+        with os.fdopen(fd, 'wb') as fh:
+            pickle.dump(obj, fh)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def last_files() -> list[tuple[str, bytes]] | None:

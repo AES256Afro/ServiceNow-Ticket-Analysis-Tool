@@ -201,3 +201,10 @@ def test_release_name_must_be_text(package_rules, bad):
     t['releases'] = t['releases'].replace(f'name: {names[0]},', f'name: {bad},', 1)
     with pytest.raises(RulesError, match='non-empty text or a number'):
         rules_from_texts(t)
+
+
+def test_cache_key_tells_apart_a_line_moved_between_rules_files():
+    from types import SimpleNamespace
+    a = SimpleNamespace(texts={'tags': 'x: 1\nlow: 2\n', 'themes': 'y: 3\n'})
+    b = SimpleNamespace(texts={'tags': 'x: 1\n', 'themes': 'low: 2\ny: 3\n'})
+    assert _cache_key([], a) != _cache_key([], b)

@@ -54,7 +54,10 @@ def render():
             st.markdown(GUIDE)
 
     with st.expander('Rules', expanded=False):
-        d = st.text_input('Rules folder', value=str(state.rules_dir()),
+        # Keyed, so the box keeps its identity after a switch; an unkeyed box with value= becomes a new widget
+        # and drops the next edit.
+        st.session_state.setdefault('ld_rules_dir', str(state.rules_dir()))
+        d = st.text_input('Rules folder', key='ld_rules_dir',
                           help='Folder holding themes.yaml, tags.yaml, subthemes.yaml, releases.yaml '
                                '(and optional mobile.yaml).')
         if st.button('Use this rules folder'):
@@ -64,7 +67,8 @@ def render():
                 # A draft from the previous folder would show as changes against the new rules.
                 st.session_state.pop('draft_texts', None)
                 state.reanalyze()
-                st.success(f'Loaded rules version {st.session_state["rules"].version}')
+                st.success(f'Loaded rules version {st.session_state["rules"].version} from `{d}`'
+                           + ('; loaded data was classified again.' if state.data() is not None else '.'))
             except (RulesError, OSError) as e:
                 st.error(str(e))
         if Path(d) != DEFAULT_RULES_DIR:

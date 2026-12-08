@@ -216,6 +216,69 @@ def test_cache_keeps_only_recent_runs(tmp_path, monkeypatch):
     assert sorted(p.name for p in tmp_path.iterdir()) == ['last_files.pkl', 'run3.pkl', 'run4.pkl', 'run5.pkl']
 
 
+def test_damaged_cache_entry_is_computed_again(tmp_path, monkeypatch):
+    from ticket_analysis import PROJECT_DIR
+    from ticket_analysis.app import state
+    from ticket_analysis.pipeline.rules import load_rules
+    from ticket_analysis import DEFAULT_RULES_DIR
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path)
+    p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+    files, rules = [(p.name, p.read_bytes())], load_rules(DEFAULT_RULES_DIR)
+    state.load_and_analyze(files, rules)
+    pkl = next(tmp_path.glob('*.pkl'))
+    pkl.write_bytes(pkl.read_bytes()[:len(pkl.read_bytes()) // 2])
+    out, _, _ = state.load_and_analyze(files, rules)
+    assert len(out) == 6000
+    assert oct(pkl.stat().st_mode & 0o777) == '0o600'
+    assert not list(tmp_path.glob('.*.tmp'))
+
+
+def test_remember_files_makes_an_old_file_private(tmp_path, monkeypatch):
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path)
+    old = tmp_path / state.LAST
+    old.write_bytes(b'x')
+    old.chmod(0o644)
+    state.remember_files([('a.xlsx', b'1')])
+    assert oct(old.stat().st_mode & 0o777) == '0o600'
+    assert state.last_files() == [('a.xlsx', b'1')]
+
+
+def _load_screen_only():
+    # No sidebar: the harness's window box is dropped by a reclassify, and AppTest then fails to resend it.
+    import streamlit as st
+
+    from ticket_analysis.app import state
+    from ticket_analysis.app.screens import load_data
+    if 'data' not in st.session_state:
+        from ticket_analysis import PROJECT_DIR
+        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+        df, info, rep = state.load_and_analyze([(p.name, p.read_bytes())], state.current_rules())
+        state.set_data(df, info, rep, [(p.name, p.read_bytes())])
+    load_data.render()
+
+
+def test_rules_folder_switch_back_takes_the_first_edit(tmp_path):
+    import shutil
+
+    from ticket_analysis import DEFAULT_RULES_DIR
+    alt = tmp_path / 'alt'
+    shutil.copytree(DEFAULT_RULES_DIR, alt)
+    at = AppTest.from_function(_load_screen_only, default_timeout=60)
+    at.run()
+    box = next(t for t in at.text_input if t.label == 'Rules folder')
+    box.input(str(alt))
+    next(b for b in at.button if b.label == 'Use this rules folder').click()
+    at.run()
+    assert at.session_state['rules_dir'] == str(alt)
+    next(t for t in at.text_input if t.label == 'Rules folder').input(str(DEFAULT_RULES_DIR))
+    next(b for b in at.button if b.label == 'Use this rules folder').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state['rules_dir'] == str(DEFAULT_RULES_DIR)
+    assert any('classified again' in s.value for s in at.success)
+
+
 def test_new_data_drops_built_exports(analyzed):
     import streamlit as st
 
