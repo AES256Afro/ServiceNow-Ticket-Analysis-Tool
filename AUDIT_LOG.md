@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #46
+Current category / sweep: bugs #40
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -149,6 +149,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 38 | 5 | 5 | 0 | no |
 | 2 | code quality | 45 | 1 | 1 | 0 | no |
 | 2 | bugs | 39 | 4 | 3 | 0 | no |
+| 2 | code quality | 46 | 0 | 0 | 0 | yes |
 
 ## Findings by sweep
 ### S1 design #1
@@ -808,6 +809,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Reviewer: 150k-string fuzz found no idempotence failure; 24 adversarial 32k cells under 0.03 s; synthetic export dtypes and index unchanged, no false positives.
 - Tests: 9 new. 321 pass, check PASS, lint clean.
 
+### S2 code quality #46
+- Reviewed df4b933: the next-line lookahead, clock-range exclusion, _SERIAL_CODE flags and categorical rebuild read clearly, each with a why-comment; tests cover each. No code findings.
+- Plan M5 widened to include a phone glued to a time, left open in bugs #39.
+
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
 
@@ -828,9 +833,9 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
   - Tasks: create the cache folder 0700, refuse files not owned by the current user or writable by others.
   - Done when: a test with a foreign-mode cache file shows it ignored and rebuilt.
 - [ ] M5 Phone numbers glued to words and en-dash separators
-  - Goal: "call07700900123" and "0161–496–0000" are scrubbed.
-  - Tasks: widen the phone pattern boundaries and separator class; tests.
-  - Done when: both forms are scrubbed and no date or ticket number is.
+  - Goal: "call07700900123", "0161–496–0000" and a phone glued to a time ("555-0123:30") are scrubbed.
+  - Tasks: widen the phone pattern boundaries and separator class; let a phone end before ":HH" when what precedes is a full number; tests.
+  - Done when: all three forms are scrubbed and no date, time, clock range or ticket number is.
 - [ ] M6 Linter
   - Goal: a real linter in the verify step.
   - Tasks: retry ruff from the local venv; if refused again, keep the AST lint script.
