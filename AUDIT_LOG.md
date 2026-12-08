@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #5
+Current category / sweep: quality of life #5
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -34,6 +34,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 4 | 3 | 3 | 0 | no |
 | 1 | function | 4 | 1 | 1 | 0 | no |
 | 1 | usability | 4 | 1 | 1 | 0 | no |
+| 1 | design | 5 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -117,6 +118,12 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S1 usability #4
 - A file that is not a real workbook (a CSV renamed to .xlsx, a damaged download) raised "Excel file format cannot be determined" as a traceback on the Load screen and in the CLI. `load_exports` now records it in the report ("notes.xlsx: cannot be read as an .xlsx workbook (...)") and blocks analysis like a missing column. Test: `test_unreadable_file_is_reported_not_raised`.
+
+### S1 design #5
+- Snapshot tables used raw field names (`baseline_per_day`, `pct_change`, `escalation_rate`) and showed booleans as True/False. Headers now come from the shared `ticket_analysis/labels.py` (also used by the app); rates print as percentages, change as "+26.4%".
+- Snapshot tiles gave each mobile device its own tile (10 tiles in all); devices now sit in the Mobile tile's caption (7 tiles).
+- Snapshot weekly chart y-axis read 0, 35, 70, 106, 141; it now uses round steps (0, 50, 100, 150).
+- Snapshot release table overflowed the page by one column; the redundant "Baseline days" column is dropped (the intro sentence states it). The generated time reads "2026-12-07 22:04" instead of ISO with a "T".
 
 ## Plan and milestones
 

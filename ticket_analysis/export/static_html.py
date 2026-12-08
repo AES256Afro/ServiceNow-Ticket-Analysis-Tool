@@ -6,11 +6,14 @@ from __future__ import annotations
 
 import datetime as dt
 import html
+import math
 import numbers
 import re
 
+import numpy as np
 import pandas as pd
 
+from ..labels import PERCENT, label
 from ..pipeline.privacy import pii_in_text
 from .common import ExportContext
 
@@ -42,7 +45,8 @@ def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = (), max_rows: i
     if df is None or df.empty:
         return f'<p class="muted">No data for {esc(caption) or "this table"}.</p>'
     d = df.head(max_rows)
-    head = ''.join(f'<th scope="col">{esc(c)}</th>' for c in d.columns)
+    pct_cols = tuple(pct_cols) + tuple(c for c in d.columns if c in PERCENT)
+    head = ''.join(f'<th scope="col">{esc(label(str(c)))}</th>' for c in d.columns)
     rows = []
     for _, r in d.iterrows():
         cells = []
@@ -50,6 +54,10 @@ def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = (), max_rows: i
             v = r[c]
             if c in pct_cols and isinstance(v, numbers.Real) and v == v:
                 cells.append(f'<td class="num">{v:.1%}</td>')
+            elif c == 'pct_change' and isinstance(v, numbers.Real) and v == v:
+                cells.append(f'<td class="num">{v:+.1f}%</td>')
+            elif isinstance(v, (bool, np.bool_)):
+                cells.append(f'<td>{"yes" if v else ""}</td>')
             elif isinstance(v, numbers.Real) and not isinstance(v, bool):
                 cells.append(f'<td class="num">{fmt(v)}</td>')
             else:
@@ -78,6 +86,12 @@ def hbar(labels: list[str], values: list[float], title: str, width: int = 760) -
     return ''.join(parts)
 
 
+def nice_step(raw: float) -> float:
+    """Smallest 1, 2, 2.5 or 5 times a power of ten that is at least raw, so the axis reads 0, 25, 50..."""
+    mag = 10 ** math.floor(math.log10(raw))
+    return next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+
+
 def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt.date, str]], title: str,
                width: int = 760, height: int = 260) -> str:
     if len(values) < 2:
@@ -85,7 +99,8 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
     l, r, t, b = 48, 16, 28, 34
     x0, x1 = min(dates), max(dates)
     span = max((x1 - x0).days, 1)
-    vmax = max(values) * 1.1 or 1
+    step = nice_step(max(values) / 4 or 1)
+    vmax = step * (int(max(values) / step) + 1)
 
     def X(d):
         return l + (width - l - r) * (d - x0).days / span
@@ -95,10 +110,10 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
 
     parts = [f'<svg viewBox="0 0 {width} {height}" width="100%" role="img" aria-label="{esc(title)}">',
              f'<title>{esc(title)}</title>']
-    for k in range(5):
-        v = vmax * k / 4
+    for k in range(int(round(vmax / step)) + 1):
+        v = step * k
         parts.append(f'<line x1="{l}" x2="{width - r}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="{GRID}"/>')
-        parts.append(f'<text x="{l - 6}" y="{Y(v) + 4:.1f}" text-anchor="end" font-size="11" fill="{MUTED}">{v:.0f}</text>')
+        parts.append(f'<text x="{l - 6}" y="{Y(v) + 4:.1f}" text-anchor="end" font-size="11" fill="{MUTED}">{v:g}</text>')
     months = pd.date_range(x0, x1, freq='MS')
     for m in months:
         parts.append(f'<text x="{X(m.date()):.1f}" y="{height - 12}" font-size="11" fill="{MUTED}" '
@@ -142,8 +157,10 @@ def build_snapshot(ctx: ExportContext) -> str:
     t = ctx.aggregate_tables()
     meth = ctx.methodology()
     s = dict(zip(t['Summary']['measure'], t['Summary']['value']))
+    devices = ', '.join(f'{k[len("Mobile: "):]} {fmt(v)}' for k, v in s.items() if k.startswith('Mobile: '))
     tiles = ''.join(f'<div class="tile"><b>{f"{v:.1%}" if k.startswith("Share") else fmt(v)}</b>'
-                    f'<span>{esc(k)}</span></div>' for k, v in s.items())
+                    f'<span>{esc(k)}{f" ({esc(devices)})" if k == "Mobile tickets" and devices else ""}</span></div>'
+                    for k, v in s.items() if not k.startswith('Mobile: '))
     themes = t['Themes']
     weekly = t['Weekly trend']
     full_weeks = weekly[~weekly['partial']] if 'partial' in weekly else weekly
@@ -167,7 +184,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     body = f"""<main>
 <h1>Helpdesk ticket analysis: snapshot</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
-{fmt(meth['rows_in_window'])} tickets · generated {esc(meth['generated'])} · read-only, aggregates only</p>
+{fmt(meth['rows_in_window'])} tickets · generated {esc(str(meth['generated']).replace('T', ' ')[:16])} · read-only, aggregates only</p>
 <section class="tiles" aria-label="Key figures">{tiles}</section>
 
 <h2 id="themes">Mac themes</h2>
@@ -182,7 +199,7 @@ def build_snapshot(ctx: ExportContext) -> str:
 <h2 id="releases">Release impact</h2>
 <p class="muted">Tickets per business day. Baseline {esc(meth['release_baseline_days'])} business days before the
 rollout window, skipping other release windows. Ranked by excess tickets.</p>
-{table(t['Releases'])}
+{table(t['Releases'].drop(columns=['baseline_days'], errors='ignore'))}
 {''.join(rel_detail)}
 
 <h2 id="subthemes">Sub-themes and tags by theme</h2>
