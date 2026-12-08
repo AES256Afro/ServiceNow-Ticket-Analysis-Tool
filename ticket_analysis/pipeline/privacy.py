@@ -34,21 +34,23 @@ _SHARED_FOLDERS = r'Shared|Public|Default|All Users|Guest'
 _STATUS_WORDS = (r'reset|resetting|expired|expires|changed|mismatch|incorrect|wrong|updated|rotated|required|sent|'
                     r'provided|same|unknown|none|done|n/?a|not|locked|synced|accepted|rejected|pending|emailed|set|ok|'
                     r'tbd|unchanged|temporary|verbal|given|via|in|complexity|out')
+# Symbols that make a value look like a credential rather than a word.
+_SYMBOLS = r'!@#$%^&*?_+=~'
 # Values after a credential label that are the ticket's diagnostic content: a status word (whole, before a space or
 # the end, so "Reset!2026" is still a password), a Win32 or HRESULT code, a count with its unit (also "90days",
 # "12characters"), a path (pwd: /var/log is the shell's working directory), an ISO date, a version (macOS14.2,
-# 802.1x) and an OS or Wi-Fi standard with its number (Windows11, WPA2-Enterprise). A version or OS name followed by
-# a symbol ("Windows11!") is still a password.
+# 802.1x), an OS name with its number (Windows11) and a Wi-Fi security mode (WPA, WPA2-Enterprise). A version or
+# OS name followed by a credential symbol ("Windows11!", "macOS14.2+") is still a password.
 _NOT_SECRET = (rf'(?:{_STATUS_WORDS})(?=[.,;:!)]?(?:[\s"\'<]|$))|0x[0-9a-f]{{4,8}}\b'
                r'|\d{1,3}[ \t-]?(?:days?|chars?|characters?|attempts?|tries|minutes?|hours?|left)\b'
                r'|[/~]|[A-Za-z]:\\|\d{4}-\d{2}-\d{2}\b'
-               r'|[a-z]*\d+(?:\.\d+)+[a-z]?(?![\w!@#$%^&*])'
-               r'|(?:windows|win|macos|ios|ipados|office)[ ]?\d{1,2}(?:\.\d+)*(?![\w!@#$%^&*])'
+               rf'|[a-z]*\d+(?:\.\d+)+[a-z]?(?![\w{_SYMBOLS}]|\.\d)'
+               rf'|(?:windows|win|macos|ios|ipados|office)[ ]?\d{{1,2}}(?:\.\d+)*(?![\w{_SYMBOLS}]|\.\d)'
                r'|wpa[23]?(?:-(?:enterprise|personal|psk))?\b')
 # Endings that make a dotted name a domain (corp.example.com\user), not a package or provider name.
 _DOMAIN_SUFFIX = r'com|net|org|local|lan|corp|internal|intra|ad|edu|gov|mil|int|io|[a-z]{2}'
 # A value that looks like a credential: it holds a digit or a symbol, or is long. "token: expired" does not.
-_CREDENTIAL = r'(?=[^\s,;"\'<>]*[\d!@#$%^&*?_+=~]|[^\s,;"\'<>]{16})'
+_CREDENTIAL = rf'(?=[^\s,;"\'<>]*[\d{_SYMBOLS}]|[^\s,;"\'<>]{{16}})'
 # Where a separator is loose (a space, "is", a dash), short values are prose: "forgot password 3 times", "token is
 # 401", "Password 2FA". Passwords under six characters are rare enough to let those through.
 _LONG_VALUE = r'(?=[^\s,;"\'<>]{6})'
@@ -68,8 +70,9 @@ _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:to
 # never starts with a separator character, so a second pass leaves the "=" of "password = [SECRET]" alone, nor
 # with "(", so "Password (temp):" goes to _QUALIFIER; and it is never a key=value pair, so "token expiry=3600"
 # keeps its setting. An opening quote belongs to the label, so the closing one stays balanced.
+_DASH = r'-|–|—'
 _COLON = rf'[ \t]*(?:=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
-_LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b(?:[ \t]+now\b)?:?|-|–|—|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
+_LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b(?:[ \t]+now\b)?:?|{_DASH}|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
           rf'(?=[^\s,;"\'<>=:|(-])(?![\w.-]+=[^\s=]){_CREDENTIAL}{_LONG_VALUE}')
 # Between a password label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest network". After
 # one only ":", "is" or a dash separates, so "password for user jdoe123 locked" keeps the account name for its own
@@ -111,15 +114,15 @@ SCRUB_PATTERNS = {
     # unlock a disk; the shapes are specific enough without a label. It runs before the labels, so "Recovery key"
     # does not take the first group alone.
     'recovery_key': re.compile(r'(?<![\w-])\d{6}([ -])\d{6}(?:\1\d{6}){6}(?![\w-])'
-                               r'|(?<![\w-])(?-i:[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5})(?![\w-])'),
+                               r'|(?<![\w-])[A-Z0-9]{4}(?:-[A-Z0-9]{4}){5}(?![\w-])'),
     # Password labels anywhere: "Password: x", DB_PASSWORD=x, "password": "x", <password>x<, -Password x,
     # "password is x". After ":" or "=" any value counts but diagnostic content; otherwise it must look like one.
-    # Bare "pass" and "pw" are words too ("pass the ticket to L2"), so after ":" their value must look like a
-    # credential, and they take no loose separator.
+    # Bare "pass" and "pw" are words too ("pass the ticket to L2", "pass=12 fail=1"), so after ":" or "=" their
+    # value must look like a credential and be _LONG_VALUE, and they take no loose separator.
     'password': re.compile(rf'({_LABEL_START}(?:(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE})'
                            rf'|(?:{_PASSWORD_NAMES}){_QUALIFIER}'
-                           rf'(?:{_COLON}{_CREDENTIAL}|[ \t]+(?:is|-|–|—){_SPACED_VALUE})'
-                           rf'|(?:pass|pw)["\']?(?:{_EQUALS}|{_COLON}){_CREDENTIAL}{_LONG_VALUE}'
+                           rf'(?:{_COLON}{_CREDENTIAL}|[ \t]+(?:is|{_DASH}){_SPACED_VALUE})'
+                           rf'|(?:pass|pw)["\']?{_COLON}{_CREDENTIAL}{_LONG_VALUE}'
                            # "password was reset to X", "password was X": the gap stops at a full stop, so it
                            # stays in one sentence
                            rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:{_SET_VERBS})[ \t]+to:?|was)'
@@ -130,12 +133,15 @@ SCRUB_PATTERNS = {
                            rf'(?:[ \t]+for[ \t]+[^\s.]+)?[ \t]+to:?'
                            rf'{_SPACED_VALUE}))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
+    # A password in an XML element's value attribute (<password value="x"/>, <passwd value='x'>).
+    'password_attr': re.compile(rf'(<[\w:-]*(?:{_PASSWORD_NAMES})[\w:-]*[ \t][^<>]{{0,80}}?\bvalue=["\'])'
+                                r'(?!\[SECRET\])[^"\'<>]+', re.IGNORECASE),
     # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
     # separators only one that looks like a credential, so "token: expired" stays.
     # A session ID label is also a Windows session number (SessionId=3), so its value must look like a token.
     'secret_label': re.compile(rf'({_LABEL_START}(?:(?:{_SECRET_NAMES})["\']?'
                                rf'(?:{_EQUALS}|{_COLON}{_CREDENTIAL}|{_LOOSE})'
-                               rf'|session[_ -]?id["\']?(?:(?:{_EQUALS}|{_COLON}){_CREDENTIAL}{_LONG_VALUE}|{_LOOSE})))'
+                               rf'|session[_ -]?id["\']?(?:{_COLON}{_CREDENTIAL}{_LONG_VALUE}|{_LOOSE})))'
                                rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # An Authorization header's value under any scheme (Bearer, Basic, NTLM, Negotiate, Digest); elsewhere a
     # bearer value must look like a token, so "Bearer token expired" keeps its words.
@@ -157,12 +163,11 @@ SCRUB_PATTERNS = {
                            r'[^\s,;"\'<>]+'),
     # Commands that take a password as a plain argument: ConvertTo-SecureString 'x', net user name x,
     # net use drive \\server\share x [/user:name] or /user:name x, dscl . -passwd /Users/name [old] new,
-    # security add-generic-password ... -w x, sshpass -p x, <password value="x"/>. Outside quotes the value must
+    # security add-generic-password ... -w x, sshpass -p x. Outside quotes the value must
     # look like a credential, so "net user jsmith to check last logon" stays.
     'cli_password': re.compile(r'(\bConvertTo-SecureString[ \t]+(?:-String[ \t]+)?["\']'
-                               r'|<[\w:-]*password[\w:-]*[ \t][^<>]{0,80}?\bvalue=["\']'
                                rf'|(?:\bnet[ \t]+user[ \t]+(?:"[^"\n]{{1,40}}"|[^\s/"\']+)'
-                               r'|\bnet[ \t]+use\b[^\n]{0,40}?\\\\\S+|\bnet[ \t]+use\b[^\n]{0,120}?/user:\S+'
+                               r'|\bnet[ \t]+use\b(?:[^\n]{0,40}?\\\\\S+|[^\n]{0,120}?/user:\S+)'
                                rf'|\bsshpass[ \t]+-p)[ \t]+(?:["\'](?!\$)|(?![/*$-]){_CREDENTIAL})'
                                r'|\bdscl\b[^\n]{0,80}?[ \t]-passwd[ \t]+\S+[ \t]+'
                                r'(?:(?!\[SECRET\])[^\s/*]\S*[ \t]+(?=[^\s/-]))?'
@@ -288,6 +293,7 @@ KEEP_PREFIX = {
     'secret_param': r'\1[SECRET]',
     'recovery_key': '[SECRET]',
     'password': r'\1[SECRET]',
+    'password_attr': r'\1[SECRET]',
     'secret_label': r'\1[SECRET]',
     'bearer': r'\1[SECRET]',
     'cookie': r'\1[SECRET]',

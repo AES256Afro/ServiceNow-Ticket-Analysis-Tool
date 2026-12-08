@@ -772,8 +772,8 @@ _GLUED_AND_QUOTED = [
     (r'net use Z: \\fs01\share /user:CORP\jsmith Winter2025!', 'Winter2025'), ("net user jsmith 'Hunter22!'", 'Hunter22'),
     ('net user "John Smith" Hunter22!', 'Hunter22'), ('sshpass -p Winter2025! ssh host', 'Winter2025'),
     ('Recovery key 123456 223456 323456 423456 523456 623456 723456 823456', '223456 323456'),
-    ('<password value="Winter2025!"/>', 'Winter2025'), ('curl -ujsmith:Winter2025!', 'Winter2025'),
-    ('password: Windows11!', 'Windows11!'),
+    ('<password value="Winter2025!"/>', 'Winter2025'), ("<passphrase value='Winter2025!'>", 'Winter2025'), ('curl -ujsmith:Winter2025!', 'Winter2025'),
+    ('password: Windows11!', 'Windows11!'), ('password: macOS14.2+', 'macOS14.2+'), ('password: 1.2.3+', '1.2.3+'),
 ]
 # Scheme-less URL secrets, scrubbed in the red-team and narrowed lists; here only their snippet ranges are checked.
 _URL_FRAGMENT_SECRETS = [('portal.example.com/sso?code=abc123xyz', 'abc123xyz'), ('x.example.com/cb#code=abc123def', 'abc123def'),

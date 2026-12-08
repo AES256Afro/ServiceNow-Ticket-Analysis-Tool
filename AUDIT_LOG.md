@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 74
+Current category / sweep: bugs 67
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -204,6 +204,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 65 | 6 | 6 | 0 | no |
 | 2 | code quality | 73 | 9 | 9 | 0 | no |
 | 2 | bugs | 66 | 12 | 12 | 0 | no |
+| 2 | code quality | 74 | 10 | 10 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1220,6 +1221,18 @@ Review of the bugs 61 narrowing for holes it opened.
 - Over-redaction: dates, versions (macOS14.2, 802.1x), OS names with a number (Windows11), WPA2-Enterprise, glued counts (90days). Added to _NOT_SECRET; a trailing symbol still counts as a password.
 - Over-redaction: "Password for Wi-Fi: see poster". Qualified labels need a credential-like value.
 - Clean: every app screen through AppTest on synthetic, empty-filter, tiny and gapped exports; totals agree across overview, workbook and snapshot.
+
+### S2 code quality #74
+- (_EQUALS|_COLON) where _COLON already covers "=". Pass/pw and session-id branches use _COLON alone.
+- pass/pw comment said only ":" needs a credential. Now ":" or "=", with _LONG_VALUE.
+- Symbol class written out in two _NOT_SECRET lookaheads, a subset of _CREDENTIAL's. Named _SYMBOLS, used in all three; "macOS14.2+" and "1.2.3+" now count as passwords (a backtrack to a shorter version was also closed).
+- Dash set repeated. Named _DASH.
+- <password value=> was under cli_password and hard-coded "password". Own password_attr pattern built from _PASSWORD_NAMES (passwd, passphrase too).
+- net use prefix written twice. Factored.
+- Comment said "with its number" while bare WPA is kept. Comment matches.
+- Redundant (?-i:) in recovery_key. Dropped.
+- README line of 197 characters. Paragraph rewrapped.
+- README lacked value= attributes, -uuser:pw, Cookie name=value. Added.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

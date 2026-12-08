@@ -95,15 +95,16 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 - No ticket data is sent anywhere. Classification is regex rules on purpose.
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
-- Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user,
-  user names after /user:), phone numbers, ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
-  forms), URL query strings and fragments, user names and passwords in URLs, token and secret parameters, password, passphrase,
-  secret, API key, PSK, session ID and token values (also as DB_PASSWORD=, "password": "x", <password>, --password,
-  'password' => x, table cells, "password reset to x"), pass/pw labels (DB_PASS=, PW=), "Password (LAPS):" and "password for X:" forms, curl -u, net user,
-  net use, sshpass -p, dscl -passwd, security -w and ConvertTo-SecureString passwords, user and password in //user:pw@host mounts, AWS access key IDs, Authorization headers under any scheme, Cookie
-  headers, BitLocker and FileVault recovery keys, JWTs, labelled serial numbers, and the user name in home or
-  profile paths (/Users/name, C:\Users\name, \\server\home\name). Asset IDs are kept in the internal workbook and
-  explorer CSV, and redacted from the snapshot and methodology note.
+- Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user
+  names after /user:), phone numbers, ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
+  forms), URL query strings and fragments, user names and passwords in URLs and in //user:pw@host mounts, token and
+  secret parameters, password, passphrase, secret, API key, PSK, session ID and token values (also as DB_PASSWORD=,
+  "password": "x", <password>, <password value="x"/>, --password, 'password' => x, table cells, "Password (LAPS):",
+  "password for X:" and "password reset to x"), pass/pw labels (DB_PASS=, PW=), passwords given to curl -u (also
+  -uuser:pw), net user, net use, sshpass -p, dscl -passwd, security -w and ConvertTo-SecureString, AWS access key IDs,
+  Authorization headers under any scheme, Cookie headers (name=value), BitLocker and FileVault recovery keys, JWTs,
+  labelled serial numbers, and the user name in home or profile paths (/Users/name, C:\Users\name, \\server\home\name).
+  Asset IDs are kept in the internal workbook and explorer CSV, and redacted from the snapshot and methodology note.
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
   phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.
 
