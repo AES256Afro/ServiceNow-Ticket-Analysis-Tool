@@ -11,7 +11,6 @@ SCREENS = ['load_data', 'overview', 'theme_detail', 'release_impact', 'repeat_de
 def _screen(name, filters=None):
     import importlib
 
-    import pandas as pd
     import streamlit as st
 
     from ticket_analysis.app import state
