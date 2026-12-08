@@ -125,5 +125,5 @@ def render():
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
     out = out.map(state.csv_safe)
     stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}'
-    st.download_button('Download filtered rows as CSV', out.to_csv(index=False).encode(),
-                       f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', 'text/csv')
+    data, name = state.csv_export(out, f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv')
+    st.download_button('Download filtered rows as CSV', data, name, 'text/csv')

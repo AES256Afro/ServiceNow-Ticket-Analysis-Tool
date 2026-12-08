@@ -243,6 +243,6 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                                help='Needed to trace a mark back to its ticket. The file name then says '
                                     'UNSCRUBBED; keep it on this machine.')
             res = (res if keep else scrub_frame(res)).map(state.csv_safe)
-            st.download_button('Download marks as CSV', res.to_csv(index=False).encode(),
-                               f'spot_check_{rules.version}_seed{int(seed)}{"_UNSCRUBBED" if keep else ""}.csv',
-                               'text/csv')
+            data, name = state.csv_export(
+                res, f'spot_check_{rules.version}_seed{int(seed)}{"_UNSCRUBBED" if keep else ""}.csv')
+            st.download_button('Download marks as CSV', data, name, 'text/csv')

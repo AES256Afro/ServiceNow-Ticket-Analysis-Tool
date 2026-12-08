@@ -28,6 +28,7 @@ def render():
                 help='Tickets with a value in "Time to first escalation".')
     if dev:
         st.caption('Mobile by device: ' + ' · '.join(f'{k} {v}' for k, v in sorted(dev.items())))
+    state.unclassified_warning(df)
 
     mac = df[df['platform'] == 'macOS']
     if mac.empty:

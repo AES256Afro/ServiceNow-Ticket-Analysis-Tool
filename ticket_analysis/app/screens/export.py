@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from ... import example_notice as EX
 from ...export.common import ExportContext, loaded_asset_ids
 from ...export.findings import findings_report
 from ...export.methodology import methodology_note
@@ -28,7 +29,8 @@ def render():
                               data_range=state.coverage(),
                               # From all loaded data: a model filter can name an asset the other filters dropped.
                               asset_ids=loaded_asset_ids(full),
-                              focus_by=focus_screen.level(), focus_top=focus_screen.top_n())
+                              focus_by=focus_screen.level(), focus_top=focus_screen.top_n(),
+                              example_rules=state.example_rules())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{ctx.rules.version}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in each file is the top '
@@ -42,7 +44,7 @@ def render():
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.
     sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df),
-           ctx.focus_by, ctx.focus_top)
+           ctx.focus_by, ctx.focus_top, ctx.example_rules)
     for k in ('xlsx', 'html', 'findings'):
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)
@@ -61,7 +63,7 @@ def render():
                 st.error(str(err))
         if st.session_state.get('findings'):
             st.download_button('Download findings report', st.session_state['findings'].encode(),
-                               f'ticket_findings_{stamp}.md', 'text/markdown')
+                               EX.file_name(f'ticket_findings_{stamp}.md', ctx.example_rules), 'text/markdown')
             with st.expander('Findings preview'):
                 st.markdown(st.session_state['findings'])
     with st.container(border=True):
@@ -71,7 +73,8 @@ def render():
             st.session_state['xlsx'] = build_workbook(ctx)
             st.session_state['xlsx_sig'] = sig
         if st.session_state.get('xlsx'):
-            st.download_button('Download workbook', st.session_state['xlsx'], f'ticket_analysis_{stamp}.xlsx',
+            st.download_button('Download workbook', st.session_state['xlsx'],
+                               EX.file_name(f'ticket_analysis_{stamp}.xlsx', ctx.example_rules),
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     with st.container(border=True):
         st.markdown('#### Static snapshot')
@@ -84,12 +87,13 @@ def render():
                 st.session_state.pop('html', None)
                 st.error(str(err))
         if st.session_state.get('html'):
-            st.download_button('Download snapshot', st.session_state['html'].encode(), f'ticket_snapshot_{stamp}.html',
-                               'text/html')
+            st.download_button('Download snapshot', st.session_state['html'].encode(),
+                               EX.file_name(f'ticket_snapshot_{stamp}.html', ctx.example_rules), 'text/html')
     with st.container(border=True):
         st.markdown('#### Methodology note')
         st.caption('Rules version, data window and source files.')
         note = methodology_note(ctx)
-        st.download_button('Download methodology', note.encode(), f'methodology_{stamp}.md', 'text/markdown')
+        st.download_button('Download methodology', note.encode(),
+                           EX.file_name(f'methodology_{stamp}.md', ctx.example_rules), 'text/markdown')
     with st.expander('Methodology preview'):
         st.markdown(note)

@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from . import DEFAULT_RULES_DIR, PROJECT_DIR
+from . import example_notice as EX
 from .pipeline.rules import RulesError
 
 SYN = PROJECT_DIR / 'synthetic_data'
@@ -58,6 +59,21 @@ def _count(lo: int, hi: int):
             raise argparse.ArgumentTypeError(f'{s!r} is not a whole number from {lo} to {hi}')
         return n
     return parse
+
+
+def _example_rules(a) -> str | None:
+    """The rules version, when it is an example version and the exports are not the bundled synthetic one.
+
+    Asked before anything is loaded, so a refusal costs no time. A rules folder or export that cannot be read
+    is left to the load, which reports it properly.
+    """
+    from .pipeline.rules import load_rules
+    try:
+        version = load_rules(a.rules).version
+        hashes = [EX.file_hash(p) for p in a.export]
+    except (RulesError, OSError):
+        return None
+    return str(version) if EX.applies(version, hashes) else None
 
 
 def main(argv=None):
@@ -131,6 +147,9 @@ def _main(argv=None):
                        help='what the Focus list ranks (default: theme)')
         p.add_argument('--top', type=_count(1, 50), default=10, metavar='N',
                        help='how many problems the Focus list holds (default: 10)')
+        p.add_argument('--allow-example-rules', action='store_true',
+                       help='write the file, marked as not a real result, when the rules version starts with '
+                            '"example-" and the export is not the bundled synthetic one')
 
     a = ap.parse_args(argv)
     clash = _overwrites_input(a)
@@ -153,6 +172,12 @@ def _main(argv=None):
     if a.start and a.last_days:
         print('error: give --start or --last-days, not both', file=sys.stderr)
         return 2
+    example = _example_rules(a)
+    if example and not a.allow_example_rules:
+        print(f'error: {EX.NOTICE} The rules in {a.rules} are version {example} and the export is not the bundled '
+              f'synthetic one. {EX.HOW_TO_CLEAR} To write a file marked "{EX.MARK}" anyway, pass '
+              '--allow-example-rules.', file=sys.stderr)
+        return 2
     loaded = _load(a)
     if loaded is None:
         return 2
@@ -161,7 +186,8 @@ def _main(argv=None):
     if a.last_days:
         last = dt.date.fromisoformat(a.end) if a.end else out['Created'].max().date()
         start = (last - dt.timedelta(days=a.last_days - 1)).isoformat()
-    ctx = ExportContext.build(out, info, rules, start, a.end, data_range=cov, focus_by=a.focus_by, focus_top=a.top)
+    ctx = ExportContext.build(out, info, rules, start, a.end, data_range=cov, focus_by=a.focus_by, focus_top=a.top,
+                              example_rules=bool(example))
     covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
     if ctx.start > ctx.end:
         print(f'error: the window {ctx.start} to {ctx.end} is reversed ({covers})', file=sys.stderr)

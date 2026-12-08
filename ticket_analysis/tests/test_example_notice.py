@@ -1,0 +1,310 @@
+"""Example rules on data they were not written for: banner, export stamps, CLI refusal, unclassified warning."""
+import io
+import shutil
+import subprocess
+import sys
+
+import openpyxl
+import pandas as pd
+import pytest
+import yaml
+
+from ticket_analysis import DEFAULT_RULES_DIR, PROJECT_DIR
+from ticket_analysis import example_notice as EX
+from ticket_analysis.__main__ import main
+from ticket_analysis.export.common import ExportContext
+from ticket_analysis.export.findings import findings_report
+from ticket_analysis.export.methodology import methodology_note
+from ticket_analysis.export.static_html import build_snapshot
+from ticket_analysis.export.workbook import build_workbook
+from ticket_analysis.pipeline import metrics as M
+from ticket_analysis.pipeline.rules import RulesError, rules_from_texts, set_version
+
+SYN = PROJECT_DIR / 'synthetic_data'
+BUNDLED = SYN / 'synthetic_export.xlsx'
+COMMANDS = [('snapshot', 'html'), ('workbook', 'xlsx'), ('methodology', 'md'), ('findings', 'md')]
+
+
+@pytest.fixture(scope='module')
+def other_export(tmp_path_factory):
+    """A synthetic export that is not the bundled one: same generator, another seed."""
+    out = tmp_path_factory.mktemp('seed11_small')
+    subprocess.run([sys.executable, str(SYN / 'generate_synthetic_export.py'), '--rows', '1500', '--seed', '11',
+                    '--out', str(out)], check=True, capture_output=True)
+    return out / 'synthetic_export.xlsx'
+
+
+@pytest.fixture(scope='module')
+def own_rules(tmp_path_factory):
+    """The shipped rules saved under a version that is not an example version."""
+    out = tmp_path_factory.mktemp('own_rules')
+    for f in DEFAULT_RULES_DIR.glob('*.yaml'):
+        if f.name != 'changelog.yaml':
+            (out / f.name).write_text(set_version(f.read_text(encoding='utf-8'), 'org-1'), encoding='utf-8')
+    return out
+
+
+# --- when the notice applies
+
+def test_applies_only_to_example_rules_on_other_files(other_export, tmp_path, monkeypatch):
+    bundled, other = EX.bundled_hash(), EX.file_hash(other_export)
+    assert bundled == EX.sha256(BUNDLED.read_bytes()) != other
+    assert not EX.applies('example-14', [bundled])
+    assert not EX.applies('example-14', [bundled, bundled])
+    assert EX.applies('example-14', [other])
+    # One real file among bundled ones is still real data.
+    assert EX.applies('example-14', [bundled, other])
+    # Files nobody hashed are not known to be the bundled export.
+    assert EX.applies('example-14', [])
+    assert EX.applies('Example-2', [other])
+    assert not EX.applies('org-1', [other]) and not EX.applies('2031.1', [])
+    # A copy of the project without the synthetic data has nothing to compare with.
+    monkeypatch.setattr(EX, 'BUNDLED_EXPORT', tmp_path / 'missing.xlsx')
+    assert EX.bundled_hash() is None and EX.applies('example-14', [bundled])
+
+
+def test_a_renamed_copy_of_the_bundled_export_is_still_the_bundled_export(tmp_path):
+    copy = tmp_path / 'my_tickets.xlsx'
+    shutil.copy(BUNDLED, copy)
+    assert not EX.applies('example-1', [EX.file_hash(copy)])
+
+
+# --- exports
+
+@pytest.fixture(scope='module')
+def stamped(analyzed, package_rules):
+    out, info = analyzed
+    return ExportContext.build(out, info, package_rules, start='2031-07-05', end='2031-12-31', example_rules=True)
+
+
+@pytest.fixture(scope='module')
+def plain(analyzed, package_rules):
+    out, info = analyzed
+    return ExportContext.build(out, info, package_rules, start='2031-07-05', end='2031-12-31')
+
+
+def test_snapshot_is_stamped_in_its_title_heading_and_on_every_page(stamped, plain):
+    doc = build_snapshot(stamped)
+    assert f'<title>{EX.MARK}: ' in doc and f'<h1>{EX.MARK}: ' in doc
+    assert f'<div class="watermark" role="alert">{EX.MARK}. {EX.NOTICE}</div>' in doc
+    # Sticky on screen, fixed in print: the two ways a page of it is ever seen.
+    assert 'position:sticky' in doc and '@media print{.watermark{position:fixed' in doc
+    clean = build_snapshot(plain)
+    assert EX.MARK not in clean and EX.NOTICE not in clean and 'class="watermark"' not in clean
+
+
+def test_workbook_is_stamped_on_every_sheet_and_keeps_its_tables(stamped, plain):
+    wb = openpyxl.load_workbook(io.BytesIO(build_workbook(stamped)))
+    assert wb.properties.title.startswith(EX.MARK)
+    assert len(wb.worksheets) >= 15
+    for ws in wb.worksheets:
+        assert ws['A1'].value == f'{EX.MARK}. {EX.NOTICE}', ws.title
+        assert ws.freeze_panes == 'A3' and ws.sheet_properties.tabColor is not None, ws.title
+        assert EX.MARK in ws.oddHeader.center.text, ws.title
+    # The tables are whole, one row down.
+    marked = pd.read_excel(io.BytesIO(build_workbook(stamped)), sheet_name='Themes', header=1)
+    usual = pd.read_excel(io.BytesIO(build_workbook(plain)), sheet_name='Themes')
+    pd.testing.assert_frame_equal(marked, usual)
+    meth = pd.read_excel(io.BytesIO(build_workbook(stamped)), sheet_name='Methodology', header=1)
+    assert dict(zip(meth['item'], meth['value']))['notice'] == EX.NOTICE
+    clean = openpyxl.load_workbook(io.BytesIO(build_workbook(plain)))
+    assert not clean.properties.title or EX.MARK not in clean.properties.title
+    assert all(EX.MARK not in str(ws['A1'].value) and ws.freeze_panes == 'A2' for ws in clean.worksheets)
+    assert 'notice' not in set(pd.read_excel(io.BytesIO(build_workbook(plain)),
+                                             sheet_name='Methodology')['item'])
+
+
+def test_methodology_and_findings_are_stamped(stamped, plain):
+    note = methodology_note(stamped)
+    assert note.startswith(f'# Methodology ({EX.MARK})\n\n> **{EX.NOTICE}**')
+    assert note.rstrip().endswith(EX.HOW_TO_CLEAR) and note.count(EX.NOTICE) == 2
+    report = findings_report(stamped)
+    assert report.startswith(f'# {EX.MARK}: Mac helpdesk tickets: the top 10 themes to address\n\n> **{EX.NOTICE}**')
+    # Once at the top and once under each of the ten items, which get copied out one at a time.
+    assert report.count(EX.NOTICE) == 11
+    for doc in (methodology_note(plain), findings_report(plain)):
+        assert EX.MARK not in doc and EX.NOTICE not in doc
+
+
+# --- command line
+
+@pytest.mark.parametrize('cmd, ext', COMMANDS)
+def test_cli_refuses_example_rules_on_another_export(cmd, ext, other_export, tmp_path, capsys):
+    target = tmp_path / f'out.{ext}'
+    assert main([cmd, '--export', str(other_export), '--out', str(target)]) == 2
+    err = capsys.readouterr().err
+    assert EX.NOTICE in err and '--allow-example-rules' in err and 'example-' in err
+    assert not target.exists()
+
+
+def test_cli_writes_stamped_files_with_the_flag(other_export, tmp_path):
+    for cmd, ext in COMMANDS:
+        target = tmp_path / f'out_{cmd}.{ext}'
+        assert main([cmd, '--export', str(other_export), '--out', str(target), '--allow-example-rules']) == 0
+        if ext == 'xlsx':
+            wb = openpyxl.load_workbook(target)
+            assert all(str(ws['A1'].value).startswith(EX.MARK) for ws in wb.worksheets)
+        else:
+            text = target.read_text(encoding='utf-8')
+            assert EX.MARK in text.splitlines()[0] or f'<title>{EX.MARK}' in text
+            assert EX.NOTICE in text
+
+
+def test_cli_does_not_stamp_the_bundled_export_or_other_rules(other_export, own_rules, tmp_path):
+    # The bundled export, also under another name, with example rules: the documented demonstration.
+    copy = tmp_path / 'renamed.xlsx'
+    shutil.copy(BUNDLED, copy)
+    for src in (BUNDLED, copy):
+        target = tmp_path / f'{src.stem}.md'
+        assert main(['findings', '--export', str(src), '--out', str(target)]) == 0
+        assert EX.MARK not in target.read_text(encoding='utf-8')
+    # Rules of one's own on other data: nothing to warn about, and the flag changes nothing.
+    for extra in ([], ['--allow-example-rules']):
+        target = tmp_path / f'own{len(extra)}.md'
+        assert main(['findings', '--export', str(other_export), '--rules', str(own_rules), '--out', str(target),
+                     *extra]) == 0
+        text = target.read_text(encoding='utf-8')
+        assert EX.MARK not in text and 'Rules version: org-1' in text
+    # One other file among bundled ones is refused.
+    assert main(['snapshot', '--export', str(BUNDLED), str(other_export), '--out', str(tmp_path / 'mix.html')]) == 2
+
+
+# --- unclassified share
+
+def test_unclassified_counts_mac_tickets_with_the_unclassified_theme():
+    df = pd.DataFrame({'platform': ['macOS'] * 4 + ['mobile'] * 2,
+                       'theme': ['Backup', 'Other / unclassified', 'Other / unclassified', 'Backup', 'x', 'y']})
+    assert M.unclassified(df, 'Other / unclassified') == (2, 0.5)
+    assert M.unclassified(df[df['platform'] == 'mobile'], 'Other / unclassified') == (0, 0.0)
+
+
+def test_unclassified_warning_share_defaults_and_is_validated(package_rules):
+    assert 'unclassified_warning_share' not in package_rules.themes
+    assert package_rules.unclassified_warning_share == 0.03
+
+    def with_share(value):
+        text = package_rules.texts['themes'] + f'\nunclassified_warning_share: {value}\n'
+        return rules_from_texts(dict(package_rules.texts, themes=text))
+    assert with_share(0.1).unclassified_warning_share == 0.1
+    assert with_share(0).unclassified_warning_share == 0.0
+    for bad in ('1.5', '-0.1', 'true', 'lots'):
+        with pytest.raises(RulesError, match='unclassified_warning_share: expected a share from 0 to 1'):
+            with_share(bad)
+
+
+# --- the app
+
+st_testing = pytest.importorskip('streamlit.testing.v1')
+
+
+def _app(export=None, version=None, break_printing=False, share=None, screen=None, forget=False):
+    import importlib
+    import re
+    from pathlib import Path
+
+    import pandas as pd
+    import streamlit as st
+
+    from ticket_analysis import PROJECT_DIR
+    from ticket_analysis.app import state
+    from ticket_analysis.pipeline.rules import rules_from_texts, set_version
+    if 'data' not in st.session_state:
+        rules = state.current_rules()
+        texts = dict(rules.texts)
+        if break_printing:
+            # No category and no keyword leads to Printing any more, so its tickets end up unclassified.
+            kept = [ln for ln in texts['themes'].split('\n') if not ln.strip().startswith('Printing (Mac side): [')]
+            texts['themes'] = '\n'.join(
+                re.sub(r"pattern: '.*'", "pattern: 'NEVER-MATCHES'", ln) if 'theme: Printing (Mac side)' in ln else ln
+                for ln in kept)
+        if share is not None:
+            texts['themes'] += f'\nunclassified_warning_share: {share}\n'
+        if version:
+            texts = {n: set_version(t, version) for n, t in texts.items()}
+        if texts != rules.texts:
+            st.session_state['rules'] = rules_from_texts(texts)
+        p = Path(export) if export else PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+        files = [(p.name, p.read_bytes())]
+        df, info, rep = state.load_and_analyze(files, state.current_rules())
+        st.session_state['findings'] = 'built before this load'
+        state.set_data(df, info, rep, files)
+        st.session_state['_findings_kept'] = 'findings' in st.session_state
+    st.session_state['pages'] = {}
+    state.sidebar_filters(st.session_state['data'])
+    state.example_banner()
+    st.session_state['_example'] = state.example_rules()
+    data, name = state.csv_export(pd.DataFrame({'Number': ['a', 'b'], 'theme': ['x', 'y']}), 'tickets.csv')
+    st.session_state['_csv'] = (data.decode(), name)
+    if screen:
+        importlib.import_module(f'ticket_analysis.app.screens.{screen}').render()
+    if forget:
+        state.forget_data()
+        st.session_state['_example_after_forget'] = state.example_rules()
+
+
+def _run(**kw):
+    at = st_testing.AppTest.from_function(_app, kwargs=kw, default_timeout=90)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_bundled_export_with_example_rules_shows_no_banner():
+    at = _run()
+    assert not at.error and at.session_state['_example'] is False
+    assert at.session_state['_csv'] == ('Number,theme\na,x\nb,y\n', 'tickets.csv')
+
+
+def test_another_export_with_example_rules_shows_the_banner_and_stamps_csv(other_export):
+    at = _run(export=str(other_export), screen='export')
+    assert len(at.error) == 1 and at.error[0].value.startswith(f'**{EX.NOTICE}**')
+    assert 'example\\-' in at.error[0].value and at.session_state['_example'] is True
+    csv, name = at.session_state['_csv']
+    assert name == 'EXAMPLE_RULES_tickets.csv'
+    assert csv == f'{EX.CSV_COLUMN},Number,theme\n{EX.MARK},a,x\n{EX.MARK},b,y\n'
+    # The Export screen builds its files from the same answer.
+    next(b for b in at.button if b.label == 'Build findings report').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state['findings'].startswith(f'# {EX.MARK}: ')
+    next(b for b in at.button if b.label == 'Build snapshot').click()
+    at.run()
+    assert f'<title>{EX.MARK}: ' in at.session_state['html']
+
+
+def test_another_export_with_rules_of_ones_own_shows_no_banner(other_export):
+    at = _run(export=str(other_export), version='org-1', screen='export')
+    assert not at.error and at.session_state['_example'] is False
+    assert at.session_state['_csv'][1] == 'tickets.csv'
+    next(b for b in at.button if b.label == 'Build findings report').click()
+    at.run()
+    assert EX.MARK not in at.session_state['findings'] and 'Rules version: org-1' in at.session_state['findings']
+
+
+def test_new_data_drops_a_findings_report_built_from_the_old_and_forgetting_data_clears_the_notice(other_export):
+    at = _run(export=str(other_export), forget=True)
+    assert at.session_state['_findings_kept'] is False
+    assert at.session_state['_example'] is True and at.session_state['_example_after_forget'] is False
+
+
+@pytest.mark.parametrize('screen', ['overview', 'focus'])
+def test_unclassified_warning_follows_the_threshold(screen):
+    def warnings(at):
+        return [w.value for w in at.warning if 'are unclassified' in w.value]
+    # The shipped rules leave no synthetic Mac ticket unclassified.
+    assert not warnings(_run(screen=screen))
+    # Without a Printing rule about 4% are, over the default 3%.
+    at = _run(screen=screen, break_printing=True)
+    assert len(warnings(at)) == 1 and 'above the 3% these rules expect' in warnings(at)[0]
+    assert '**4.2% of Mac tickets (116) are unclassified**' in warnings(at)[0]
+    assert any(b.label == 'Open unclassified tickets' for b in at.button)
+    # A threshold below the share warns, one above it does not.
+    assert len(warnings(_run(screen=screen, break_printing=True, share=0.01))) == 1
+    assert not warnings(_run(screen=screen, break_printing=True, share=0.05))
+
+
+def test_rules_file_documents_the_threshold_key():
+    # The key is optional and absent from the shipped rules; the README is where a reader finds it.
+    assert 'unclassified_warning_share' in (PROJECT_DIR / 'README.md').read_text(encoding='utf-8')
+    assert 'unclassified_warning_share' not in yaml.safe_load(
+        (DEFAULT_RULES_DIR / 'themes.yaml').read_text(encoding='utf-8'))

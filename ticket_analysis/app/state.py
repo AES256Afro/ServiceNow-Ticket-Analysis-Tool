@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from .. import CACHE_DIR, DEFAULT_RULES_DIR, PACKAGE_DIR
+from .. import example_notice as EX
 from ..labels import LABELS, PERCENT
 from ..mdtext import escape
 from ..pipeline import metrics as M
@@ -26,7 +27,7 @@ DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
 LAST_FILES = 'last_files.pkl'
 # Built from the loaded data, so stale once new data arrives.
-DERIVED_KEYS = ('drill', 'xlsx', 'html')
+DERIVED_KEYS = ('drill', 'xlsx', 'html', 'findings')
 
 
 def rules_dir() -> Path:
@@ -177,6 +178,8 @@ def set_data(df, info, rep, files) -> None:
     st.session_state['info'] = info
     st.session_state['report'] = rep
     st.session_state['files'] = files
+    # Hashed once per load: example_rules() compares them with the bundled export on every run.
+    st.session_state['file_hashes'] = [EX.sha256(data) for _, data in files]
     st.session_state['window'] = default_window(df)
     st.session_state.pop('window_input', None)
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
@@ -198,7 +201,7 @@ def reanalyze() -> None:
             st.session_state['window'] = window
 
 
-DATA_KEYS = ('data', 'info', 'report', 'files', 'window') + DERIVED_KEYS
+DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window') + DERIVED_KEYS
 # Screen choices kept across a drill (see release_impact and repeat_devices). They name releases, dates and assets of
 # the loaded data, so forgetting the data forgets them; baseline and after days are preferences and stay.
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_asset_value',
@@ -396,3 +399,44 @@ def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = Non
     if rows and rows[0] < len(df):
         v = df.iloc[rows[0]][column or field]
         drill('explorer', **{field: str(v)[:10] if field == 'week' else v}, **extra)
+
+
+def example_rules() -> bool:
+    """Example rules produced the loaded results, and the files are not the bundled synthetic export."""
+    info = st.session_state.get('info')
+    if data() is None or info is None:
+        return False
+    return EX.applies(info.rules_version, st.session_state.get('file_hashes') or [])
+
+
+def example_banner() -> None:
+    """The notice at the top of every screen; it stays until the results come from other rules."""
+    if example_rules():
+        st.error(f'**{EX.NOTICE}** Rules version {md(st.session_state["info"].rules_version)} ran on files that '
+                 f'are not the bundled synthetic export. {EX.HOW_TO_CLEAR} Every export is marked until then.',
+                 icon=':material/warning:')
+
+
+def csv_export(df: pd.DataFrame, name: str) -> tuple[bytes, str]:
+    """CSV bytes and file name for a download. With example rules on other data both carry the notice: a first
+    column on every row, since a CSV has no title and a comment line would break the programs that read it."""
+    on = example_rules()
+    if on:
+        df = df.copy()
+        df.insert(0, EX.CSV_COLUMN, EX.MARK)
+    return df.to_csv(index=False).encode(), EX.file_name(name, on)
+
+
+def unclassified_warning(df: pd.DataFrame) -> None:
+    """Say so when more Mac tickets are unclassified than rules written for this data would leave."""
+    rules = current_rules()
+    theme = rules.themes['unclassified_theme']
+    n, share = M.unclassified(df, theme)
+    limit = rules.unclassified_warning_share
+    if share <= limit:
+        return
+    st.warning(f'**{share:.1%} of Mac tickets ({n:,}) are unclassified**, above the {limit:.0%} these rules expect '
+               '(unclassified_warning_share in themes.yaml). The rules may not fit this data: counts for every '
+               'theme are then too low. Check the rules version, or read the unclassified tickets and add rules.')
+    if st.button('Open unclassified tickets', key='unclassified_open'):
+        drill('explorer', theme=theme, platform='macOS')

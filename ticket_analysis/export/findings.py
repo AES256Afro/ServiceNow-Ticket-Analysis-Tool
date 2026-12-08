@@ -5,6 +5,7 @@ gets fixed: each proposal carries the security requirement it must keep and the 
 """
 from __future__ import annotations
 
+from .. import example_notice as EX
 from ..mdtext import escape
 from ..pipeline import focus as F
 from .common import ExportContext
@@ -31,9 +32,12 @@ def _suggestions(items: list[dict], numbered: bool) -> str:
     return '\n'.join(out)
 
 
-def _item(r: dict) -> str:
+def _item(r: dict, example_rules: bool = False) -> str:
     actions, checks = F.split(r['suggestions'])
     parts = [f'## {r["rank"]}. {_md(F.item(r))}']
+    if example_rules:
+        # Items get copied into slides one at a time, so each carries the notice.
+        parts.append(f'> **{EX.NOTICE}**')
     if r['subtheme']:
         parts.append(f'Theme: {_md(r["theme"])}')
     parts.append(f'Evidence: {_md(r["why"])}.')
@@ -61,8 +65,10 @@ def findings_report(ctx: ExportContext) -> str:
     level = m['focus_level']
     mac = len(ctx.mac)
     other = len(ctx.df) - mac
-    head = f"""# Mac helpdesk tickets: the top {len(rows)} {level} to address
-
+    stamp = f'{EX.MARK}: ' if ctx.example_rules else ''
+    notice = f'\n> **{EX.NOTICE}** {EX.HOW_TO_CLEAR}\n' if ctx.example_rules else ''
+    head = f"""# {stamp}Mac helpdesk tickets: the top {len(rows)} {level} to address
+{notice}
 - Data window: {m['data_window']} ({(ctx.end - ctx.start).days + 1} days)
 - Tickets: {mac:,} Mac tickets ranked; {other:,} mobile and Windows tickets in the window are out of scope
 - Rules version: {m['rules_version']}
@@ -89,7 +95,7 @@ Each item lists its evidence, proposed actions and settings of our own to check.
 requirement it must keep and the guidance behind it. A check is a question about our configuration or process
 that may be producing the tickets. It is not a finding until someone has looked.
 
-{(chr(10) * 2).join(_item(r) for r in rows)}
+{(chr(10) * 2).join(_item(r, ctx.example_rules) for r in rows)}
 
 ## How this list was built
 
