@@ -109,11 +109,10 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     parts = [split_asset(a) for a in df['Asset']]
     df['asset_id'] = [p[0] for p in parts]
     df['model'] = [p[1] for p in parts]
-    for src, dst in (('Reassignment count', 'reassignments'), ('Reopen count', 'reopens'),
-                     ('Time to first escalation', 'escalation_time')):
+    for src, dst in (('Reassignment count', 'reassignments'), ('Reopen count', 'reopens')):
         df[dst] = pd.to_numeric(df[src].replace('', None), errors='coerce')
     # Any value counts, as the screens describe it: a duration written as text ("1 Day 2 Hours") or as
-    # an Excel time is not a number but still means the ticket was escalated.
+    # an Excel time is not a number but still means the ticket was escalated. Only the yes/no is used.
     df['escalated'] = df['Time to first escalation'].str.strip() != ''
     return df
 

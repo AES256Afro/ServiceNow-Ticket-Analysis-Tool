@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #14
+Current category / sweep: bugs #10
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -87,6 +87,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 13 | 1 | 1 | 0 | no |
 | 2 | bugs | 9 | 1 | 1 | 0 | no |
 | 2 | security | 9 | 0 | 0 | 0 | yes |
+| 2 | code quality | 14 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -403,6 +404,9 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 security #9
 - Round 9 reviewer read all 19 workbook sheets for scrub-pattern hits (none) and compared the snapshot with the workbook (same aggregate_tables). Clean (3 of 3): security retired.
+
+### S2 code quality #14
+- After bugs #9 the numeric escalation_time column was computed on load and read nowhere; removed (only the escalated flag is used).
 
 ## Plan and milestones
 
