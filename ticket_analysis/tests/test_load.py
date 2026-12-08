@@ -161,3 +161,16 @@ def test_all_dates_unreadable_says_why():
     df, rep = load_exports([('bad.xlsx', _xlsx(raw))])
     assert df is None
     assert any('unreadable Created date' in p for p in rep.problems())
+
+
+def test_stray_number_in_created_is_not_a_date():
+    raw = _small()
+    raw.loc[0, 'Created'] = '12345'
+    df, rep = load_exports([('stray.xlsx', _xlsx(raw))])
+    assert rep.rows == 4 and rep.unparsed_dates == 1
+    assert df['Created'].min().year > 2000
+
+
+def test_tiny_file_message_is_plain():
+    df, rep = load_exports([('tiny.xlsx', b'abc')])
+    assert df is None and 'engine' not in ' '.join(rep.problems())

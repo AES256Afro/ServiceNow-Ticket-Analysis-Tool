@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #19
+Current category / sweep: code quality #26
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -108,6 +108,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 24 | 1 | 1 | 0 | no |
 | 2 | bugs | 18 | 6 | 6 | 0 | no |
 | 2 | code quality | 25 | 2 | 2 | 0 | no |
+| 2 | bugs | 19 | 8 | 8 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -521,6 +522,16 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - read_export read a whole export from disk (Path.read_bytes) only to look at 8 header bytes. _head opens the file and reads 8 bytes, or reads and rewinds a file-like upload.
 - OLE_MAGIC was defined below the function that used it; moved above with a note on what the signature means.
 - Rest of 145ae90 reviewed (serial conversion, blank-row drop, CheckInputError message, screen warnings): consistent; lint clean.
+
+### S2 bugs #19
+- A 5-digit number in Created (an incident number in the wrong column) became a 1933 date with no warning and stretched the weekly sheet to 5,126 rows. Serial days are accepted only between 20000 and 80000 (1954 to 2119); others stay unreadable and are counted. Test test_stray_number_in_created_is_not_a_date.
+- Email keyword rules kept growing exceptions and still misfiled contact forms (unquoted display names, "Email ID:", "Email (work):", "Email = ", TBD, "-", addresses containing "email") while missing "Email: none of my messages". New optional themes.yaml key `ignore_patterns` (validated as regex list): text it matches is removed from description and close notes before the theme, sub-theme and mobile rules run (device detection still reads the raw description). Active rules example-6 remove every address, then an email label left empty or holding only a name, N/A, none, TBD or "-"; the email keyword is a plain `\be-?mail` again. Also fixes the cross-field case where a blank "Email:" ending the description joined the close notes. rules_example has no ignore_patterns, so check is unchanged. Known limit: "Email:" alone on a line followed by body text on the next line is treated as an empty label. Tests test_contact_details_do_not_pick_email_theme (17 forms), test_email_subjects_still_count, test_ignore_patterns_must_be_patterns.
+- NaN extra_tickets_total crashed check (round(NaN)); a non-numeric android_tickets was scored as a mismatch. Both are CheckInputError, exit 2.
+- An all-unreadable-dates file showed the same fact as a warning and as the problem; the warning is left out when no rows loaded.
+- Files too short or unknown to pandas gave "Excel file format cannot be determined, you must specify an engine manually"; now "empty, or not an Excel workbook". Test test_tiny_file_message_is_plain.
+- Workbook sheets with no columns (Follow-up 30d, Tag matrix with no Mac tickets) were blank; they now hold a "No data for this selection." note. Test test_workbook_sheet_without_columns_says_so.
+- HTML bar labels over about 40 characters were clipped at the left edge; they are cut with an ellipsis and the full name is in a <title> tooltip.
+- Methodology note left * and word-edge _ unescaped, so a file name like a_*x*_.xlsx rendered as emphasis (also in the app's preview). Test test_export_odds_and_ends.
 
 ## Plan and milestones
 

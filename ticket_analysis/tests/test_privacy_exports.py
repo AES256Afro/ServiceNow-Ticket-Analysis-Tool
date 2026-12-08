@@ -226,9 +226,12 @@ def test_check_input_errors_exit_2(tmp_path, capsys):
     bad = tmp_path / 'e.json'
     bad.write_text('{}')
     assert main(['check', '--expected', str(bad)]) == 2
-    for planted in ('[{"foo": 1}]', '["Release Alpha"]', '[{"name": "A", "extra_tickets_total": "40"}]'):
+    for planted in ('[{"foo": 1}]', '["Release Alpha"]', '[{"name": "A", "extra_tickets_total": "40"}]',
+                    '[{"name": "A", "extra_tickets_total": NaN}]'):
         bad.write_text('{"android_tickets": 15, "planted_releases": %s}' % planted)
         assert main(['check', '--expected', str(bad)]) == 2
+    bad.write_text('{"android_tickets": "15", "planted_releases": []}')
+    assert main(['check', '--expected', str(bad)]) == 2
     assert main(['check', '--export', str(tmp_path / 'missing.xlsx')]) == 2
     truth = tmp_path / 't.csv'
     truth.write_text('a,b\n1,2\n')
@@ -236,3 +239,22 @@ def test_check_input_errors_exit_2(tmp_path, capsys):
     assert main(['methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md'),
                  '--start', '2031-03-01', '--end', '2031-01-01']) == 2
     assert 'Traceback' not in capsys.readouterr().err
+
+
+def test_export_odds_and_ends(ctx):
+    from ticket_analysis.export.static_html import hbar
+    from ticket_analysis.mdtext import escape
+    assert escape('a_*x*_.xlsx', links_only=True) == r'a\_\*x\*\_.xlsx'
+    assert escape('synthetic_export.xlsx', links_only=True) == 'synthetic_export.xlsx'
+    svg = hbar(['A theme name that is far too long to fit in the label column'], [3], 't')
+    assert '…' in svg and '<title>A theme name that is far too long to fit in the label column</title>' in svg
+
+
+def test_workbook_sheet_without_columns_says_so(ctx):
+    import openpyxl
+    from ticket_analysis.export.common import ExportContext
+    from ticket_analysis.export.workbook import build_workbook
+    mobile = ctx.full[ctx.full['platform'] == 'mobile']
+    wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ExportContext.build(mobile, ctx.info, ctx.rules))))
+    for ws in wb.worksheets:
+        assert ws['A1'].value, ws.title

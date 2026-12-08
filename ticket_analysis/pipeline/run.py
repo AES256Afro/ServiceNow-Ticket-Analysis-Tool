@@ -1,6 +1,7 @@
 """Run the whole classification over a loaded frame."""
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -30,18 +31,30 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     theme_of = ThemeClassifier.from_rules(th)
     sub = SubthemeClassifier(rules.subthemes)
     mob = mobile_classifier(rules.mobile)
+    # Contact details (an "Email:" line, an address) say nothing about the subject but match subject
+    # keywords; the rules may name text to remove before the theme and sub-theme rules read it.
+    ignore = [re.compile(p) for p in th.get('ignore_patterns') or []]
+
+    def strip(text: str) -> str:
+        for pat in ignore:
+            text = pat.sub(' ', text)
+        return text
+
     platforms, themes, bases, subs, mthemes = [], [], [], [], []
     for model, cat, short, desc, close in zip(df['model'], df['Category 3'], df['Short description'],
                                               df['Description'], df['Close notes']):
         p = plat(model, cat, desc)
         platforms.append(p)
+        raw_desc = desc
+        if ignore:
+            desc, close = strip(desc), strip(close)
         if p == 'macOS':
             t, b = theme_of(cat, short, f'{desc} {close}')
             s = sub.subtheme(t, short, desc)
             m = ''
         else:
             t, b = th['platform_theme'][p], BASIS_PLATFORM
-            s = sub.device(desc, model) if p == 'mobile' else 'Windows'
+            s = sub.device(raw_desc, model) if p == 'mobile' else 'Windows'
             m = mob(cat, short, f'{desc} {close}')[0] if (mob and p == 'mobile') else ''
         themes.append(t)
         bases.append(b)

@@ -16,3 +16,9 @@
   saved: '2026-12-08T00:02:29'
   note: Email patterns skip contact labels in more forms (Email :, E-mail address:,
     Email -, quoted name, N/A, blank) and no longer match "voicemail".
+- version: example-6
+  previous: example-5
+  author: audit
+  saved: '2026-12-08T00:09:46'
+  note: Contact details are removed by themes.yaml ignore_patterns before classification;
+    the email keyword is a plain match again.

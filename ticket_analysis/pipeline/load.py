@@ -49,7 +49,8 @@ class LoadReport:
                        f'(first: {", ".join(self.duplicate_numbers[:5])}); later copies were dropped')
         if self.rows_without_asset:
             out.append(f'{self.rows_without_asset} row(s) have no asset')
-        if self.unparsed_dates:
+        # With no rows left the problem line already says why.
+        if self.unparsed_dates and self.rows:
             out.append(f'{self.unparsed_dates} row(s) have an unreadable Created date and were dropped')
         return out
 
@@ -80,6 +81,10 @@ def read_export(source, name: str | None = None) -> tuple[pd.DataFrame, str]:
         # pandas asks for another engine when openpyxl does not recognise the file, and a damaged
         # sheet inside a valid zip fails in the XML parser; both mean the file cannot be read.
         raise ValueError(f'damaged or not an Excel workbook ({type(e).__name__})') from None
+    except ValueError as e:
+        if 'format cannot be determined' in str(e):
+            raise ValueError('empty, or not an Excel workbook') from None
+        raise
     df.columns = [str(c).strip() for c in df.columns]
     # Fully blank rows between blocks of data are layout, not tickets with a bad date.
     return df.dropna(how='all').reset_index(drop=True), name or 'upload.xlsx'
@@ -100,9 +105,10 @@ def parse_created(values: pd.Series) -> pd.Series:
     """Naive timestamps at local wall time, whatever offset notation the export used."""
     s = values.fillna('').astype(str).str.strip().str.replace(OFFSET, r'\1', regex=True)
     # A Created column in General format arrives as Excel serial days (46000.33 is 2025-12-09 07:55).
-    serial = s.str.fullmatch(r'\d{5}(?:\.\d+)?')
+    # Only 1954 to 2119 counts as a serial: a stray incident number such as 12345 stays unreadable.
+    days = pd.to_numeric(s.where(s.str.fullmatch(r'\d{5}(?:\.\d+)?')), errors='coerce')
+    serial = days.between(20000, 80000)
     if serial.any():
-        days = pd.to_numeric(s.where(serial), errors='coerce')
         s = s.where(~serial, (pd.Timestamp('1899-12-30') + pd.to_timedelta(days, unit='D')).dt.round('s').astype(str))
     try:
         out = pd.to_datetime(s, errors='coerce', format='mixed')

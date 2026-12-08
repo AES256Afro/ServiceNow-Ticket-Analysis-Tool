@@ -1,6 +1,6 @@
 # Ordered per theme; matched against short description + first 400 chars of description.
 # '.*' is the fallback. Mobile sub-theme is the device type parsed from the description.
-version: 'example-5'
+version: 'example-6'
 device_pattern: 'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
 subthemes:
   Smart card login & exemptions:
@@ -10,7 +10,7 @@ subthemes:
     - {name: PIN or card not recognized,       pattern: '.*'}
   Microsoft 365 apps on Mac:
     - {name: Compliance bot message, pattern: '(?i)chat message|\bbot\b'}
-    - {name: Outlook,                pattern: '(?im)outlook|\be-?mail(?![ \t]*(?:address[ \t]*)?[:-][ \t]*(?:"[^"\n]*"[ \t]*)?(?:<?[^\s@<>]+@|n/?a\b|none\b|\r?\n|$))'}
+    - {name: Outlook,                pattern: '(?i)outlook|\be-?mail'}
     - {name: Teams,                  pattern: '(?i)teams'}
     - {name: OneDrive / SharePoint,  pattern: '(?i)onedrive|sharepoint'}
     - {name: Office apps,            pattern: '.*'}

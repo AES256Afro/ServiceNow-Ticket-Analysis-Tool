@@ -25,7 +25,8 @@ def build_workbook(ctx: ExportContext) -> bytes:
         # turn a date-like rules version such as 20310612 into [PHONE].
         meth.to_excel(xw, sheet_name='Methodology', index=False)
         for name, t in tables.items():
-            t = t.copy()
+            # A table with no columns would leave a blank sheet that looks like a failed export.
+            t = t.copy() if len(t.columns) else pd.DataFrame({'note': ['No data for this selection.']})
             for c in t.columns:
                 if pd.api.types.is_datetime64_any_dtype(t[c]):
                     t[c] = t[c].dt.strftime('%Y-%m-%d %H:%M')

@@ -104,6 +104,10 @@ def _structure_problems(r: Rules) -> list[str]:
         for p in th['platform']:
             if p.get('platform') not in th['platform_theme']:
                 problems.append(f'themes.yaml platform_theme: no theme for platform {p.get("platform")!r}')
+    if th.get('ignore_patterns') is not None and _shape(problems, 'themes.yaml ignore_patterns', th['ignore_patterns'], list):
+        for i, pat in enumerate(th['ignore_patterns']):
+            if not isinstance(pat, str):
+                problems.append(f'themes.yaml ignore_patterns[{i}]: expected a pattern, got {pat!r}')
     _shape(problems, 'tags.yaml tags', r.tags.get('tags') or {}, dict)
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         if _shape(problems, f'subthemes.yaml subthemes.{theme}', rules, list):
@@ -126,6 +130,8 @@ def _pattern_problems(r: Rules) -> list[str]:
             problems.append(f'themes.yaml keyword_rules[{i}]: needs theme and pattern')
         else:
             _check_regex(problems, f'themes.yaml keyword_rules[{i}]', kr['pattern'])
+    for i, pat in enumerate(th.get('ignore_patterns') or []):
+        _check_regex(problems, f'themes.yaml ignore_patterns[{i}]', pat)
     for pat in th.get('template_cleaning', {}).get('always_drop_patterns') or []:
         _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
     for name, pat in (r.tags.get('tags') or {}).items():

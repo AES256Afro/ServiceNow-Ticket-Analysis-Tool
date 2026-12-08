@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -91,6 +92,11 @@ def score(df: pd.DataFrame, rules: Rules, truth: pd.DataFrame, expected: dict, t
     return res
 
 
+def _number(v) -> bool:
+    # json.dump writes NaN by default, and bool is an int to Python.
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
 class CheckInputError(ValueError):
     """An export, ground-truth or expected-results file that cannot be scored."""
 
@@ -114,9 +120,9 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
         raise CheckInputError(f'{truth}: missing columns {", ".join(missing)}')
     if (not isinstance(exp, dict) or 'android_tickets' not in exp or not isinstance(exp.get('planted_releases'), list)
             or not all(isinstance(p, dict) and isinstance(p.get('name'), str)
-                       and isinstance(p.get('extra_tickets_total'), (int, float))
-                       and not isinstance(p.get('extra_tickets_total'), bool) for p in exp['planted_releases'])):
-        raise CheckInputError(f'{expected}: needs "android_tickets" and a "planted_releases" list of '
+                       and _number(p.get('extra_tickets_total')) for p in exp['planted_releases'])
+            or not _number(exp['android_tickets'])):
+        raise CheckInputError(f'{expected}: needs a numeric "android_tickets" and a "planted_releases" list of '
                               '{"name": text, "extra_tickets_total": number}')
     res = score(out, rules, truth_df, exp, info.template_lines)
     res['seconds'] = info.seconds

@@ -69,6 +69,9 @@ def table(df: pd.DataFrame, caption: str = '', pct_cols: tuple = (), max_rows: i
     return f'<div class="tbl"><table>{cap}<thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
+LABEL_CHARS = 40
+
+
 def hbar(labels: list[str], values: list[float], title: str, width: int = 760) -> str:
     if not values:
         return ''
@@ -81,7 +84,10 @@ def hbar(labels: list[str], values: list[float], title: str, width: int = 760) -
     for i, (lab, v) in enumerate(zip(labels, values)):
         y = pad + i * row_h
         w = max(1.0, bar_w * v / vmax)
-        parts.append(f'<text x="{label_w - 8}" y="{y + 17}" text-anchor="end" font-size="13" fill="{INK}">{esc(lab)}</text>')
+        # About 40 characters fit the label column; a longer name is cut and kept whole in the tooltip.
+        short = lab if len(lab) <= LABEL_CHARS else lab[:LABEL_CHARS - 1] + '…'
+        parts.append(f'<text x="{label_w - 8}" y="{y + 17}" text-anchor="end" font-size="13" fill="{INK}">'
+                     f'<title>{esc(lab)}</title>{esc(short)}</text>')
         parts.append(f'<rect x="{label_w}" y="{y + 4}" width="{w:.1f}" height="{row_h - 8}" fill="{BAR}" rx="2"/>')
         parts.append(f'<text x="{label_w + w + 6:.1f}" y="{y + 17}" font-size="12" fill="{INK}">{v:,.0f}</text>')
     parts.append('</svg>')

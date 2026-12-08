@@ -8,6 +8,7 @@ from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.classify import PlatformClassifier
 from ticket_analysis.pipeline.clean import Cleaner, find_template_lines
 from ticket_analysis.pipeline.releases import breakdown, business_days, phase_days, release_impact, windows_for
+from ticket_analysis.pipeline.rules import RulesError, rules_from_texts
 from ticket_analysis.pipeline.tags import Tagger, knowledge_articles
 
 
@@ -203,26 +204,6 @@ def test_tag_evidence_has_no_carriage_return(package_rules):
     assert ev and all('\r' not in v for v in ev.values())
 
 
-def test_contact_email_line_is_not_outlook(package_rules):
-    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
-    s = SubthemeClassifier(package_rules.subthemes)
-    m365 = 'Microsoft 365 apps on Mac'
-    assert s.subtheme(m365, 'Word crashes on open', 'Office app fails.\nEmail: a@example.com') == 'Office apps'
-    assert s.subtheme(m365, 'Cannot send email', '') == 'Outlook'
-
-
-def test_contact_email_line_does_not_pick_theme(package_rules):
-    from ticket_analysis.pipeline.classify import ThemeClassifier, mobile_classifier
-    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
-    contact = 'Fans are loud and apps hang.\nCallback: (555) 012-3456  Email: user001@example.com'
-    theme, _ = ThemeClassifier.from_rules(package_rules.themes)('Other', 'Laptop running slow', contact)
-    assert theme != 'Microsoft 365 apps on Mac'
-    mob, _ = mobile_classifier(package_rules.mobile)('Mobile MDM', 'Device not working', contact)
-    assert mob != 'Mail & chat apps'
-    s = SubthemeClassifier(package_rules.subthemes)
-    assert s.subtheme('Microsoft 365 apps on Mac', 'Emails stuck in outbox', 'Mail is not going out.') == 'Outlook'
-
-
 def test_breakdown_total_on_exact_half():
     days = business_days(dt.date(2031, 1, 6), 80)
     base, win = days[:36], days[36:58]
@@ -236,15 +217,39 @@ def test_breakdown_total_on_exact_half():
     assert got['excess_tickets'].sum() == total
 
 
-@pytest.mark.parametrize('text', ['Email : a@x.com', 'E-mail address: a@x.com', 'Email - a@x.com',
-                                  'Email: "A B" <a@x.com>', 'Email: N/A', 'Email: \nPhone: 555-0100', 'Voicemail full'])
-def test_contact_label_forms_are_not_outlook(package_rules, text):
-    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
-    s = SubthemeClassifier(package_rules.subthemes)
-    assert s.subtheme('Microsoft 365 apps on Mac', 'Word crashes', text) == 'Office apps'
+def _classify(rules, short, desc, category='Other', model='MacBook Pro'):
+    from ticket_analysis.pipeline.run import classify_themes
+    df = pd.DataFrame([{'model': model, 'Category 3': category, 'Short description': short, 'Description': desc,
+                        'Close notes': 'Cleared caches and rebooted.'}])
+    return classify_themes(df, rules).iloc[0]
 
 
-@pytest.mark.parametrize('short', ['Emails stuck in outbox', 'email: bounce errors', 'e-mail not syncing'])
-def test_email_subjects_are_outlook(package_rules, short):
-    from ticket_analysis.pipeline.subthemes import SubthemeClassifier
-    assert SubthemeClassifier(package_rules.subthemes).subtheme('Microsoft 365 apps on Mac', short, '') == 'Outlook'
+CONTACT_FORMS = ['Fans are loud.\nCallback: (555) 012-3456  Email: user001@example.com', 'Email : a@x.com',
+                 'E-mail address: a@x.com', 'Email - a@x.com', 'Email: "A B" <a@x.com>', 'Email: John Doe <j@corp.com>',
+                 'Email ID: x@y.com', 'Email address x@y.com', 'Email (work): x@y.com', 'Email = x@y.com',
+                 'Email: N/A', 'Email: TBD', 'Email: -', 'Email: \nPhone: 555-0100', 'Fans are loud.\nEmail:',
+                 'Contact email.support@corp.com', 'Voicemail full']
+
+
+@pytest.mark.parametrize('desc', CONTACT_FORMS)
+def test_contact_details_do_not_pick_email_theme(package_rules, desc):
+    row = _classify(package_rules, 'Laptop running slow', desc)
+    assert row['theme'] != 'Microsoft 365 apps on Mac'
+    assert _classify(package_rules, 'Word crashes', desc, category='Office Apps')['subtheme'] == 'Office apps'
+    mob = _classify(package_rules, 'Device not working', desc, category='Mobile MDM', model='iPhone 15')
+    assert mob['platform'] != 'mobile' or mob['mobile_theme'] != 'Mail & chat apps'
+
+
+@pytest.mark.parametrize('short,desc', [('Emails stuck in outbox', ''), ('email: bounce errors', ''),
+                                        ('e-mail not syncing', ''), ('Help', 'Email: none of my messages sync'),
+                                        ('Help', 'Email - none arrive since Monday')])
+def test_email_subjects_still_count(package_rules, short, desc):
+    assert _classify(package_rules, short, desc)['theme'] == 'Microsoft 365 apps on Mac'
+    assert _classify(package_rules, short, desc, category='Office Apps')['subtheme'] == 'Outlook'
+
+
+def test_ignore_patterns_must_be_patterns(package_rules):
+    t = dict(package_rules.texts)
+    t['themes'] = t['themes'].replace('ignore_patterns:\n', "ignore_patterns:\n  - '(unclosed'\n", 1)
+    with pytest.raises(RulesError):
+        rules_from_texts(t)
