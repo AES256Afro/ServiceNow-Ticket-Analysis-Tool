@@ -105,6 +105,10 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
   Authorization headers under any scheme, Cookie headers (name=value), BitLocker and FileVault recovery keys, JWTs,
   labelled serial numbers, and the user name in home or profile paths (/Users/name, C:\Users\name, \\server\home\name).
   Asset IDs are kept in the internal workbook and explorer CSV, and redacted from the snapshot and methodology note.
+- Scrubbing is pattern-based and catches the forms listed above. It does not catch a password with no label or
+  command around it, a password on the line after a label with no separator, mysql -pX, PIN and one-time codes,
+  passphrases of several words (only the first word goes), or person names. A free-text export can still hold those,
+  which is why the snapshot carries aggregates only.
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
   phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.
 
