@@ -54,7 +54,7 @@ def render():
         phase_rows.append({'phase': name, 'first day': days[0] if days else None, 'last day': days[-1] if days else None,
                            'business days': len(days), 'tickets': n,
                            'tickets per business day': round(n / len(days), 1) if days else None})
-    st.dataframe(pd.DataFrame(phase_rows), hide_index=True, width='stretch')
+    state.table(pd.DataFrame(phase_rows))
     m = st.columns(3)
     m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if me['pct_change'] is not None else 'n/a')
     m[1].metric('Excess tickets in window', f'{me["excess_tickets"]:+,}' if me['excess_tickets'] is not None else 'n/a')
@@ -80,13 +80,12 @@ def render():
         # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
         state.drill('explorer', theme=pts[0]['y'], start=str(ph['window'][0]), end=str(ph['window'][-1]),
                     platform='macOS', business_days=True)
-    st.dataframe(bt, hide_index=True, width='stretch')
+    state.table(bt)
     with st.expander('Change by sub-theme'):
-        st.dataframe(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], int(baseline_days)),
-                     hide_index=True, width='stretch')
+        state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], int(baseline_days)))
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline length above and each release\'s own window, '
                'ranked by excess tickets.')
     rank = rank_releases(release_impact(mac, configured, int(baseline_days))) if configured else pd.DataFrame()
-    st.dataframe(rank, hide_index=True, width='stretch')
+    state.table(rank)

@@ -60,11 +60,10 @@ def render():
     k1, k2 = st.columns(2)
     with k1:
         st.subheader('Knowledge articles cited')
-        st.dataframe(M.kb_table(t), hide_index=True, width='stretch')
+        state.table(M.kb_table(t))
     with k2:
         st.subheader('Classification basis')
-        st.dataframe(t['theme_basis'].value_counts().rename_axis('basis').rename('tickets').reset_index(),
-                     hide_index=True, width='stretch')
+        state.table(t['theme_basis'].value_counts().rename_axis('basis').rename('tickets').reset_index())
 
     st.subheader('Evidence snippets')
     st.caption('Text around each tag match, personal data scrubbed. Up to 5 per tag.')
@@ -74,6 +73,6 @@ def render():
             rows.append({'tag': tag, 'ticket': num, 'snippet': scrub(snip)})
     if rows:
         evd = pd.DataFrame(rows).groupby('tag').head(5).sort_values('tag')
-        st.dataframe(evd, hide_index=True, width='stretch')
+        state.table(evd)
     else:
         st.info('No evidence: no tags matched in this theme.')

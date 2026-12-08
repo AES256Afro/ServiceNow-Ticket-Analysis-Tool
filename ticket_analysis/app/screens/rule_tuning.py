@@ -123,12 +123,12 @@ def render():
             c[2].metric('Tags whose count changes', len(tag_delta))
             if moved:
                 st.subheader('Moves between themes')
-                st.dataframe(flows, hide_index=True, width='stretch')
+                state.table(flows)
                 st.subheader('Sample of moved tickets')
-                st.dataframe(sample.sample(min(25, len(sample)), random_state=1), hide_index=True, width='stretch')
+                state.table(sample.sample(min(25, len(sample)), random_state=1))
             if len(tag_delta):
                 st.subheader('Tag count changes')
-                st.dataframe(tag_delta, hide_index=True, width='stretch')
+                state.table(tag_delta)
         st.divider()
         st.subheader('Save as a new version')
         c1, c2 = st.columns([1, 2])

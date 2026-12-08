@@ -38,7 +38,7 @@ def render():
 
     st.subheader('Top assets')
     top = M.top_assets(d, 50)
-    ev = st.dataframe(top, hide_index=True, width='stretch', on_select='rerun', selection_mode='single-row',
+    ev = state.table(top, on_select='rerun', selection_mode='single-row',
                       key='rd_top')
     sel_rows = ev.selection.rows if ev and ev.selection else []
 
@@ -55,7 +55,7 @@ def render():
         if pts:
             frm, to = pts[0]['y'], pts[0]['x']
             st.write(f'**{frm} → {to}**')
-            st.dataframe(pairs[(pairs['from'] == frm) & (pairs['to'] == to)], hide_index=True, width='stretch')
+            state.table(pairs[(pairs['from'] == frm) & (pairs['to'] == to)])
         with st.expander('Matrix as a table'):
             st.dataframe(fm, width='stretch')
 
@@ -78,7 +78,6 @@ def render():
             fig.update_traces(textposition='top center', marker=dict(size=11, color=charts.BAR))
             charts.layout(fig, max(260, 50 * tl['theme'].nunique() + 120))
             st.plotly_chart(fig, width='stretch')
-            st.dataframe(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']],
-                         hide_index=True, width='stretch')
+            state.table(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']])
             if st.button('Open these tickets in the explorer'):
                 state.drill('explorer', asset=asset)

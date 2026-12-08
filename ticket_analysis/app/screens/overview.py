@@ -48,9 +48,7 @@ def _mac_charts(mac):
         if pts:
             state.drill('explorer', theme=pts[0]['y'])
         with st.expander('Theme table'):
-            st.dataframe(tt, hide_index=True, width='stretch',
-                         column_config={c: st.column_config.NumberColumn(format='percent')
-                                        for c in ('share', 'escalation_rate', 'repeat_share', 'reopen_rate', 'low_info_share')})
+            state.table(tt)
     with right:
         wk = M.trend(mac, 'week')
         rel = state.current_rules().releases.get('releases') or []
@@ -67,7 +65,7 @@ def _mac_charts(mac):
         if pts:
             state.drill('explorer', week=str(pts[0]['x'])[:10], platform='macOS')
         with st.expander('Weekly data'):
-            st.dataframe(wk.assign(week=wk['week'].dt.date), hide_index=True, width='stretch')
+            state.table(wk.assign(week=wk['week'].dt.date))
 
 
 

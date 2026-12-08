@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: usability #2
+Current category / sweep: design #3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -25,6 +25,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | design | 2 | 3 | 3 | 0 | no |
 | 1 | quality of life | 2 | 3 | 3 | 0 | no |
 | 1 | function | 2 | 4 | 4 | 0 | no |
+| 1 | usability | 2 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -71,6 +72,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - Switching the rules folder kept the draft from the old folder, which then showed as changes against the new rules. The draft is dropped on a folder switch.
 - Loading different files kept site, group and model filters from the previous files. Filters reset when the file names change (a reload of the same files keeps them).
 - A blank custom release label produced a blank chart marker and table row; it falls back to "Custom change".
+
+### S1 usability #2
+- On-screen tables showed raw field names (`baseline_per_day`, `pct_change`, `excess_tickets`, `unique_assets`, `gap_days`) and rates as decimals (0.603) everywhere except the Overview theme table. A shared `state.table()` now applies readable headers and percent formats on every screen; CSV and workbook keep raw names.
+- `pct_change` (already in percent units) was shown as a bare number; it now reads "+26.4%".
 
 ## Plan and milestones
 
