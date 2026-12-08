@@ -8,13 +8,17 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from ...pipeline.rules import (RulesError, history_texts, history_versions, rules_from_texts, save_rules,
-                               set_version)
+from ...pipeline.rules import (OPTIONAL_FILES, VERSION_LINE, RulesError, history_texts, history_versions,
+                               rules_from_texts, save_rules, set_version)
 from ...pipeline.privacy import scrub_frame
 from ...pipeline.run import analyze
 from .. import state
 
 FILES = ['themes', 'subthemes', 'tags', 'releases', 'mobile', 'playbook']
+# What the Raw YAML tab offers for an optional file the rules folder does not have yet.
+STARTERS = {'mobile': '# Themes for mobile tickets; the shipped ticket_analysis/rules/mobile.yaml shows the format.\n',
+            'playbook': '# Plays for the Focus screen; the shipped ticket_analysis/rules/playbook.yaml shows the '
+                        'format.\nplays: []\n'}
 
 
 def _draft() -> dict[str, str]:
@@ -134,9 +138,16 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
         _apply_draft(candidate, 'Draft updated. Open "Preview impact and save".', reset_editors=True)
 
 
+def _starter(draft: dict[str, str], name: str) -> str:
+    # The draft's own version line, so the new file agrees with the others (a draft loaded from history included).
+    m = VERSION_LINE.search(draft.get('themes', ''))
+    return (m.group(0) + '\n' if m else '') + STARTERS[name]
+
+
 def _raw_tab(draft: dict[str, str], gen: int) -> None:
-    name = st.selectbox('File', [n for n in FILES if n in draft])
-    txt = st.text_area(f'{name}.yaml', value=draft[name], height=480, key=f'raw_{name}_{gen}')
+    name = st.selectbox('File', FILES, format_func=lambda n: n if n in draft else f'{n} (not in the rules yet)')
+    txt = st.text_area(f'{name}.yaml', value=draft[name] if name in draft else _starter(draft, name), height=480,
+                       key=f'raw_{name}_{gen}')
     if st.button('Apply YAML to draft'):
         # The editors already show what was applied, so they keep their keys.
         _apply_draft(dict(draft, **{name: txt}), f'Draft updated: {name}.yaml. Open "Preview impact and save".',
@@ -199,12 +210,22 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
         if h2.button('Load this version into the draft',
                      help='Preview it here, then save it under a new version name to roll back.'):
             try:
-                st.session_state['draft_texts'] = history_texts(state.rules_dir(), old)
+                texts = history_texts(state.rules_dir(), old)
             except (RulesError, OSError) as e:
                 st.error(f'Version {old} could not be read: {e}')
             else:
+                # An optional file added after that version (the playbook, for every version before it) is kept:
+                # saving the rollback would otherwise delete it, and nothing in the app could bring it back.
+                kept = [n for n in OPTIONAL_FILES if n not in texts and n in rules.texts]
+                old_version = VERSION_LINE.search(texts['themes'])
+                for n in kept:
+                    texts[n] = VERSION_LINE.sub(old_version.group(0), rules.texts[n], count=1) if old_version \
+                        else rules.texts[n]
+                st.session_state['draft_texts'] = texts
                 _reset_editors()
-                st.session_state['rt_flash'] = f'Version {old} loaded into the draft.'
+                st.session_state['rt_flash'] = f'Version {old} loaded into the draft.' + (
+                    f' It has no {" or ".join(f"{n}.yaml" for n in kept)}, so the current one is kept.'
+                    if kept else '')
                 st.rerun()
 
 

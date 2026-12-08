@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 79
+Current category / sweep: code quality 87
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -229,6 +229,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 85 | 9 | 9 | 0 | no |
 | 2 | bugs | 78 | 3 | 3 | 0 | no |
 | 2 | code quality | 86 | 7 | 7 | 0 | no |
+| 2 | bugs | 79 | 7 | 7 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1470,6 +1471,17 @@ Review of the bugs 61 narrowing for holes it opened.
 - Release impact: int() on rollout_business_days dropped; rules validation already refuses anything but an int (bools included)
 - test_app.py: the asset box is found by key, as the other keyed widgets are
 - Focus merge (7ccb0ff) landed on main during this sweep; recorded under Held for approval. 920 tests pass on the merged tree; check PASS
+
+### S2 bugs #79
+- Focus screen ignored the Release impact baseline that the Export screen passes to every file, so with a non-default baseline the screen's release reasons (+7 vs +9 during a release) and the plays that depend on them differed from the findings report, workbook and snapshot. The screen now passes ri_base_value; pipeline defaults use DEFAULT_BASELINE_DAYS. README says which baseline the reasons use. Test added (fails on the old code)
+- Focus 'All ranked sub-themes' table drilled with the sub-theme name only, so a name two themes share (Other as a fallback) opened both themes' tickets. state.drill_table takes row_fields; the table passes the row's theme. Test added (fails on the old code)
+- Focus model reason said 'of all Mac tickets' but the fleet share left out tickets with no model while the problem's share kept them, so the lift came out too low when assets are blank. Both shares now count every ticket. Test added (fails on the old code)
+- Rule tuning: with no playbook.yaml, Focus pointed to Raw YAML, which never offered the file; and loading any history version before example-14 into the draft and saving deleted playbook.yaml with no way back in the app. Raw YAML now lists missing optional files with a starter carrying the draft's version line, and a history load keeps the current optional files that version lacks (restamped to its version, flash says so). README updated. Two tests added (fail on the old code)
+- Focus 'Theme detail' button went through state.drill, whose stored drill the explorer applied on its next visit, so Ticket explorer opened from the sidebar showed one theme. theme_detail.open_theme sets the theme copy and switches page without a drill, and marks any older drill as seen. Test added (fails on the old code)
+- Unclassified warning rounded its limit to a whole percent (0.002 read 0%, 3.6% read above 4%); the limit is shown as written and the share with the decimals it needs to read above it. Test added
+- Unclassified warning measured the filtered window, so one unclassified ticket in a one-day window said the rules may not fit the data. It now measures every loaded Mac ticket and says so; its button opens them across the loaded dates. README updated; the threshold test now expects 3.8% (219). Test added (fails on the old code)
+- Checked clean (example-rules notice): banner on and off cases including the bundled export loaded twice or with another file, version changes through rules saves and prefix case, rules folder switch and Clear cached data, every CSV download and export stamped, workbook stamping on all sheets, CLI gate for all four commands, unclassified_warning_share validation; Focus CLI flags; malformed playbooks; rules saves keep playbook.yaml; c641a48 and the state.py key changes
+- 949 tests pass; check PASS
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

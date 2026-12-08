@@ -405,6 +405,52 @@ def test_save_note_starts_empty_after_a_save(tmp_path):
     assert next(t for t in at.text_input if t.label == 'What changed and why').value == ''
 
 
+def _rules_copy(tmp_path, drop=()):
+    import shutil
+
+    from ticket_analysis import DEFAULT_RULES_DIR
+    rules = tmp_path / 'rules'
+    shutil.copytree(DEFAULT_RULES_DIR, rules)
+    for name in drop:
+        (rules / f'{name}.yaml').unlink()
+    return rules
+
+
+def _save(at, note):
+    next(t for t in at.text_input if t.label == 'What changed and why').input(note)
+    next(b for b in at.button if b.label == 'Save rules').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_a_missing_playbook_can_be_added_in_raw_yaml(tmp_path):
+    rules = _rules_copy(tmp_path, drop=('playbook',))
+    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at.session_state['rules_dir'] = str(rules)
+    at.run()
+    next(s for s in at.selectbox if s.label == 'File').select('playbook').run()
+    text = at.text_area[0].value
+    assert text.startswith("version: 'example-14'\n") and 'plays: []' in text
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    _save(at, 'add a playbook')
+    assert (rules / 'playbook.yaml').exists() and at.session_state['rules'].playbook['plays'] == []
+
+
+def test_an_older_version_loaded_into_the_draft_keeps_the_playbook(tmp_path):
+    rules = _rules_copy(tmp_path)
+    at = AppTest.from_function(_screen, args=('rule_tuning',), default_timeout=60)
+    at.session_state['rules_dir'] = str(rules)
+    at.run()
+    next(s for s in at.selectbox if s.label == 'Earlier version').select('example-13').run()
+    next(b for b in at.button if b.label == 'Load this version into the draft').click()
+    at.run()
+    assert any('It has no playbook.yaml, so the current one is kept.' in s.value for s in at.success)
+    assert "version: 'example-13'" in at.session_state['draft_texts']['playbook']
+    _save(at, 'roll back to example-13')
+    assert (rules / 'playbook.yaml').exists() and at.session_state['rules'].playbook['plays']
+
+
 def test_release_phase_rate_matches_the_ranking():
     """Same release, same baseline: the phase table and the ranking must show the same per-day rate."""
     at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)

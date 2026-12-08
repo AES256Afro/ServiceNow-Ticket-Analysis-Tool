@@ -62,6 +62,18 @@ def test_model_lift_ignores_the_fleet_majority_model():
     assert p.loc['Printing', 'model_lift'] == 5.0
 
 
+def test_model_shares_count_tickets_with_no_model_on_both_sides():
+    backup = _tickets(40, 'Backup', 'Backup', model='Standard Laptop')
+    backup.loc[20:, 'model'] = ''
+    df = pd.concat([backup, _tickets(10, 'Printing (Mac side)', 'Printing', model='Mini Desktop', asset_prefix='P')],
+                   ignore_index=True)
+    p = F.problems(df, df, by='subtheme').set_index('subtheme')
+    # "of all Mac tickets": 10 of 50, not 10 of the 30 with a model.
+    assert p.loc['Printing', 'model_fleet_share'] == 0.2 and p.loc['Printing', 'model_lift'] == 5.0
+    assert p.loc['Backup', 'model_share'] == 0.5 and p.loc['Backup', 'model_fleet_share'] == 0.4
+    assert p.loc['Backup', 'model_lift'] == 1.25
+
+
 def _problem(**kw):
     base = {'theme': 'Backup', 'subtheme': 'Backup', 'tickets': 50, 'share': 0.1, 'escalation_rate': 0.4,
             'repeat_share': 0.1,
@@ -331,6 +343,50 @@ def test_focus_screen_ranks_themes_first_and_switches_to_subthemes():
     text = _markdown(at)
     assert '#### 1. Apps' in text and '#### 4.' in text and '#### 5.' not in text
     assert not any('Largest sub-themes: ' in c.value for c in at.caption)
+
+
+def test_focus_screen_uses_the_release_impact_baseline(package_rules):
+    from ticket_analysis.app.state import md
+    at = st_testing.AppTest.from_function(_screen, args=('focus', {'ri_base_value': 5}), default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    df = at.session_state['data']
+    start, end = at.session_state['window']
+    win = df[(df['Created'] >= pd.Timestamp(start)) & (df['Created'] < pd.Timestamp(end) + pd.Timedelta(days=1))]
+    cov = at.session_state['report'].coverage
+
+    def reasons(baseline):
+        return list(F.focus(win, df, package_rules, end=end, ranges=cov, baseline_days=baseline)['why'])
+    # The Export screen builds its Focus list with this baseline, so the screen must show the same reasons.
+    assert reasons(5) != reasons(20)
+    text = _markdown(at)
+    assert all(md(w[:1].upper() + w[1:]) + '.' in text for w in reasons(5))
+
+
+def _drill_after(at):
+    # The test harness has no pages to switch to, so the drill ends in an error after the state is set.
+    return at.session_state['drill'] if 'drill' in at.session_state else None
+
+
+def test_a_subtheme_row_opens_that_theme_only():
+    at = st_testing.AppTest.from_function(_screen, args=('focus', {'focus_by': 'subtheme'}), default_timeout=60)
+    at.run()
+    table = next(d.value for d in at.dataframe if {'rank', 'subtheme'} <= set(d.value.columns))
+    at.session_state['fo_all_tbl'] = {'selection': {'rows': [2], 'columns': [], 'cells': []}}
+    at.run()
+    row = table.iloc[2]
+    assert _drill_after(at) == {'theme': row['theme'], 'subtheme': row['subtheme']}
+
+
+def test_theme_detail_button_leaves_no_drill_for_the_explorer():
+    at = st_testing.AppTest.from_function(_screen, args=('focus',), default_timeout=60)
+    at.run()
+    first = at.session_state['td_theme_value'] if 'td_theme_value' in at.session_state else None
+    assert first is None
+    next(b for b in at.button if b.label == 'Theme detail').click()
+    at.run()
+    assert _drill_after(at) is None
+    assert at.session_state['td_theme_value'] == 'Microsoft 365 apps on Mac'
 
 
 def test_export_screen_builds_the_findings_report_at_the_focus_level():

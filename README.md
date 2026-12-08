@@ -109,7 +109,9 @@ score = tickets × (1 + escalation rate) × (1 + 30-day repeat share) × growth 
 
 The growth factor compares tickets per covered day in the last 28 days with the 84 days before, capped
 to 0.75 to 1.5, and is 1 when the earlier period has fewer than 10 tickets. A release whose rollout
-window falls in the analysis window and added 3 or more tickets to the group is named in the reasons.
+window falls in the analysis window and added 3 or more tickets to the group is named in the reasons; the
+excess is measured against the baseline set on Release impact (20 business days unless changed there), as
+in the exports.
 On the synthetic export the top 10 themes hold 86% of Mac tickets in the window; the top 10 sub-themes hold 40%.
 
 `playbook.yaml` holds the suggestions. A play is one of two kinds:
@@ -126,7 +128,8 @@ low-information, growth, release excess or model lift) and a `suggest` text with
 file order. A theme is also tested through its three largest sub-themes, where a repeated fix is not diluted,
 and a suggestion drawn from one is led by its name. Validation refuses unknown themes, sub-themes, tags,
 conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire. Without
-`playbook.yaml` problems are ranked with no suggestions.
+`playbook.yaml` problems are ranked with no suggestions; Rule tuning's Raw YAML tab offers a starter file.
+Loading an earlier rules version that has no playbook into the draft keeps the current one.
 
 The shipped playbook cites public guidance only (NIST SP 800-53, 800-63B, 800-40, 800-219, OMB M-22-09 and
 similar), named by publication and control. Confirm the current revision before quoting one. Keep
@@ -158,8 +161,8 @@ renamed copy still counts as bundled):
 
 To clear it, load your organization's rules saved under a version that does not start with `example-`.
 
-Overview and Focus also warn when the share of Mac tickets left unclassified is above
-`unclassified_warning_share`, an optional key in `themes.yaml` (default 0.03). Several times the usual share is
+Overview and Focus also warn when the share of all loaded Mac tickets left unclassified (whatever the window
+and filters) is above `unclassified_warning_share`, an optional key in `themes.yaml` (default 0.03). Several times the usual share is
 what rules that do not fit the data look like.
 
 ## Privacy

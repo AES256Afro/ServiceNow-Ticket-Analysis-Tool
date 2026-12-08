@@ -17,7 +17,7 @@ from collections import Counter
 import pandas as pd
 
 from . import metrics as M
-from .releases import as_ranges, breakdown, release_start, windows_for
+from .releases import DEFAULT_BASELINE_DAYS, as_ranges, breakdown, release_start, windows_for
 
 TOP = 10
 MIN_TICKETS = 5
@@ -125,7 +125,7 @@ def _top(counter: Counter, n: int) -> tuple[str, float]:
 
 
 def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None = None, end=None,
-             ranges=None, baseline_days: int = 20, window_days: int | None = None,
+             ranges=None, baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None,
              by: str = DEFAULT_LEVEL) -> pd.DataFrame:
     """Every Mac group with at least MIN_TICKETS tickets in df, scored and sorted.
 
@@ -149,8 +149,9 @@ def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None =
     growth = _growth(all_mac, end, ranges, keys)
     links = _release_links(all_mac, releases or [], start, end, ranges, baseline_days, window_days, keys)
     # A fleet that is mostly one model puts most of every problem on it; only a share well above the model's
-    # share of all Mac tickets points at the hardware.
-    fleet = mac.loc[mac['model'] != '', 'model'].value_counts(normalize=True)
+    # share of all Mac tickets points at the hardware. Both shares count tickets with no model in the
+    # denominator, as the text says "of all Mac tickets".
+    fleet = mac['model'].value_counts(normalize=True)
     rows = []
     for key, g in mac.groupby(keys, sort=False):
         key = key if isinstance(key, tuple) else (key,)
@@ -160,6 +161,7 @@ def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None =
         tags = Counter(t for ts in g['tags'] for t in ts)
         top_tag, top_rate = _top(tags, n)
         model, model_share = _top(Counter(g['model'][g['model'] != '']), n)
+        fleet_share = float(fleet.get(model, 0.0)) if model else 0.0
         kbs = Counter(k for ks in g['kb_articles'] for k, _ in ks)
         gr = growth.get(key)
         rel, excess = links.get(key, ('', 0))
@@ -172,8 +174,8 @@ def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None =
             'low_info_share': round(float(g['low_info'].mean()), 3),
             'growth': gr, 'release': rel, 'release_excess': excess,
             'top_tag': top_tag, 'top_tag_rate': top_rate, 'model': model, 'model_share': model_share,
-            'model_fleet_share': round(float(fleet.get(model, 0.0)), 3),
-            'model_lift': round(model_share / fleet[model], 2) if model in fleet and fleet[model] else 0.0,
+            'model_fleet_share': round(fleet_share, 3),
+            'model_lift': round(model_share / fleet_share, 2) if fleet_share else 0.0,
             'kb': kbs.most_common(1)[0][0] if kbs else '',
             'tag_rates': {t: c / n for t, c in tags.items()},
         }
@@ -313,7 +315,7 @@ def split(sugg: list[dict]) -> tuple[list[dict], list[dict]]:
     return [s for s in sugg if s['kind'] == 'action'], [s for s in sugg if s['kind'] == 'check']
 
 
-def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, baseline_days: int = 20,
+def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, baseline_days: int = DEFAULT_BASELINE_DAYS,
           window_days: int | None = None, top: int | None = TOP, by: str = DEFAULT_LEVEL) -> pd.DataFrame:
     """The top problems with their reasons and suggestions (from the rules' playbook, if any). top=None: all.
 

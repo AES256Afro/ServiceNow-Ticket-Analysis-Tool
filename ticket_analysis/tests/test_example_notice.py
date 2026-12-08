@@ -197,7 +197,7 @@ def test_unclassified_warning_share_defaults_and_is_validated(package_rules):
 st_testing = pytest.importorskip('streamlit.testing.v1')
 
 
-def _app(export=None, version=None, break_printing=False, share=None, screen=None, forget=False):
+def _app(export=None, version=None, break_printing=False, share=None, screen=None, forget=False, window=None):
     import importlib
     import re
     from pathlib import Path
@@ -229,6 +229,8 @@ def _app(export=None, version=None, break_printing=False, share=None, screen=Non
         st.session_state['findings'] = 'built before this load'
         state.set_data(df, info, rep, files)
         st.session_state['_findings_kept'] = 'findings' in st.session_state
+        if window:
+            st.session_state['window'] = window
     st.session_state['pages'] = {}
     state.sidebar_filters(st.session_state['data'])
     state.example_banner()
@@ -296,11 +298,32 @@ def test_unclassified_warning_follows_the_threshold(screen):
     # Without a Printing rule about 4% are, over the default 3%.
     at = _run(screen=screen, break_printing=True)
     assert len(warnings(at)) == 1 and 'above the 3% these rules expect' in warnings(at)[0]
-    assert '**4.2% of Mac tickets (116) are unclassified**' in warnings(at)[0]
+    assert '**3.8% of all loaded Mac tickets (219) are unclassified**' in warnings(at)[0]
     assert any(b.label == 'Open unclassified tickets' for b in at.button)
     # A threshold below the share warns, one above it does not.
     assert len(warnings(_run(screen=screen, break_printing=True, share=0.01))) == 1
     assert not warnings(_run(screen=screen, break_printing=True, share=0.05))
+
+
+def test_unclassified_warning_counts_every_loaded_mac_ticket_whatever_the_window():
+    import datetime as dt
+    # One day: its own share would be a sample of a few tickets, not a measure of the rules.
+    at = _run(screen='overview', break_printing=True, window=(dt.date(2031, 12, 12), dt.date(2031, 12, 12)))
+    warning = next(w.value for w in at.warning if 'are unclassified' in w.value)
+    assert '(219) are unclassified' in warning
+
+
+def test_unclassified_warning_shows_the_limit_as_written():
+    at = _run(screen='overview', break_printing=True, share=0.035)
+    warning = next(w.value for w in at.warning if 'are unclassified' in w.value)
+    assert '**3.8% of all loaded Mac tickets' in warning and 'above the 3.5% these rules expect' in warning
+
+
+def test_share_gets_the_decimals_it_needs_to_read_above_the_limit():
+    from ticket_analysis.app.state import _pct_above
+    assert _pct_above(0.038, 0.03) == '3.8%'
+    assert _pct_above(0.0304, 0.03) == '3.04%'
+    assert _pct_above(0.0301, 0.03) == '3.01%'
 
 
 def test_rules_file_documents_the_threshold_key():

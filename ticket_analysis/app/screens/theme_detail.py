@@ -13,6 +13,15 @@ def _keep_theme():
     st.session_state['td_theme_value'] = st.session_state['td_theme']
 
 
+def open_theme(theme: str) -> None:
+    """Open this screen at a theme. Not through state.drill: the explorer applies any stored drill on its next
+    visit, and this one is not meant for it."""
+    st.session_state['td_theme_value'] = theme
+    # An earlier drill not yet seen here would otherwise replace the theme asked for.
+    st.session_state['td_drill_seen'] = st.session_state.get('drill_seq', 0)
+    st.switch_page(st.session_state['pages']['theme'])
+
+
 def render():
     st.title('Theme detail')
     df = state.filtered()

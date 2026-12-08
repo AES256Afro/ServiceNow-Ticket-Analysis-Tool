@@ -404,17 +404,20 @@ def drill_bars(fig, key: str, field: str, **extra) -> None:
         drill('explorer', **{field: bar_label(pts[0])}, **extra)
 
 
-def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, **extra) -> None:
+def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, row_fields: tuple = (),
+                **extra) -> None:
     """Table whose rows open the explorer: the keyboard route to the same drill a chart click gives.
 
-    Selecting a row drills with {field: row[column]} plus `extra`.
+    Selecting a row drills with {field: row[column]}, the row's own value of each name in row_fields, and `extra`.
     """
     st.caption('Select a row to open its tickets.')
     ev = table(df, on_select='rerun', selection_mode='single-row', key=key)
     rows = ev.selection.rows if ev and ev.selection else []
     if rows and rows[0] < len(df):
-        v = df.iloc[rows[0]][column or field]
-        drill('explorer', **{field: str(v)[:10] if field == 'week' else v}, **extra)
+        row = df.iloc[rows[0]]
+        v = row[column or field]
+        drill('explorer', **{**{f: row[f] for f in row_fields}, field: str(v)[:10] if field == 'week' else v},
+              **extra)
 
 
 def example_rules() -> bool:
@@ -443,16 +446,31 @@ def csv_export(df: pd.DataFrame, name: str) -> tuple[bytes, str]:
     return df.to_csv(index=False).encode(), EX.file_name(name, on)
 
 
-def unclassified_warning(df: pd.DataFrame) -> None:
-    """Say so when more Mac tickets are unclassified than rules written for this data would leave."""
+def _pct_above(share: float, limit: float) -> str:
+    """share as a percent with enough decimals to read as more than limit (3.04% against 3%, not 3.0%)."""
+    for d in (1, 2, 3):
+        if round(share * 100, d) > limit * 100:
+            break
+    return f'{share * 100:.{d}f}%'
+
+
+def unclassified_warning() -> None:
+    """Say so when more Mac tickets are unclassified than rules written for this data would leave.
+
+    Measured on every loaded Mac ticket, not the window or filters: whether the rules fit is a property of the
+    data, and a one-day window with one unclassified ticket would otherwise say they do not.
+    """
+    df = data()
     rules = current_rules()
     theme = rules.themes['unclassified_theme']
     n, share = M.unclassified(df, theme)
     limit = rules.unclassified_warning_share
     if share <= limit:
         return
-    st.warning(f'**{share:.1%} of Mac tickets ({n:,}) are unclassified**, above the {limit:.0%} these rules expect '
-               '(unclassified_warning_share in themes.yaml). The rules may not fit this data: counts for every '
-               'theme are then too low. Check the rules version, or read the unclassified tickets and add rules.')
+    st.warning(f'**{_pct_above(share, limit)} of all loaded Mac tickets ({n:,}) are unclassified**, above the '
+               f'{limit * 100:g}% these rules expect (unclassified_warning_share in themes.yaml). The rules may not '
+               'fit this data: counts for every theme are then too low. Check the rules version, or read the '
+               'unclassified tickets and add rules.')
     if st.button('Open unclassified tickets', key='unclassified_open'):
-        drill('explorer', theme=theme, platform='macOS')
+        drill('explorer', theme=theme, platform='macOS', start=str(df['Created'].min().date()),
+              end=str(df['Created'].max().date()))

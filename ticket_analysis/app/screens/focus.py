@@ -5,7 +5,9 @@ import pandas as pd
 import streamlit as st
 
 from ...pipeline import focus as F
+from ...pipeline.releases import DEFAULT_BASELINE_DAYS
 from .. import state
+from . import theme_detail
 
 
 def level() -> str:
@@ -43,7 +45,10 @@ def render():
     c.number_input('Problems to show', min_value=3, max_value=30, step=1, key='w_focus_top',
                    on_change=_keep, args=('focus_top',), width=180)
     by = level()
-    p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by)
+    # The baseline set on Release impact, which the Export screen also passes on: the release reasons and plays
+    # here then match the files built from this screen.
+    p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by,
+                baseline_days=st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS))
     if p.empty:
         state.no_match('Mac ' + F.LEVEL_LABELS[by].lower(),
                        f'Focus ranks Mac {F.LEVEL_LABELS[by].lower()} with at least {F.MIN_TICKETS} tickets in '
@@ -52,10 +57,11 @@ def render():
     shown = p.head(top_n())
     st.caption(f'The {len(shown)} shown hold {shown["share"].sum():.0%} of Mac tickets in the window.')
     # Focus is the first screen after loading, so the warning Overview gives is repeated here.
-    state.unclassified_warning(df)
+    state.unclassified_warning()
     if not rules.playbook:
         st.info('No playbook.yaml in the rules folder, so problems are ranked without suggestions. '
-                'Add one in Rule tuning (Raw YAML) or copy the shipped ticket_analysis/rules/playbook.yaml.')
+                'Add one in Rule tuning (Raw YAML, file playbook) or copy the shipped '
+                'ticket_analysis/rules/playbook.yaml.')
     with st.expander('How problems are ranked and where suggestions come from'):
         st.write(F.SCORE_NOTE)
         st.write(F.PLAYS_NOTE + ' Edit or add plays in Rule tuning; they are versioned with the other rule files.')
@@ -68,7 +74,8 @@ def render():
         if by == 'theme':
             cols.remove('subtheme')
         # None (no growth figure) as a missing number, so the column still formats as a percent.
-        state.drill_table(p[cols].assign(growth=pd.to_numeric(p['growth'])), 'fo_all_tbl', by)
+        state.drill_table(p[cols].assign(growth=pd.to_numeric(p['growth'])), 'fo_all_tbl', by,
+                          row_fields=('theme',))
 
 
 def _suggestion(s: dict) -> str:
@@ -103,4 +110,4 @@ def _card(r: dict) -> None:
             if st.button('Open tickets', key=f'fo_open_{r["rank"]}'):
                 state.drill('explorer', theme=r['theme'], subtheme=r['subtheme'] or None)
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}'):
-                state.drill('theme', theme=r['theme'])
+                theme_detail.open_theme(r['theme'])
