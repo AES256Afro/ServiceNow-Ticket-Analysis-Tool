@@ -1444,6 +1444,12 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
 
 ## Held for approval
 
+### Merge note: Focus branch (owner decision, recorded 2026-12-08)
+- Branch feature/focus-screen (90581c7, cut from main at abecade) lives in the worktree .worktrees/focus (excluded via .git/info/exclude). Do not edit, move or delete it. It adds pipeline/focus.py (ranks Mac theme/sub-theme pairs by tickets x (1 + escalation rate) x (1 + 30-day repeat share) x growth factor, with reasons), app/screens/focus.py (offered first from Load data), rules/playbook.yaml (23 plays; optional rule file whose version must match the others, validated in rules._playbook_problems), Focus in the workbook, snapshot (#focus), methodology step 8, README and docs/screenshots/focus.png. Trial merge with main at 0790d8c was clean; 877 tests passed on the branch.
+- When Stage 2 is complete and committed, STOP before Stage 3 and tell the owner Stage 2 is done. The Ticket Analysis Tool session merges the branch into main, sets playbook.yaml to the current rules version, runs compileall, pytest and check, and reports the merge commit. Wait for that report before starting Stage 3.
+- After the merge, every rules version bump must include playbook.yaml (otherwise "rule files disagree on version"), and renaming a theme, sub-theme or tag means updating the plays that name it (validation refuses unknown names).
+- From Stage 3 on, sweeps include Focus and the playbook: score and reason wording, suggestion quality and accuracy, playbook validation, the Focus screen on narrow panes, and the Focus sections of the exports.
+
 ## Blocked (with reason)
 - Linter: `uvx ruff` was denied by the auto-mode permission classifier. Lint stays at compileall plus tests.
 - Follow-up to code quality #31 (90af655): the scratchpad lint check no longer falls back to a text search, which had hidden unused imports whose name appears elsewhere in the file (`dt` vs pandas `.dt`). It found one more, `pandas` in the app test harness; removed.
