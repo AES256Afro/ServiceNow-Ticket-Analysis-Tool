@@ -293,10 +293,11 @@ def test_save_note_starts_empty_after_a_save(tmp_path):
     assert next(t for t in at.text_input if t.label == 'What changed and why').value == ''
 
 
-def test_release_phase_rate_uses_the_same_rounding_as_the_ranking():
-    from ticket_analysis.pipeline.releases import round1
-    assert round1(9 / 20) == 0.4
-    import inspect
-
-    from ticket_analysis.app.screens import release_impact
-    assert 'round(n / len(days)' not in inspect.getsource(release_impact)
+def test_release_phase_rate_matches_the_ranking():
+    """Same release, same baseline: the phase table and the ranking must show the same per-day rate."""
+    at = AppTest.from_function(_screen, args=('release_impact',), default_timeout=60)
+    at.run()
+    phases, rank = at.dataframe[0].value, at.dataframe[-1].value
+    pick = next(s for s in at.selectbox if s.label == 'Release').value
+    base = phases.loc[phases['phase'] == 'Before (baseline)', 'tickets per business day'].iloc[0]
+    assert base == rank.loc[rank['name'] == pick, 'baseline_per_day'].iloc[0]

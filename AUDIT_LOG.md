@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #29
+Current category / sweep: bugs #23
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -115,6 +115,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | bugs | 21 | 2 | 2 | 0 | no |
 | 2 | code quality | 28 | 1 | 1 | 0 | no |
 | 2 | bugs | 22 | 3 | 3 | 0 | no |
+| 2 | code quality | 29 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -566,6 +567,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - The empty-match probe could not catch lookaheads for characters it lacked ((?=[A-Z]), (?=[0-9]{3}), (?<=\t) ...); (?=[0-9]{3}) changed 28 sub-themes. No fixed probe covers every pattern, so the probe check is gone and run.strip leaves empty matches unchanged (only non-empty matches become a space). Test test_ignore_pattern_matching_empty_text_does_not_split_words over 8 patterns.
 - Release impact phase table rounded tickets per day with Python round() (0.45 -> 0.5) while the ranking, workbook and snapshot use numpy half-to-even (0.4). The table now uses releases.round1 (renamed from _r1, now shared). Test test_release_phase_rate_uses_the_same_rounding_as_the_ranking.
 - The snapshot and the workbook Methodology sheet showed Repeat 30d without its all-data definition, next to repeat tables that looked contradictory. metrics.REPEAT_DEFINITION is the single wording; ExportContext.methodology carries it as repeat_30d (workbook sheet), the snapshot Methodology card prints it, and the methodology note step 7 uses it. Test test_snapshot_and_workbook_define_repeat_share.
+
+### S2 code quality #29
+- state.REPEAT_HELP repeated the repeat definition in its own words; it is now built from metrics.REPEAT_DEFINITION, so the screens, workbook, snapshot and note share one wording.
+- The rounding test inspected the screen's source text; replaced by an AppTest that compares the phase table's baseline per day with the ranking row for the selected release (test_release_phase_rate_matches_the_ranking).
+- Rest of 4a7ada9 reviewed (round1 rename, strip lambda and its comment); lint clean.
 
 ## Plan and milestones
 
