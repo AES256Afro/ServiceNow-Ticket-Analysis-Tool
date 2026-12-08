@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs #1
+Current category / sweep: security #1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -57,6 +57,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | design | 10 | 0 | 0 | 0 | yes |
 | 1 | function | 10 | 0 | 0 | 0 | yes |
 | 2 | code quality | 1 | 4 | 4 | 0 | no |
+| 2 | bugs | 1 | 7 | 7 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -222,6 +223,16 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - rule_tuning.preview dropped a hand-kept list of derived columns before reanalysis; analyze() overwrites them all, so the list (which had already drifted: no repeat flags) is gone.
 - state.load_and_analyze copied the file list element by element for no reason.
 - __main__: unused rep binding.
+
+### S2 bugs #1
+- load: Created parsed with a format guessed from row 1, so rows in another format became NaT and were dropped; timezone-aware dates crashed every window comparison (TypeError). Now parsed per element, offsets converted to UTC and dropped. Day-first ambiguity (06/01) is still read month-first: noted for the plan.
+- load: blank incident numbers were deduplicated into one row; numbers differing by trailing spaces were not. Blanks kept, numbers stripped.
+- releases: window days past the data end (or before its start) counted as zero tickets (-81% artefact). Window is trimmed to the data; a release wholly outside the data gets empty rates.
+- rules: version written unquoted, so 1.10 read back as 1.1 and overwrote history/1.1. Versions now written quoted.
+- rules: current version not validated, so '../../x' sent the archive outside history/. Versions are validated on load and save.
+- rules: a draft without mobile.yaml saved fine but the next load failed on mismatched versions. Optional files missing from the draft are removed (they are archived first).
+- rules: rollout_business_days 0, empty release name and a device_pattern without a capture group passed validation and crashed later. Now rejected.
+- 4 regression tests added (69 total).
 
 ## Plan and milestones
 

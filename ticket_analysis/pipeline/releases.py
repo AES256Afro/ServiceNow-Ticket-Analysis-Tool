@@ -77,10 +77,17 @@ def release_impact(df: pd.DataFrame, releases: list[dict], baseline_days: int = 
         ph = phase_days(r, wins, baseline_days, after_days, data_start)
         if data_end:
             ph['after'] = [d for d in ph['after'] if d <= data_end]
-        base, w = _rate(daily, ph['baseline']), ph['window']
+        # Window days outside the export have no tickets behind them, not zero tickets.
+        w = [d for d in ph['window'] if (data_start is None or d >= data_start) and (data_end is None or d <= data_end)]
+        base = _rate(daily, ph['baseline'])
         actual = sum(int(daily.get(d, 0)) for d in w)
+        if not w:
+            rows.append({'name': r['name'], 'start': str(ph['window'][0]), 'business_days': 0,
+                         'baseline_days': len(ph['baseline']), 'baseline_per_day': _r1(base),
+                         'window_per_day': None, 'after_per_day': None, 'pct_change': None, 'excess_tickets': None})
+            continue
         rows.append({
-            'name': r['name'], 'start': str(w[0]), 'business_days': len(w),
+            'name': r['name'], 'start': str(ph['window'][0]), 'business_days': len(w),
             'baseline_days': len(ph['baseline']),
             'baseline_per_day': _r1(base),
             'window_per_day': _r1(actual / len(w)),
@@ -102,7 +109,10 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
     """Per-group baseline and window rates for one release, sorted by excess."""
     wins = windows_for(releases if any(r['name'] == release['name'] for r in releases) else releases + [release],
                        window_days)
-    ph = phase_days(release, wins, baseline_days, data_start=df['Created'].min().date() if len(df) else None)
+    lo, hi = (df['Created'].min().date(), df['Created'].max().date()) if len(df) else (None, None)
+    ph = phase_days(release, wins, baseline_days, data_start=lo)
+    if lo:
+        ph['window'] = [d for d in ph['window'] if lo <= d <= hi]
     by = [by] if isinstance(by, str) else list(by)
     day = df['Created'].dt.date
     counts = {}
@@ -110,7 +120,7 @@ def breakdown(df: pd.DataFrame, release: dict, releases: list[dict], by: str | l
         sub = df[day.isin(set(ph[phase]))]
         counts[phase] = sub.groupby(by).size()
     t = pd.DataFrame(counts).fillna(0)
-    nb, nw = max(len(ph['baseline']), 1), len(ph['window'])
+    nb, nw = max(len(ph['baseline']), 1), max(len(ph['window']), 1)
     t['baseline_per_day'] = (t['baseline'] / nb).round(2)
     t['window_per_day'] = (t['window'] / nw).round(2)
     t['pct_change'] = ((t['window_per_day'] / t['baseline_per_day'] - 1) * 100).round(1).where(t['baseline'] > 0)

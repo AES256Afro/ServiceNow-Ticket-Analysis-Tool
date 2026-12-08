@@ -75,7 +75,12 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     for c in REQUIRED_COLUMNS:
         if c != 'Created':
             df[c] = df[c].fillna('').astype(str)
-    df['Created'] = pd.to_datetime(df['Created'], errors='coerce')
+    df['Number'] = df['Number'].str.strip()
+    # Element-wise parsing: a format inferred from the first row would turn every row in another
+    # format into NaT. Offsets are converted to UTC and dropped, so window comparisons with naive
+    # dates keep working; naive values are left as they are.
+    df['Created'] = pd.to_datetime(df['Created'].str.strip(), errors='coerce', format='mixed', utc=True) \
+        .dt.tz_convert(None)
     parts = [split_asset(a) for a in df['Asset']]
     df['asset_id'] = [p[0] for p in parts]
     df['model'] = [p[1] for p in parts]
@@ -117,7 +122,8 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     df = normalize(pd.concat(frames, ignore_index=True))
     rep.unparsed_dates = int(df['Created'].isna().sum())
     df = df[df['Created'].notna()]
-    dup_mask = df['Number'].duplicated(keep='first')
+    # Blank numbers are not one ticket repeated; keep them all.
+    dup_mask = df['Number'].duplicated(keep='first') & (df['Number'] != '')
     rep.duplicate_numbers = sorted(df.loc[dup_mask, 'Number'].unique().tolist())
     df = df[~dup_mask].reset_index(drop=True)
     rep.rows = len(df)

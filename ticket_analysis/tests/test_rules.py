@@ -85,4 +85,25 @@ def test_history_texts_round_trip(tmp_path, package_rules):
     save_rules(package_rules.texts, dest, 'v2')
     old = history_texts(dest, 'v1')
     assert set(old) == set(package_rules.texts)
-    assert 'version: v1' in old['themes']
+    assert "version: 'v1'" in old['themes']
+
+
+def test_version_quoted_and_optional_file_removed(tmp_path, package_rules):
+    from ticket_analysis.pipeline.rules import load_rules, save_rules
+    dest = tmp_path / 'rules'
+    save_rules(package_rules.texts, dest, '1.1')
+    no_mobile = {k: v for k, v in package_rules.texts.items() if k != 'mobile'}
+    save_rules(no_mobile, dest, '1.10')
+    r = load_rules(dest)
+    assert r.version == '1.10' and r.mobile is None
+    assert (dest / 'history' / '1.1' / 'mobile.yaml').exists()
+
+
+def test_bad_release_and_version_rejected(package_rules):
+    t = dict(package_rules.texts)
+    t['releases'] = t['releases'].replace('rollout_business_days: 8', 'rollout_business_days: 0', 1)
+    with pytest.raises(RulesError, match='at least 1'):
+        rules_from_texts(t)
+    t = {k: v.replace('version: example-2', "version: '../../x'") for k, v in package_rules.texts.items()}
+    with pytest.raises(RulesError, match='letters, digits'):
+        rules_from_texts(t)

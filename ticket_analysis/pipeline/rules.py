@@ -13,6 +13,7 @@ import yaml
 REQUIRED_FILES = ('themes', 'tags', 'subthemes', 'releases')
 OPTIONAL_FILES = ('mobile',)
 VERSION_LINE = re.compile(r'^version:.*$', re.MULTILINE)
+VERSION_RE = re.compile(r'[\w.\-]+')
 
 
 class RulesError(ValueError):
@@ -47,6 +48,9 @@ def validate(r: Rules) -> list[str]:
     versions = {n: str(d.get('version')) for n, d in docs.items()}
     if len(set(versions.values())) != 1:
         problems.append(f'rule files disagree on version: {versions}')
+    elif not VERSION_RE.fullmatch(next(iter(versions.values()))):
+        # The version names a folder under history/, so it must not carry path parts.
+        problems.append(f'version {next(iter(versions.values()))!r}: use letters, digits, ".", "-" and "_" only')
     th = r.themes
     for key in ('platform', 'platform_theme', 'category_map', 'generic_categories', 'keyword_rules',
                 'unclassified_theme', 'template_cleaning'):
@@ -68,15 +72,23 @@ def validate(r: Rules) -> list[str]:
     if r.tags.get('low_information_pattern'):
         _check_regex(problems, 'tags.yaml low_information_pattern', r.tags['low_information_pattern'])
     _check_regex(problems, 'subthemes.yaml device_pattern', r.subthemes.get('device_pattern', ''))
+    try:
+        if re.compile(str(r.subthemes.get('device_pattern', ''))).groups < 1:
+            problems.append('subthemes.yaml device_pattern: needs one capture group for the device name')
+    except re.error:
+        pass
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         for s in rules:
             _check_regex(problems, f'subthemes.yaml {theme}/{s.get("name")}', s.get('pattern', ''))
     for i, rel in enumerate(r.releases.get('releases') or []):
         try:
             dt.date.fromisoformat(str(rel['start']))
-            int(rel['rollout_business_days'])
+            if int(rel['rollout_business_days']) < 1:
+                problems.append(f'releases.yaml releases[{i}]: rollout_business_days must be at least 1')
+            if not str(rel['name']).strip():
+                problems.append(f'releases.yaml releases[{i}]: name is empty')
         except (KeyError, ValueError, TypeError) as e:
-            problems.append(f'releases.yaml releases[{i}]: {e}')
+            problems.append(f'releases.yaml releases[{i}]: {type(e).__name__} {e}')
     if r.mobile:
         for i, kr in enumerate(r.mobile.get('keyword_rules', [])):
             _check_regex(problems, f'mobile.yaml keyword_rules[{i}]', kr.get('pattern', ''))
@@ -111,9 +123,10 @@ def load_rules(path: str | Path) -> Rules:
 
 
 def set_version(text: str, version: str) -> str:
+    # Quoted, or YAML reads 1.10 as the float 1.1 and two versions share a label and a history folder.
     if VERSION_LINE.search(text):
-        return VERSION_LINE.sub(f'version: {version}', text, count=1)
-    return f'version: {version}\n{text}'
+        return VERSION_LINE.sub(f"version: '{version}'", text, count=1)
+    return f"version: '{version}'\n{text}"
 
 
 def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: str = '',
@@ -125,13 +138,15 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     """
     dest = Path(dest)
     new_version = new_version.strip()
-    if not re.fullmatch(r'[\w.\-]+', new_version):
+    if not VERSION_RE.fullmatch(new_version):
         raise RulesError('version may contain letters, digits, ".", "-" and "_" only')
     stamped = {n: set_version(t, new_version) for n, t in texts.items()}
     new_rules = rules_from_texts(stamped, source=str(dest))
     old_version = None
     if (dest / 'themes.yaml').exists():
         old_version = str(yaml.safe_load((dest / 'themes.yaml').read_text()).get('version'))
+        if not VERSION_RE.fullmatch(old_version):
+            raise RulesError(f'current version {old_version!r} cannot name a history folder; fix themes.yaml first')
         if old_version == new_version:
             raise RulesError(f'version {new_version} is already the current version; pick a new one')
         if (dest / 'history' / new_version).exists():
@@ -142,6 +157,10 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
             if (dest / f'{n}.yaml').exists():
                 shutil.copy2(dest / f'{n}.yaml', archive / f'{n}.yaml')
     dest.mkdir(parents=True, exist_ok=True)
+    # An optional file left out of the draft would keep the old version and fail the next load.
+    for n in OPTIONAL_FILES:
+        if n not in stamped:
+            (dest / f'{n}.yaml').unlink(missing_ok=True)
     for n, t in stamped.items():
         (dest / f'{n}.yaml').write_text(t)
     log_path = dest / 'changelog.yaml'

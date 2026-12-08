@@ -137,3 +137,16 @@ def test_release_baseline_ignores_days_before_the_data(analyzed):
     assert abs(r['pct_change']) < 50
     none = release_impact(mac, [{'name': 'y', 'start': first, 'rollout_business_days': 5}]).iloc[0]
     assert none['baseline_days'] == 0 and none['pct_change'] is None and none['excess_tickets'] is None
+
+
+def test_release_window_past_the_data_end_is_trimmed(analyzed):
+    out, _ = analyzed
+    mac = out[out['platform'] == 'macOS']
+    end = mac['Created'].max().date()
+    start = business_days(end, 1, forward=False)[0]
+    row = release_impact(mac, [{'name': 'late', 'start': str(start), 'rollout_business_days': 10}]).iloc[0]
+    assert row['business_days'] <= 2
+    assert row['pct_change'] is None or row['pct_change'] > -50
+    gone = release_impact(mac, [{'name': 'after', 'start': str(end + dt.timedelta(days=30)),
+                                 'rollout_business_days': 5}]).iloc[0]
+    assert gone['business_days'] == 0 and gone['excess_tickets'] is None

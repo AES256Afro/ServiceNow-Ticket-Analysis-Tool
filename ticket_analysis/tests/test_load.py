@@ -67,3 +67,19 @@ def test_unreadable_file_is_reported_not_raised():
     assert df is None
     assert not rep.ok
     assert rep.problems() and rep.problems()[0].startswith('notes.xlsx: cannot be read')
+
+
+def test_mixed_and_offset_dates_and_blank_numbers():
+    raw = pd.read_excel(EXPORT, dtype=str).head(40)
+    raw.loc[0, 'Created'] = '2031-12-31T17:45:39Z'
+    raw.loc[1, 'Created'] = '2031-12-30 09:00:00+01:00'
+    raw.loc[2, 'Created'] = '12/29/2031 09:00'
+    raw.loc[5:9, 'Number'] = ''
+    raw.loc[10, 'Number'] = raw.loc[11, 'Number'] + ' '
+    df, rep = load_exports([('m.xlsx', _xlsx(raw))])
+    assert rep.unparsed_dates == 0
+    assert df['Created'].dt.tz is None
+    assert str(df.loc[0, 'Created']) == '2031-12-31 17:45:39'
+    assert str(df.loc[1, 'Created']) == '2031-12-30 08:00:00'
+    assert rep.duplicate_numbers == [raw.loc[11, 'Number']]
+    assert rep.rows == 39
