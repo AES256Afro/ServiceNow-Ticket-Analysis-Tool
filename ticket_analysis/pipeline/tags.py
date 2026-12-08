@@ -4,13 +4,32 @@ from __future__ import annotations
 import re
 
 from .load import NULL_WORDS
+from .privacy import scrub
 
 DEFAULT_LOW_INFO = r'(?i)^\W*+(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
 SNIPPET_CHARS = 60
+# Scrubbed around a match before cutting: more than the snippet plus the word-edge allowance on each side.
+SCRUB_WINDOW = 4 * SNIPPET_CHARS
 _SPACE = re.compile(r'\s')
 # The title sits on the same line or the next one; \s* here used to run across blank lines and
 # take the next sentence of the note (names, numbers) as the title.
 KB_RE = re.compile(r'Knowledge article (KB\d+):?[ \t]*(?:\r?\n[ \t]*)?([^\n]*)')
+
+
+def _snippet(text: str, start: int, end: int) -> str:
+    """The match with SNIPPET_CHARS of context each side, personal data scrubbed.
+
+    The context is scrubbed before it is cut: a label or a spaced number cut in half ("Serial Number: X" with the
+    label outside, "+44 7700 900123" as "7700 900123") no longer matches the patterns. Each side is scrubbed on
+    its own, from a window wide enough that the cut edge lies well outside what is kept.
+    """
+    lo_raw, hi_raw = max(0, start - SCRUB_WINDOW), min(len(text), end + SCRUB_WINDOW)
+    pre, post = scrub(text[lo_raw:start]), scrub(text[end:hi_raw])
+    t = pre + text[start:end] + post
+    lo, hi = len(pre), len(pre) + end - start
+    a, b = _word_edges(t, max(0, lo - SNIPPET_CHARS), min(len(t), hi + SNIPPET_CHARS), lo, hi)
+    return (('…' if a or lo_raw else '') + re.sub(r'\r?\n|\r', ' ⏎ ', t[a:b])
+            + ('…' if b < len(t) or hi_raw < len(text) else ''))
 
 
 def _word_edges(text: str, a: int, b: int, lo: int, hi: int) -> tuple[int, int]:
@@ -51,9 +70,7 @@ class Tagger:
             m = pat.search(text)
             if m:
                 found.append(name)
-                a, b = _word_edges(text, max(0, m.start() - SNIPPET_CHARS), min(len(text), m.end() + SNIPPET_CHARS),
-                                   m.start(), m.end())
-                evidence[name] = ('…' if a else '') + re.sub(r'\r?\n|\r', ' ⏎ ', text[a:b]) + ('…' if b < len(text) else '')
+                evidence[name] = _snippet(text, m.start(), m.end())
         return tuple(sorted(found)), evidence
 
     def is_low_information(self, close_notes: str) -> bool:

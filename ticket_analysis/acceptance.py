@@ -118,6 +118,11 @@ def run_check(export: list[str | Path], truth: str | Path, expected: str | Path,
     missing = [c for c in TRUTH_COLUMNS if c not in truth_df]
     if missing:
         raise CheckInputError(f'{truth}: missing columns {", ".join(missing)}')
+    # The scores join on Number; a repeated row would count its ticket twice.
+    repeated = truth_df.loc[truth_df['Number'].duplicated(), 'Number']
+    if len(repeated):
+        raise CheckInputError(f'{truth}: {repeated.nunique()} incident number(s) appear more than once '
+                              f'(first: {repeated.iloc[0]})')
     if (not isinstance(exp, dict) or 'android_tickets' not in exp or not isinstance(exp.get('planted_releases'), list)
             or not all(isinstance(p, dict) and isinstance(p.get('name'), str)
                        and _number(p.get('extra_tickets_total')) for p in exp['planted_releases'])

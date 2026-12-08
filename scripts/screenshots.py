@@ -127,11 +127,13 @@ def main() -> None:
          '--server.address', '127.0.0.1', '--server.port', str(app_port),
          '--server.headless', 'true', '--browser.gatherUsageStats', 'false'],
         cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    chrome = subprocess.Popen(
-        [CHROME, '--headless=new', f'--remote-debugging-port={cdp_port}', f'--user-data-dir={profile}',
-         '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', 'about:blank'],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    chrome = None
     try:
+        # Inside the try: a missing Chrome must still stop the server and remove the profile.
+        chrome = subprocess.Popen(
+            [CHROME, '--headless=new', f'--remote-debugging-port={cdp_port}', f'--user-data-dir={profile}',
+             '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', 'about:blank'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         base = f'http://127.0.0.1:{app_port}'
         wait_http(base + '/_stcore/health')
         wait_http(f'http://127.0.0.1:{cdp_port}/json/version')
@@ -140,10 +142,14 @@ def main() -> None:
         with connect(ws_url, max_size=None) as ws:
             capture(Page(ws), base)
     finally:
-        chrome.terminate()
-        server.terminate()
-        chrome.wait(10)
-        server.wait(10)
+        for proc in (chrome, server):
+            if proc is None:
+                continue
+            proc.terminate()
+            try:
+                proc.wait(10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
         shutil.rmtree(profile, ignore_errors=True)
 
 

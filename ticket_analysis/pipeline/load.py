@@ -161,8 +161,9 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
         if c != 'Created':
             df[c] = df[c].fillna('').astype(str)
             # Location keeps NA (North America); free text keeps what was written. Coded values are matched
-            # exactly against the rules, so a trailing space ("Wi-Fi ") would miss its category.
-            if c not in TEXT_COLUMNS:
+            # exactly against the rules, so a trailing space ("Wi-Fi ") would miss its category. Asset is left
+            # to split_asset: its " - " separator is how an empty ID or model is recognised.
+            if c not in TEXT_COLUMNS and c != 'Asset':
                 df[c] = df[c].str.strip()
                 if c != 'Location':
                     df[c] = df[c].mask(df[c].str.lower().isin(NULL_WORDS), '')

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 48
+Current category / sweep: code quality 55
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -166,6 +166,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 53 | 1 | 1 | 0 | no |
 | 2 | bugs | 47 | 10 | 10 | 0 | no |
 | 2 | code quality | 54 | 1 | 1 | 0 | no |
+| 2 | bugs | 48 | 7 | 7 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -929,6 +930,17 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #54
 - Reviewed d59dc77. _word_edges compiled its whitespace regex on every call and repeated the backward search inline; the regex is module-level and the backward search is _last_space. Link check, scratch backup and threshold validation read cleanly. 393 tests, check pass.
+
+### S2 bugs #48
+- Review of d59dc77/8a76f76 plus check, snapshot charts, Release impact inputs and scripts. Seven defects, all fixed. Example-8 classifies the synthetic export exactly as example-7 (all 36 analyze columns).
+- Regression from d59dc77: stripping Asset removed the spaces around " - ", so " - Standard Laptop (macOS)" became asset ID "- STANDARD LAPTOP (MACOS)" (one fake device for every ticket without an ID) and "MAC-1 - " became "MAC-1 -". Asset is left to split_asset again.
+- A release longer than 40 business days crashed Release impact (number_input max 40), and the validator had no upper bound. rollout_business_days must be 1 to 260 (MAX_ROLLOUT_DAYS); the widget uses the same maximum.
+- _check_link compared paths as text, so a link to History/ (capital H) on macOS rewrote an archived version. It now compares by file identity (samefile on each parent).
+- always_drop_patterns given as one string was read character by character and dropped almost every line; it must be a list of strings.
+- Evidence snippets still lost the label of a serial or the start of a spaced phone outside the cut. Tagger now scrubs 240 characters either side of the match, each side on its own, then cuts; analyze on the synthetic export goes from 0.33 s to 0.56 s.
+- check: repeated Numbers in the ground truth multiplied rows in the join and skewed every score; they are refused with CheckInputError.
+- scripts/screenshots.py left Streamlit running and the temp profile behind when Chrome could not start; Chrome starts inside the try and each process is stopped (killed after 10 s).
+- 399 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

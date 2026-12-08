@@ -352,3 +352,24 @@ def test_evidence_snippet_keeps_whole_words():
         snip = scrub(t(text)[1]['u'])
         assert '@' not in snip and 'unlocked' in snip
     assert t('x' * 300 + ' Account unlocked ' + 'y' * 300)[1]['u'] == '… Account unlocked…'
+
+
+def test_asset_with_empty_id_or_model_after_trim():
+    import pandas as pd
+    from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, normalize
+    rows = []
+    for asset in (' - Standard Laptop (macOS)', 'MAC-1 - ', ' MAC-2 - MacBook Pro '):
+        row = {c: '' for c in REQUIRED_COLUMNS}
+        row.update({'Created': '2031-03-03 09:00', 'Asset': asset})
+        rows.append(row)
+    out = normalize(pd.DataFrame(rows))
+    assert out['asset_id'].tolist() == ['', 'MAC-1', 'MAC-2']
+    assert out['model'].tolist() == ['Standard Laptop (macOS)', '', 'MacBook Pro']
+
+
+def test_evidence_context_is_scrubbed_before_the_cut():
+    from ticket_analysis.pipeline.tags import Tagger
+    t = Tagger({'tags': {'t': '(?i)password reset'}})
+    serial = t('Serial Number: C02XK1ABJG5H ' + 'w ' * 29 + 'password reset ok')[1]['t']
+    phone = t('call +44 7700 900123 ' + 'w ' * 28 + 'password reset ok')[1]['t']
+    assert 'C02XK1ABJG5H' not in serial and '900123' not in phone

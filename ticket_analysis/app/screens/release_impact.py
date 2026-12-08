@@ -8,6 +8,7 @@ import streamlit as st
 
 from ...pipeline.releases import (breakdown, phase_days, rank_releases, release_impact, release_start,
                                   round1, windows_for)
+from ...pipeline.rules import MAX_ROLLOUT_DAYS
 from .. import charts, state
 
 
@@ -42,7 +43,7 @@ def render():
                                     key='ri_base')
     st.session_state['ri_base_value'] = int(baseline_days)
     # Keyed per release: one shared key kept the previous release's length after switching.
-    window_days = c3.number_input('Window business days', 1, 40, int(rel['rollout_business_days']),
+    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS, int(rel['rollout_business_days']),
                                   key=f'ri_win_{pick}')
     after_days = c4.number_input('After business days', 0, 60,
                                  int(st.session_state.get('ri_after_value', baseline_days)), key='ri_after')

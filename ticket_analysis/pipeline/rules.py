@@ -69,6 +69,10 @@ def _shape(problems: list, where: str, value, kind: type) -> bool:
     return True
 
 
+# A year of business days: longer is a typo, and the release screen and phase search are sized for it.
+MAX_ROLLOUT_DAYS = 260
+
+
 def _structure_problems(r: Rules) -> list[str]:
     problems = []
     for n in REQUIRED_FILES + OPTIONAL_FILES:
@@ -104,6 +108,12 @@ def _structure_problems(r: Rules) -> list[str]:
             elif k != 'applies_to' and (isinstance(tc[k], bool) or not isinstance(tc[k], int) or tc[k] < 1):
                 problems.append(f'themes.yaml template_cleaning.{k}: expected a whole number of 1 or more, '
                                 f'got {tc[k]!r}')
+        # A single string would be read character by character, each one a pattern that drops nearly every line.
+        drops = tc.get('always_drop_patterns')
+        if drops is not None and _shape(problems, 'themes.yaml template_cleaning.always_drop_patterns', drops, list):
+            for i, pat in enumerate(drops):
+                if not isinstance(pat, str):
+                    problems.append(f'themes.yaml always_drop_patterns[{i}]: expected a pattern, got {pat!r}')
     if _shape(problems, 'themes.yaml platform', th['platform'], list) and \
             _shape(problems, 'themes.yaml platform_theme', th['platform_theme'], dict):
         for p in th['platform']:
@@ -182,8 +192,8 @@ def _pattern_problems(r: Rules) -> list[str]:
     for i, rel in enumerate(r.releases.get('releases') or []):
         try:
             dt.date.fromisoformat(str(rel['start']))
-            if int(rel['rollout_business_days']) < 1:
-                problems.append(f'releases.yaml releases[{i}]: rollout_business_days must be at least 1')
+            if not 1 <= int(rel['rollout_business_days']) <= MAX_ROLLOUT_DAYS:
+                problems.append(f'releases.yaml releases[{i}]: rollout_business_days must be 1 to {MAX_ROLLOUT_DAYS}')
             # Names key the release windows and label every chart, so only plain text or a number will do.
             if not isinstance(rel['name'], (str, int)) or isinstance(rel['name'], bool) or not str(rel['name']).strip():
                 problems.append(f'releases.yaml releases[{i}]: name must be non-empty text or a number')
@@ -348,11 +358,23 @@ def _check_link(dest: Path, path: Path) -> None:
     """Refuse to write through a link that would change another folder's rules or an archived version."""
     if not path.is_symlink():
         return
-    target, root = path.resolve(), dest.resolve()
-    if not target.is_relative_to(root) or target.is_relative_to(root / 'history'):
-        where = 'an archived version' if target.is_relative_to(root / 'history') else 'a file outside this folder'
+    target = path.resolve()
+    # Compared by file identity: on macOS "History/" is "history/", which a path comparison would miss.
+    in_history = _under(target, dest / 'history')
+    if in_history or not _under(target, dest):
+        where = 'an archived version' if in_history else 'a file outside this folder'
         raise RulesError(f'{path.name} is a link to {where} ({target}); saving would change it there too. '
                          'Replace the link with a copy of the file, then save again')
+
+
+def _under(path: Path, folder: Path) -> bool:
+    for parent in path.parents:
+        try:
+            if os.path.samefile(parent, folder):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _write_target(path: Path) -> Path:

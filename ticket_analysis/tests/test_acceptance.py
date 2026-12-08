@@ -34,3 +34,14 @@ def test_regenerated_seed11_12000_rows(seed11):
     assert res['passed'], {k: v for k, v in res.items() if k in ('checks', 'releases')}
     assert res['platform_accuracy'] >= THRESHOLDS['platform_accuracy']
     assert elapsed < 30, f'12,000 rows took {elapsed:.1f}s'
+
+
+def test_repeated_truth_rows_are_refused(tmp_path):
+    import pandas as pd
+    import pytest
+    from ticket_analysis.acceptance import CheckInputError
+    t = pd.read_csv(TRUTH, dtype=str)
+    bad = tmp_path / 'truth.csv'
+    pd.concat([t, t.head(3)]).to_csv(bad, index=False)
+    with pytest.raises(CheckInputError, match='appear more than once'):
+        run_check([EXPORT], bad, EXPECTED, RULES_EXAMPLE)

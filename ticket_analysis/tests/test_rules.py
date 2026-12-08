@@ -104,7 +104,7 @@ def test_version_quoted_and_optional_file_removed(tmp_path, package_rules):
 def test_bad_release_and_version_rejected(package_rules):
     t = dict(package_rules.texts)
     t['releases'] = t['releases'].replace('rollout_business_days: 8', 'rollout_business_days: 0', 1)
-    with pytest.raises(RulesError, match='at least 1'):
+    with pytest.raises(RulesError, match='must be 1 to 260'):
         rules_from_texts(t)
     t = {k: re.sub(r"(?m)^version: .*$", "version: '../../x'", v) for k, v in package_rules.texts.items()}
     with pytest.raises(RulesError, match='letters, digits'):
@@ -347,12 +347,14 @@ def test_save_keeps_file_modes_and_links(tmp_path, package_rules):
     assert (d / 'themes.yaml').stat().st_mode & 0o777 == 0o664
 
 
-@pytest.mark.parametrize('where', ['outside', 'history'])
+@pytest.mark.parametrize('where', ['outside', 'history', 'History'])
 def test_save_refuses_links_that_leave_the_folder(tmp_path, package_rules, where):
     d = tmp_path / 'rules'
     save_rules(dict(package_rules.texts), d, 'v0')
     save_rules(dict(package_rules.texts), d, 'v1')
-    target = tmp_path / 'shared_tags.yaml' if where == 'outside' else d / 'history' / 'v0' / 'tags.yaml'
+    if where == 'History' and not (d / 'History').exists():
+        pytest.skip('case-sensitive file system')
+    target = tmp_path / 'shared_tags.yaml' if where == 'outside' else d / where / 'v0' / 'tags.yaml'
     if where == 'outside':
         (d / 'tags.yaml').rename(target)
     else:
@@ -432,3 +434,21 @@ def test_failed_save_removes_a_changelog_it_created(tmp_path, package_rules, mon
     monkeypatch.undo()
     assert not (d / 'changelog.yaml').exists()
     assert load_rules(d).version == 'v1'
+
+
+def test_rollout_length_is_capped(package_rules):
+    texts = dict(package_rules.texts)
+    rel = yaml.safe_load(texts['releases'])
+    rel['releases'][0]['rollout_business_days'] = 261
+    texts['releases'] = yaml.safe_dump(rel, sort_keys=False)
+    with pytest.raises(RulesError, match='rollout_business_days must be 1 to 260'):
+        rules_from_texts(texts)
+
+
+def test_drop_patterns_must_be_a_list(package_rules):
+    texts = dict(package_rules.texts)
+    th = yaml.safe_load(texts['themes'])
+    th['template_cleaning']['always_drop_patterns'] = 'Knowledge article'
+    texts['themes'] = yaml.safe_dump(th, sort_keys=False)
+    with pytest.raises(RulesError, match='always_drop_patterns'):
+        rules_from_texts(texts)
