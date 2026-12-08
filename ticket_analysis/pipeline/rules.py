@@ -51,6 +51,11 @@ def validate(r: Rules) -> list[str]:
         return [f'rules have an unexpected shape ({type(e).__name__}: {e}); compare with the shipped rule files']
 
 
+def _validate(r: Rules) -> list[str]:
+    # Patterns are only compiled once every document has the shape the classifiers expect.
+    return _structure_problems(r) or _pattern_problems(r)
+
+
 def _shape(problems: list, where: str, value, kind: type) -> bool:
     if not isinstance(value, kind):
         problems.append(f'{where}: expected a {"mapping" if kind is dict else "list"}, got {type(value).__name__}')
@@ -58,14 +63,14 @@ def _shape(problems: list, where: str, value, kind: type) -> bool:
     return True
 
 
-def _validate(r: Rules) -> list[str]:
+def _structure_problems(r: Rules) -> list[str]:
     problems = []
     for n in REQUIRED_FILES + OPTIONAL_FILES:
         doc = getattr(r, n)
         if doc is not None and not _shape(problems, f'{n}.yaml', doc, dict):
             return problems
-    docs = {n: getattr(r, n) for n in REQUIRED_FILES + OPTIONAL_FILES if getattr(r, n) is not None}
-    versions = {n: str(d.get('version')) for n, d in docs.items()}
+    versions = {n: str(getattr(r, n).get('version')) for n in REQUIRED_FILES + OPTIONAL_FILES
+                if getattr(r, n) is not None}
     if len(set(versions.values())) != 1:
         problems.append(f'rule files disagree on version: {versions}')
     elif not VERSION_RE.fullmatch(next(iter(versions.values()))):
@@ -99,8 +104,12 @@ def _validate(r: Rules) -> list[str]:
         if _shape(problems, f'subthemes.yaml subthemes.{theme}', rules, list):
             for s in rules:
                 _shape(problems, f'subthemes.yaml subthemes.{theme} entry', s, dict)
-    if problems:
-        return problems
+    return problems
+
+
+def _pattern_problems(r: Rules) -> list[str]:
+    problems = []
+    th = r.themes
     for i, p in enumerate(th.get('platform', [])):
         for k in ('model_pattern', 'description_pattern'):
             if p.get(k):
