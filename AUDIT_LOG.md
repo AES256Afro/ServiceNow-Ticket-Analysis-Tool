@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: design #6
+Current category / sweep: quality of life #6
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -38,6 +38,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | quality of life | 5 | 0 | 0 | 0 | yes |
 | 1 | function | 5 | 0 | 0 | 0 | yes |
 | 1 | usability | 5 | 2 | 2 | 0 | no |
+| 1 | design | 6 | 1 | 1 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -137,6 +138,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 usability #5
 - Empty results said only "No tickets match the current filters." on four screens. They now list the active filters and the window and offer **Reset filters** in place (`state.no_match`). Test: `test_no_match_lists_filters_and_offers_reset`.
 - "Clear cached data" showed "Cached data cleared." under a validation summary of the data it had just forgotten, until the next click. It now reruns, also clears filters and any built workbook or snapshot held in the session, and then confirms. Test: `test_clear_cache_forgets_data_in_one_click`.
+
+### S1 design #6
+- Rule tuning showed the full filter sidebar with no sign that its previews and spot-check ignore it (they count all loaded tickets). The sidebar now says so, as Release impact already does for the window. The filters stay drawn: a Streamlit widget that is not rendered loses its value, so hiding them would clear the user's filters.
+- Checked Explorer ticket view and Rule tuning layout at 1024 px; no other layout issues.
 
 ## Plan and milestones
 

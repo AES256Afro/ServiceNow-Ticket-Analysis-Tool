@@ -35,8 +35,11 @@ nav = st.navigation(list(PAGES.values()))
 df = state.data()
 if df is not None and nav.title != 'Load data':
     state.sidebar_filters(df)
+    # Filters stay rendered on every screen: a widget that is not drawn loses its value.
     if nav.title == 'Release impact':
         st.sidebar.caption('The analysis window does not apply on this screen.')
+    elif nav.title == 'Rule tuning':
+        st.sidebar.caption('Filters do not apply on this screen: previews and spot-checks use all loaded tickets.')
 info = st.session_state.get('info')
 if info:
     st.sidebar.caption(f'Rules {info.rules_version} · {info.rows:,} tickets loaded')
