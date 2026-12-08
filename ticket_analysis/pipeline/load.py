@@ -160,10 +160,12 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     for c in REQUIRED_COLUMNS:
         if c != 'Created':
             df[c] = df[c].fillna('').astype(str)
-            # Location keeps NA (North America); free text keeps what was written.
-            if c not in TEXT_COLUMNS and c != 'Location':
-                df[c] = df[c].mask(df[c].str.strip().str.lower().isin(NULL_WORDS), '')
-    df['Number'] = df['Number'].str.strip()
+            # Location keeps NA (North America); free text keeps what was written. Coded values are matched
+            # exactly against the rules, so a trailing space ("Wi-Fi ") would miss its category.
+            if c not in TEXT_COLUMNS:
+                df[c] = df[c].str.strip()
+                if c != 'Location':
+                    df[c] = df[c].mask(df[c].str.lower().isin(NULL_WORDS), '')
     # Element-wise parsing: a format inferred from the first row would turn every row in another
     # format into NaT. A UTC offset is dropped and the local wall time kept, as for naive rows,
     # so an evening ticket stays on its own business day.

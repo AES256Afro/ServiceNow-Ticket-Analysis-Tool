@@ -27,7 +27,9 @@ class Cleaner:
     def __init__(self, template_lines: set[str], tc: dict):
         self.template_lines = template_lines
         pats = tc.get('always_drop_patterns') or []
-        self.drop = re.compile('|'.join(f'(?:{p})' for p in pats)) if pats else None
+        # Compiled one by one: joined into one regex, an inline (?i) is an error past the start, and a
+        # backreference or group name would point into another pattern.
+        self.drop = [re.compile(p) for p in pats]
         self.lines_removed = 0
 
     def __call__(self, text: str) -> str:
@@ -36,7 +38,7 @@ class Cleaner:
             s = ln.strip()
             if not s:
                 continue
-            if s in self.template_lines or (self.drop and self.drop.search(ln)):
+            if s in self.template_lines or any(p.search(ln) for p in self.drop):
                 self.lines_removed += 1
                 continue
             kept.append(ln)

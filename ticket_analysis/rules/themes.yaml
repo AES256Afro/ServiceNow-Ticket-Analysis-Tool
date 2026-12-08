@@ -1,12 +1,12 @@
 # Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
 # Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
-version: 'example-7'
+version: 'example-8'
 
 platform:
   # Evaluated first, in order. A ticket matching none of these is macOS.
   # description_pattern catches mobile tickets logged against a laptop asset.
   - platform: mobile
-    model_pattern: '(?i)iPadOS|iOS|iPhone|Android|Tablet'
+    model_pattern: '(?i)iPadOS|\biOS\b|iPhone|Android|Tablet'
     categories: [Mobile MDM, Mobile Enrollment, Mobile Compliance]
     description_pattern: 'Type of Device \(iPad \| iPhone \| Android\)'
   - platform: windows
@@ -44,7 +44,7 @@ generic_categories: [MacOS, Other, Walk-up Visit, Request for Information, Perfo
 # email label left empty.
 ignore_patterns:
   - '(?<![\w.+''%-])[\w.+''%-]+@[\w-]+(?:\.[\w-]+)+'
-  - '(?im)\be-?mail(?:[ \t]*(?:address|id)\b[ \t]*[:=-]?|(?:[ \t]*\([^)\n]*\))?[ \t]*[:=-])[ \t]*(?:"[^"\n]*"[ \t]*|[^\n<>]{0,60}<[ \t]*>[ \t]*|(?:n/?a|none|tbd|-)[ \t]*)?(?=\r?\n|$)'
+  - '(?im)\be-?mail(?:[ \t]*+(?:address|id)\b[ \t]*+[:=-]?|(?:[ \t]*+\([^)\n]*+\))?[ \t]*+[:=-])[ \t]*+(?:"[^"\n]*+"[ \t]*+|[^\n<>]{0,60}<[ \t]*+>[ \t]*+|(?:n/?a|none|tbd|-)[ \t]*+)?(?=\r?\n|$)'
 keyword_rules:
   - {theme: Ticket follow-up & admin,            pattern: '(?i)status (of|update)|\bstatus\b'}
   - {theme: FileVault recovery & password sync, pattern: '(?i)file ?vault|recovery key'}

@@ -337,13 +337,81 @@ def test_save_keeps_file_modes_and_links(tmp_path, package_rules):
     save_rules(dict(package_rules.texts), d, 'v1')
     for p in d.glob('*.yaml'):
         assert p.stat().st_mode & 0o777 == 0o644, p
-    shared = tmp_path / 'shared_tags.yaml'
-    (d / 'tags.yaml').rename(shared)
-    (d / 'tags.yaml').symlink_to(shared)
+    (d / 'local').mkdir()
+    inside = d / 'local' / 'tags.yaml'
+    (d / 'tags.yaml').rename(inside)
+    (d / 'tags.yaml').symlink_to(inside)
     (d / 'themes.yaml').chmod(0o664)
     save_rules(dict(package_rules.texts), d, 'v2')
-    assert (d / 'tags.yaml').is_symlink() and "version: 'v2'" in shared.read_text()
+    assert (d / 'tags.yaml').is_symlink() and "version: 'v2'" in inside.read_text()
     assert (d / 'themes.yaml').stat().st_mode & 0o777 == 0o664
+
+
+@pytest.mark.parametrize('where', ['outside', 'history'])
+def test_save_refuses_links_that_leave_the_folder(tmp_path, package_rules, where):
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v0')
+    save_rules(dict(package_rules.texts), d, 'v1')
+    target = tmp_path / 'shared_tags.yaml' if where == 'outside' else d / 'history' / 'v0' / 'tags.yaml'
+    if where == 'outside':
+        (d / 'tags.yaml').rename(target)
+    else:
+        (d / 'tags.yaml').unlink()
+    (d / 'tags.yaml').symlink_to(target)
+    before = target.read_bytes()
+    with pytest.raises(RulesError, match='is a link to'):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    assert target.read_bytes() == before
+
+
+def test_failed_save_without_a_version_keeps_existing_files(tmp_path, package_rules, monkeypatch):
+    import os
+    from ticket_analysis.pipeline import rules as R
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    (d / 'themes.yaml').unlink()
+    before = {p.name: p.read_bytes() for p in d.glob('*.yaml')}
+    calls, real = [], os.replace
+
+    def flaky(a, b):
+        calls.append(b)
+        if len(calls) == 3:
+            raise OSError(28, 'No space left on device')
+        real(a, b)
+    monkeypatch.setattr(R.os, 'replace', flaky)
+    with pytest.raises(RulesError, match='nothing was changed'):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    assert {p.name: p.read_bytes() for p in d.glob('*.yaml')} == before
+    assert not list(d.glob('.save-backup-*'))
+
+
+def test_rollback_keeps_an_archive_another_save_made(tmp_path, package_rules, monkeypatch):
+    from ticket_analysis.pipeline import rules as R
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    real = Path.mkdir
+
+    def racing(self, *a, **k):
+        if self == d / 'history' / 'v1':
+            real(self, parents=True)
+            (self / 'themes.yaml').write_text('theirs')
+        return real(self, *a, **k)
+    monkeypatch.setattr(R.Path, 'mkdir', racing)
+    with pytest.raises(RulesError):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    monkeypatch.undo()
+    assert (d / 'history' / 'v1' / 'themes.yaml').read_text() == 'theirs'
+
+
+@pytest.mark.parametrize('value', ['true', '0', '-1'])
+def test_template_thresholds_must_be_positive_whole_numbers(package_rules, value):
+    texts = dict(package_rules.texts)
+    th = yaml.safe_load(texts['themes'])
+    old = f"min_repeat_tickets: {th['template_cleaning']['min_repeat_tickets']}"
+    assert old in texts['themes']
+    texts['themes'] = texts['themes'].replace(old, f'min_repeat_tickets: {value}')
+    with pytest.raises(RulesError, match='min_repeat_tickets'):
+        rules_from_texts(texts)
 
 
 def test_failed_save_removes_a_changelog_it_created(tmp_path, package_rules, monkeypatch):

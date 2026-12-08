@@ -28,3 +28,10 @@
   saved: '2026-12-08T01:54:58'
   note: Address ignore pattern starts only at a run start (was quadratic on long cells);
     ignore_patterns also apply to the short description.
+- version: example-8
+  previous: example-7
+  author: audit
+  saved: '2026-12-08T03:52:55'
+  note: Linear email-label ignore pattern and low-information pattern (possessive
+    blank runs); iOS matched as a word in the mobile model pattern, so "Kiosk" and
+    "Studios" models stay macOS.

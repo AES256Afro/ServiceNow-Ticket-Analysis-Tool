@@ -100,8 +100,10 @@ def _structure_problems(r: Rules) -> list[str]:
         for k in ('applies_to', 'min_repeat_tickets', 'min_length'):
             if k not in tc:
                 problems.append(f'themes.yaml template_cleaning: missing key {k!r}')
-            elif k != 'applies_to' and not isinstance(tc[k], int):
-                problems.append(f'themes.yaml template_cleaning.{k}: expected a whole number, got {tc[k]!r}')
+            # bool is an int in Python; "true" would read as 1 and turn every line into template text.
+            elif k != 'applies_to' and (isinstance(tc[k], bool) or not isinstance(tc[k], int) or tc[k] < 1):
+                problems.append(f'themes.yaml template_cleaning.{k}: expected a whole number of 1 or more, '
+                                f'got {tc[k]!r}')
     if _shape(problems, 'themes.yaml platform', th['platform'], list) and \
             _shape(problems, 'themes.yaml platform_theme', th['platform_theme'], dict):
         for p in th['platform']:
@@ -297,14 +299,22 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     files['changelog.yaml'] = yaml.safe_dump(log, sort_keys=False, allow_unicode=True)
     # An optional file left out of the draft would keep the old version and fail the next load.
     drop = [f'{n}.yaml' for n in OPTIONAL_FILES if n not in stamped]
+    for name in files:
+        _check_link(dest, dest / name)
+    # The files as they were, for a rollback: the history folder when there is a version to file them under,
+    # otherwise a scratch folder removed afterwards.
     archive = dest / 'history' / old_version if old_version else None
-    temps, changed = [], []
+    backup, made_archive, temps, changed = None, False, [], []
     try:
         if archive:
             archive.mkdir(parents=True)
+            made_archive, backup = True, archive
+        elif any((dest / f'{n}.yaml').exists() for n in REQUIRED_FILES + OPTIONAL_FILES):
+            backup = Path(tempfile.mkdtemp(dir=dest, prefix='.save-backup-'))
+        if backup:
             for n in REQUIRED_FILES + OPTIONAL_FILES:
                 if (dest / f'{n}.yaml').exists():
-                    shutil.copy2(dest / f'{n}.yaml', archive / f'{n}.yaml')
+                    shutil.copy2(dest / f'{n}.yaml', backup / f'{n}.yaml')
         dest.mkdir(parents=True, exist_ok=True)
         # Every file is written in full before any is replaced, so a full disk or a read-only file stops the
         # save with the folder still at the old version.
@@ -326,14 +336,28 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     except OSError as e:
         for tmp, _, _ in temps:
             tmp.unlink(missing_ok=True)
-        _restore(dest, archive, changed, old_log)
-        raise RulesError(f'could not write the rules folder ({e.strerror or e}); it is still at version '
-                         f'{old_version}') from None
+        _restore(dest, backup, changed, old_log, remove_backup=made_archive or bool(backup and not archive))
+        raise RulesError(f'could not write the rules folder ({e.strerror or e}); '
+                         + (f'it is still at version {old_version}' if old_version else 'nothing was changed')) from None
+    if backup and not archive:
+        shutil.rmtree(backup, ignore_errors=True)
     return new_rules
 
 
+def _check_link(dest: Path, path: Path) -> None:
+    """Refuse to write through a link that would change another folder's rules or an archived version."""
+    if not path.is_symlink():
+        return
+    target, root = path.resolve(), dest.resolve()
+    if not target.is_relative_to(root) or target.is_relative_to(root / 'history'):
+        where = 'an archived version' if target.is_relative_to(root / 'history') else 'a file outside this folder'
+        raise RulesError(f'{path.name} is a link to {where} ({target}); saving would change it there too. '
+                         'Replace the link with a copy of the file, then save again')
+
+
 def _write_target(path: Path) -> Path:
-    # A rule file kept as a link (to a shared copy) is updated where it points, not replaced by a plain file.
+    # A rule file linked to another file in the same folder is updated where it points; _check_link refuses
+    # links that leave the folder or reach into history.
     return path.resolve() if path.is_symlink() else path
 
 
@@ -345,7 +369,7 @@ def _mode_for(path: Path) -> int:
         return 0o644
 
 
-def _restore(dest: Path, archive: Path | None, changed: list[str], old_log: str | None) -> None:
+def _restore(dest: Path, backup: Path | None, changed: list[str], old_log: str | None, remove_backup) -> None:
     """Undo a failed save: only the files it replaced or removed, from the copies taken before them."""
     try:
         for name in changed:
@@ -356,14 +380,15 @@ def _restore(dest: Path, archive: Path | None, changed: list[str], old_log: str 
                 else:
                     live.write_text(old_log)
                 continue
-            # The archive is complete before any file changes; a name it lacks was new in this save.
-            saved = archive / name if archive else None
+            # The backup is complete before any file changes; a name it lacks was new in this save.
+            saved = backup / name if backup else None
             if saved and saved.exists():
                 shutil.copy2(saved, live)
             else:
                 live.unlink(missing_ok=True)
-        if archive and archive.exists():
-            shutil.rmtree(archive)
+        # Only a folder this save made: a history folder that already existed belongs to another save.
+        if remove_backup and backup and backup.exists():
+            shutil.rmtree(backup)
     except OSError:
         pass
 

@@ -4,8 +4,9 @@ from __future__ import annotations
 import re
 
 DESCRIPTION_CHARS = 400
-MODEL_DEVICE_HINTS = [(re.compile(r'(?i)android'), 'Android'), (re.compile(r'(?i)iphone|\biOS\b'), 'iPhone'),
-                      (re.compile(r'(?i)ipad|tablet'), 'iPad')]
+# iPad before iOS: an iPad model often names its OS ("iPad Air (iOS 17)").
+MODEL_DEVICE_HINTS = [(re.compile(r'(?i)android'), 'Android'), (re.compile(r'(?i)ipad|tablet'), 'iPad'),
+                      (re.compile(r'(?i)iphone|\biOS\b'), 'iPhone')]
 
 KNOWN_DEVICES = {n.lower(): n for _, n in MODEL_DEVICE_HINTS}
 

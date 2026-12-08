@@ -300,3 +300,55 @@ def test_repeat_flag_ignores_load_order_on_tied_times():
     for frame in (df, df.iloc[::-1]):
         flags = add_repeat_flags(frame).set_index('Number')['repeat_30d']
         assert flags.to_dict() == {'INC0000001': False, 'INC0000002': True}
+
+
+def test_drop_patterns_compile_one_by_one():
+    from ticket_analysis.pipeline.clean import Cleaner
+    c = Cleaner(set(), {'always_drop_patterns': ['(?i)do not delete', r'(KB)\d{7}', r'(\w)\1{3}',
+                                                 r'(?P<x>ref)\d', r'(?P<x>tmp)\d']})
+    assert c('keep\nDO NOT DELETE\naaaa\nref1\ntmp2\nalso keep') == 'keep\nalso keep'
+
+
+def test_coded_columns_are_trimmed():
+    import pandas as pd
+    from ticket_analysis.pipeline.load import REQUIRED_COLUMNS, normalize
+    row = {c: '' for c in REQUIRED_COLUMNS}
+    row.update({'Created': '2031-03-03 09:00', 'Category 3': 'Wi-Fi ', 'Number': ' INC0000001 '})
+    out = normalize(pd.DataFrame([row]))
+    assert out.loc[0, 'Category 3'] == 'Wi-Fi' and out.loc[0, 'Number'] == 'INC0000001'
+
+
+def test_ipad_model_naming_its_os_is_an_ipad():
+    from ticket_analysis.pipeline.subthemes import MODEL_DEVICE_HINTS
+    hit = next(name for rx, name in MODEL_DEVICE_HINTS if rx.search('iPad Air (iOS 17)'))
+    assert hit == 'iPad'
+
+
+def test_ios_inside_a_word_is_not_mobile(package_rules):
+    import re
+    pat = re.compile(package_rules.themes['platform'][0]['model_pattern'])
+    assert not pat.search('Kiosk Laptop (macOS)') and not pat.search('Studios Workstation (macOS)')
+    assert pat.search('iPhone 15 (iOS 18)') and pat.search('Galaxy Tab (Android)')
+
+
+def test_shipped_text_patterns_are_linear(package_rules):
+    import re
+    import time
+    from ticket_analysis.pipeline.tags import DEFAULT_LOW_INFO
+    cases = [(p, 'email address' + '\t' * 32000 + 'x') for p in package_rules.themes['ignore_patterns']]
+    cases += [(package_rules.tags['low_information_pattern'], '-' * 32000 + 'x'), (DEFAULT_LOW_INFO, '-' * 32000 + 'x')]
+    for pat, text in cases:
+        t = time.perf_counter()
+        re.compile(pat).sub(' ', text)
+        assert time.perf_counter() - t < 0.5, pat
+
+
+def test_evidence_snippet_keeps_whole_words():
+    from ticket_analysis.pipeline.privacy import scrub
+    from ticket_analysis.pipeline.tags import Tagger
+    t = Tagger({'tags': {'u': '(?i)unlocked'}})
+    for text in ['Account unlocked for user, confirmed by phone with them, contact john.smith@corp.example.com today',
+                 'reach jane.doe@corp.example.com who saw the Account unlocked fine']:
+        snip = scrub(t(text)[1]['u'])
+        assert '@' not in snip and 'unlocked' in snip
+    assert t('x' * 300 + ' Account unlocked ' + 'y' * 300)[1]['u'] == '… Account unlocked…'

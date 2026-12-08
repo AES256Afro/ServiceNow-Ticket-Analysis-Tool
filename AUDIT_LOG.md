@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 47
+Current category / sweep: code quality 54
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -164,6 +164,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 52 | 1 | 1 | 0 | no |
 | 2 | bugs | 46 | 5 | 5 | 0 | no |
 | 2 | code quality | 53 | 1 | 1 | 0 | no |
+| 2 | bugs | 47 | 10 | 10 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -911,6 +912,19 @@ the session's permission classifier, so lint is limited to compileall plus the t
 
 ### S2 code quality #53
 - Reviewed a00f42b. The methodology note said the after phase is the days that follow the window, but it has always skipped other releases' windows like the baseline; the note now says so. The rollback, mode and phase-search code read cleanly. 380 tests, check pass.
+
+### S2 bugs #47
+- Review of a00f42b/4117f1c plus classifier, filters and drill-down screens. Nine defects and one related item, all fixed:
+- The shipped email-label ignore pattern took 92 s on one 32k cell (blank runs split two ways); the shipped low-information pattern took 2 s. Rules example-8 (saved through save_rules, author audit, example-7 archived) makes the blank runs possessive; output is identical on 12 label forms and both run in milliseconds. DEFAULT_LOW_INFO in tags.py likewise. A test times every shipped text pattern on 32k cells.
+- Writing through a symlinked rule file changed another folder's rules (shared copy) or an archived version (link into history/). save_rules now refuses a rule file that links outside the folder or into history/ and says to replace the link with a copy; a link inside the folder is still written through.
+- Theme detail evidence was cut to +-60 characters before scrubbing, so "john.smith@corp.exa…" escaped the email pattern. Snippet edges now move to word boundaries (a word longer than 60 characters is dropped from the edge, never the match).
+- always_drop_patterns were joined into one regex: an inline (?i) was an error, a backreference or group name pointed into another pattern. Each is compiled and searched on its own.
+- The mobile model pattern matched "iOS" inside "Kiosk" and "Studios"; example-8 uses \biOS\b. The device hint checked iOS before iPad, so "iPad Air (iOS 17)" was an iPhone; iPad goes first.
+- Coded columns kept surrounding spaces, so Category 3 "Wi-Fi " missed its category map; normalize strips every non-text column (Number was the only one before).
+- A failed save in a folder without themes.yaml deleted files that existed before (no archive to restore from); such a save copies the files to a scratch folder first and removes it afterwards. The message says "nothing was changed" instead of "version None".
+- A rollback could remove a history folder another session created between the check and mkdir; only a folder this save created is removed.
+- template_cleaning min_repeat_tickets/min_length accepted true, 0 and negatives; they must be whole numbers of 1 or more.
+- 393 tests pass, check passes, three CLI exports exit 0.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

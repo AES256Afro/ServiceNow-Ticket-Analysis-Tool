@@ -1,5 +1,5 @@
 # Root-cause / resolution tags. Regex over cleaned notes. A ticket can carry several.
-version: 'example-7'
+version: 'example-8'
 tags:
   exemption_granted:     '(?i)granted exemption|exemption applied'
   mdm_policy_wait:       '(?i)waiting on mdm commands|commands (to )?show as pending'
@@ -23,4 +23,4 @@ tags:
 
 # Close notes that say nothing ("Resolved.", "Closed", blank). Tickets with such close notes
 # and no tag from the cleaned notes are reported as low-information instead of guessed.
-low_information_pattern: '(?i)^\W*(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
+low_information_pattern: '(?i)^\W*+(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'
