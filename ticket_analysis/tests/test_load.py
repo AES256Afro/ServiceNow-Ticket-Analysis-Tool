@@ -49,7 +49,7 @@ def test_duplicates_and_missing_assets_reported():
     raw = pd.read_excel(EXPORT, dtype=str).head(50)
     raw.loc[3, 'Asset'] = None
     dup = pd.concat([raw, raw.head(2)], ignore_index=True)
-    df, rep = load_exports([('dup.xlsx', _xlsx(dup))])
+    _, rep = load_exports([('dup.xlsx', _xlsx(dup))])
     assert rep.rows == 50
     assert len(rep.duplicate_numbers) == 2
     assert rep.rows_without_asset == 1

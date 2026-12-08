@@ -145,9 +145,8 @@ h3{{font-size:16px;margin:20px 0 6px}}
 .card{{background:#fff;border:1px solid {GRID};border-radius:6px;padding:12px 14px;margin:10px 0}}
 .tbl{{overflow-x:auto}} table{{border-collapse:collapse;font-size:13px;margin:6px 0;min-width:50%}}
 caption{{text-align:left;font-weight:600;padding:4px 0}}
-th,td{{border-bottom:1px solid {GRID};padding:4px 8px;text-align:left;vertical-align:top}}
+th,td{{border-bottom:1px solid {GRID};padding:4px 8px;text-align:left;vertical-align:top;white-space:nowrap}}
 th{{background:#eef2f6}} td.num{{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}}
-th,td{{white-space:nowrap}}
 details summary{{cursor:pointer;color:{BAR};margin:4px 0}}
 a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 """
@@ -170,10 +169,10 @@ def build_snapshot(ctx: ExportContext) -> str:
 
     sub_sections = []
     for theme in themes['theme']:
-        st = t['Sub-themes'][t['Sub-themes']['theme'] == theme][['subtheme', 'tickets']]
+        subs = t['Sub-themes'][t['Sub-themes']['theme'] == theme][['subtheme', 'tickets']]
         tg = t['Tag rates'][t['Tag rates']['theme'] == theme][['tag', 'tickets', 'rate']]
         sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
-                            f'{table(st, "Sub-themes")}{table(tg, "Tag rates", pct_cols=("rate",))}</div></details>')
+                            f'{table(subs, "Sub-themes")}{table(tg, "Tag rates", pct_cols=("rate",))}</div></details>')
 
     rel_detail = []
     for name in t['Releases']['name'] if len(t['Releases']) else []:

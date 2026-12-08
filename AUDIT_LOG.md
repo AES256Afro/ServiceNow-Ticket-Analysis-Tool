@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality #2
+Current category / sweep: bugs #2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -59,6 +59,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 2 | code quality | 1 | 4 | 4 | 0 | no |
 | 2 | bugs | 1 | 7 | 7 | 0 | no |
 | 2 | security | 1 | 8 | 6 | 0 | no |
+| 2 | code quality | 2 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -244,6 +245,10 @@ the session's permission classifier, so lint is limited to compileall plus the t
 - .cache pickles were 0644: now 0600 in a 0700 folder.
 - Left for the plan: user regexes have no time limit (ReDoS in rule preview); person names are never scrubbed; pickle loads from .cache trust the folder.
 - 2 tests added (71 total).
+
+### S2 code quality #2
+- static_html: local named st (reads as the streamlit module) renamed to subs; th,td white-space rule declared twice in CSS, merged.
+- test_load: unused df binding.
 
 ## Plan and milestones
 
