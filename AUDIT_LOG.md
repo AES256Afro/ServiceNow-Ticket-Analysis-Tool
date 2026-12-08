@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 1
-Current category / sweep: usability #6
+Current category / sweep: design #7
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -41,6 +41,7 @@ the session's permission classifier, so lint is limited to compileall plus the t
 | 1 | design | 6 | 1 | 1 | 0 | no |
 | 1 | quality of life | 6 | 1 | 1 | 0 | no |
 | 1 | function | 6 | 1 | 1 | 0 | no |
+| 1 | usability | 6 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -151,6 +152,11 @@ the session's permission classifier, so lint is limited to compileall plus the t
 ### S1 function #6
 - `.cache` gained a ~9 MB pickle for every new combination of files, rules and code, and never dropped any (5 copies, 44 MB after one day of work). Each copy holds full ticket text, so old exports lingered on disk too. The cache now keeps the 3 most recently used runs (`state.prune_cache`, cache hits refresh their age); the last-files copy is kept apart. Test: `test_cache_keeps_only_recent_runs`.
 - Re-ran the 64-render filter probe after the change: no exceptions.
+
+### S1 usability #6
+- CLI: an output path in a missing folder, a missing rules folder, or a damaged snapshot check ended in a Python traceback. `main()` now prints `error: <reason>` and exits 2. Test: `test_cli_reports_operator_errors_without_traceback`.
+- CLI: an invalid `--start`/`--end` (for example 2031-13-01) failed deep inside pandas; argparse now rejects it with "is not a date in YYYY-MM-DD form".
+- A missing rules folder was reported as "missing rule file themes.yaml"; it now says "rules folder not found: <path>", and a missing file names the folder.
 
 ## Plan and milestones
 

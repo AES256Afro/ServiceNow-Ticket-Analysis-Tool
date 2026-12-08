@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from ticket_analysis.export.common import ExportContext
+from ticket_analysis.tests.conftest import EXPORT
 from ticket_analysis.export.methodology import methodology_note
 from ticket_analysis.export.static_html import ASSET_ID, SnapshotPrivacyError, build_snapshot, check_snapshot
 from ticket_analysis.export.workbook import build_workbook
@@ -75,3 +76,11 @@ def test_methodology_records_version_window_sources(ctx):
     assert ctx.rules.version in note
     assert 'synthetic_export.xlsx' in note
     assert str(ctx.start) in note and str(ctx.end) in note
+
+
+def test_cli_reports_operator_errors_without_traceback(tmp_path, capsys):
+    from ticket_analysis.__main__ import main
+    assert main(['check', '--rules', str(tmp_path / 'missing')]) == 2
+    assert 'rules folder not found' in capsys.readouterr().err
+    assert main(['snapshot', '--export', str(EXPORT), '--out', str(tmp_path / 'no' / 'dir' / 'x.html')]) == 2
+    assert 'No such file or directory' in capsys.readouterr().err

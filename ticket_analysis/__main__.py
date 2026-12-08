@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import sys
 from pathlib import Path
 
 from . import DEFAULT_RULES_DIR, PROJECT_DIR
+from .pipeline.rules import RulesError
 
 SYN = PROJECT_DIR / 'synthetic_data'
 
@@ -25,7 +27,25 @@ def _load(args):
     return out, info, rules, rep
 
 
+def _date(s: str) -> str:
+    try:
+        dt.date.fromisoformat(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'{s!r} is not a date in YYYY-MM-DD form') from None
+    return s
+
+
 def main(argv=None):
+    from .export.static_html import SnapshotPrivacyError
+    try:
+        return _main(argv)
+    except (RulesError, OSError, SnapshotPrivacyError) as e:
+        # Expected operator mistakes (wrong folder, unwritable output) get one line, not a traceback.
+        print(f'error: {e}', file=sys.stderr)
+        return 2
+
+
+def _main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m ticket_analysis')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
@@ -43,8 +63,8 @@ def main(argv=None):
         p.add_argument('--export', nargs='+', required=True)
         p.add_argument('--rules', default=str(DEFAULT_RULES_DIR))
         p.add_argument('--out', required=True)
-        p.add_argument('--start', help='analysis window start (YYYY-MM-DD); default: all data')
-        p.add_argument('--end', help='analysis window end (YYYY-MM-DD)')
+        p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: all data')
+        p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
 
     a = ap.parse_args(argv)
     if a.cmd == 'check':

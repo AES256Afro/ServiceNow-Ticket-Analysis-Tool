@@ -89,7 +89,7 @@ def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
     for name in REQUIRED_FILES + OPTIONAL_FILES:
         if name not in texts:
             if name in REQUIRED_FILES:
-                raise RulesError(f'missing rule file {name}.yaml')
+                raise RulesError(f'missing rule file {name}.yaml' + (f' in {source}' if source else ''))
             continue
         try:
             docs[name] = yaml.safe_load(texts[name]) or {}
@@ -104,6 +104,8 @@ def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
 
 def load_rules(path: str | Path) -> Rules:
     d = Path(path)
+    if not d.is_dir():
+        raise RulesError(f'rules folder not found: {d}')
     texts = {n: (d / f'{n}.yaml').read_text() for n in REQUIRED_FILES + OPTIONAL_FILES if (d / f'{n}.yaml').exists()}
     return rules_from_texts(texts, source=str(d))
 
