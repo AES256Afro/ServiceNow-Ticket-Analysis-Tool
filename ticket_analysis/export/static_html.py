@@ -184,7 +184,7 @@ a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 """
 
 
-def _focus_item(r: dict) -> str:
+def _focus_item(r: dict, has_playbook: bool) -> str:
     def block(title: str, items: list[dict]) -> str:
         if not items:
             return ''
@@ -201,7 +201,7 @@ def _focus_item(r: dict) -> str:
             f'<p>{esc(r["why"])}.</p>'
             + (f'<p class="muted">Largest sub-themes: {esc(drivers)}</p>' if drivers else '')
             + block('Suggested actions', actions) + block('Our own setup to check', checks)
-            + ('' if r['suggestions'] else f'<p class="muted">{esc(F.NO_PLAY)}</p>') + '</li>')
+            + ('' if r['suggestions'] or not has_playbook else f'<p class="muted">{esc(F.NO_PLAY)}</p>') + '</li>')
 
 
 def build_snapshot(ctx: ExportContext) -> str:
@@ -240,9 +240,9 @@ def build_snapshot(ctx: ExportContext) -> str:
         sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
                             f'{table(subs, "Sub-themes")}{table(tg, "Tag rates")}</div></details>')
 
-    focus_items = ''.join(_focus_item(r) for r in ctx.focus().to_dict('records'))
+    focus_items = ''.join(_focus_item(r, bool(ctx.rules.playbook)) for r in ctx.focus().to_dict('records'))
     focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])} '
-             f'{esc(meth["focus_plays"])} {esc(F.REFERENCE_NOTE)}</p>' if focus_items
+             f'{esc(meth["focus_suggestions"])} {esc(F.REFERENCE_NOTE)}</p>' if focus_items
              else f'<p class="muted">{esc(F.nothing_ranked(ctx.focus_by))}</p>')
 
     rel_detail = []

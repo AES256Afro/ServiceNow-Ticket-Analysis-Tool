@@ -453,7 +453,7 @@ def _trial_run(r: Rules) -> list[str]:
 def load_rules(path: str | Path) -> Rules:
     d = Path(path)
     if not d.is_dir():
-        raise RulesError(f'rules folder not found: {d}')
+        raise RulesError(f'rules folder is a file, not a folder: {d}' if d.exists() else f'rules folder not found: {d}')
     return rules_from_texts(_read_folder(d), source=str(d))
 
 
@@ -575,8 +575,12 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
             tmp.unlink(missing_ok=True)
         failed = _restore(dest, backup, changed, old_log, remove_backup=made_archive or bool(backup and not archive))
         if failed:
-            kept = f' (copies of the old rule files are in {backup})' if backup else ''
-            left = f'{", ".join(failed)} could not be put back{kept}'
+            # The archive holds the old rule files; the old changelog was only kept in memory.
+            files = [n for n in failed if n != 'changelog.yaml']
+            kept = f' (copies of the old ones are in {backup})' if backup else ''
+            left = '; '.join(([f'{", ".join(files)} could not be put back{kept}'] if files else [])
+                             + ([f'changelog.yaml could not be put back and lists version {new_version}, which was '
+                                 'not saved'] if 'changelog.yaml' in failed else []))
         else:
             left = f'it is still at version {old_version}' if old_version else 'nothing was changed'
         raise RulesError(f'could not write the rules folder ({e.strerror or e}); {left}') from None

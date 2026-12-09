@@ -48,6 +48,7 @@ PLAYS_NOTE = (f'Each problem shows the first {MAX_ACTIONS} actions and the first
               f'A theme is also tested through its {DRIVERS} largest sub-themes, and a suggestion that comes from '
               'one names it.')
 NO_PLAY = 'No play in playbook.yaml matches this problem.'
+NO_PLAYBOOK = 'No playbook.yaml in the rules folder, so problems are ranked without suggestions.'
 REFERENCE_NOTE = ('References name public guidance by publication and control. Confirm the current revision and the '
                   'organization\'s own policy before changing a control.')
 

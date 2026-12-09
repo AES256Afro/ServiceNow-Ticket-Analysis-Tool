@@ -29,7 +29,7 @@ def _suggestions(items: list[dict], numbered: bool) -> str:
     return '\n'.join(out)
 
 
-def _item(r: dict, example_rules: bool = False) -> str:
+def _item(r: dict, example_rules: bool = False, has_playbook: bool = True) -> str:
     actions, checks = F.split(r['suggestions'])
     parts = [f'## {r["rank"]}. {_md(F.item(r))}']
     if example_rules:
@@ -44,7 +44,7 @@ def _item(r: dict, example_rules: bool = False) -> str:
         parts.append('### Proposed actions\n' + _suggestions(actions, numbered=True))
     if checks:
         parts.append('### Our own setup to check\n' + _suggestions(checks, numbered=False))
-    if not r['suggestions']:
+    if not r['suggestions'] and has_playbook:
         parts.append(f'{F.NO_PLAY} Read its tickets before proposing a change.')
     return '\n\n'.join(parts)
 
@@ -57,10 +57,15 @@ def findings_report(ctx: ExportContext) -> str:
     noun = F.level_noun(ctx.focus_by, len(rows))
     mac = len(ctx.mac)
     other = len(ctx.df) - mac
-    top = f'the top {len(rows)} {noun}' if len(rows) != 1 else f'the top {noun}'
-    head = f"""# {EX.title(f'Mac helpdesk tickets: {top} to address', ctx.example_rules)}
+    if not rows:
+        title = f'Mac helpdesk tickets: no {noun} ranked'
+    else:
+        title = f'Mac helpdesk tickets: the top {len(rows)} {noun} to address' if len(rows) > 1 else \
+            f'Mac helpdesk tickets: the top {noun} to address'
+    days = (ctx.end - ctx.start).days + 1
+    head = f"""# {EX.title(title, ctx.example_rules)}
 {EX.markdown_notice(ctx.example_rules)}
-- Data window: {m['data_window']} ({(ctx.end - ctx.start).days + 1} days)
+- Data window: {m['data_window']} ({days} day{'s' if days != 1 else ''})
 - Tickets: {mac:,} Mac tickets in the window; its {other:,} mobile and Windows tickets are out of scope
 - Rules version: {m['rules_version']}
 - Filters applied: {_md('; '.join(m['filters']))}
@@ -86,12 +91,12 @@ Each item lists its evidence, proposed actions and settings of our own to check.
 requirement it must keep and the guidance behind it. A check is a question about our configuration or process
 that may be producing the tickets. It is not a finding until someone has looked.
 
-{(chr(10) * 2).join(_item(r, ctx.example_rules) for r in rows)}
+{(chr(10) * 2).join(_item(r, ctx.example_rules, bool(ctx.rules.playbook)) for r in rows)}
 
 ## How this list was built
 
 - Ranking: {m['focus_score']}
-- Suggestions: {m['playbook_plays']} plays in playbook.yaml. {m['focus_plays']}
+- Suggestions: {m['focus_suggestions']}
 - {F.REFERENCE_NOTE}
 - Classification, tags and repeat counts are described in the methodology note exported with this report.
 

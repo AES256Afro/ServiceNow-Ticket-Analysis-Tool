@@ -59,15 +59,14 @@ def render():
     # Focus is the first screen after loading, so the warning Overview gives is repeated here.
     state.unclassified_warning()
     if not rules.playbook:
-        st.info('No playbook.yaml in the rules folder, so problems are ranked without suggestions. '
-                'Add one in Rule tuning (Raw YAML, file playbook) or copy the shipped '
+        st.info(F.NO_PLAYBOOK + ' Add one in Rule tuning (Raw YAML, file playbook) or copy the shipped '
                 'ticket_analysis/rules/playbook.yaml.')
     with st.expander('How problems are ranked and where suggestions come from'):
         st.write(F.SCORE_NOTE)
         st.write(F.PLAYS_NOTE + ' Edit or add plays in Rule tuning; they are versioned with the other rule files.')
         st.write(F.REFERENCE_NOTE)
     for r in shown.to_dict('records'):
-        _card(r)
+        _card(r, bool(rules.playbook))
     with st.expander(f'All {len(p)} ranked {F.level_noun(by, len(p))}' if len(p) > 1
                      else f'The one ranked {F.level_noun(by, 1)}'):
         cols = ['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'escalation_rate', 'repeat_share', 'growth',
@@ -84,7 +83,7 @@ def _suggestion(s: dict) -> str:
     return out + ''.join(f'\n    - **{name}:** {state.md(text)}' for name, text in F.details(s))
 
 
-def _card(r: dict) -> None:
+def _card(r: dict, has_playbook: bool) -> None:
     actions, checks = F.split(r['suggestions'])
     with st.container(border=True):
         head, score = st.columns([5, 1])
@@ -99,7 +98,7 @@ def _card(r: dict) -> None:
             st.markdown('**Suggested actions**\n\n' + '\n'.join(_suggestion(s) for s in actions))
         if checks:
             st.markdown('**Our own setup to check**\n\n' + '\n'.join(_suggestion(s) for s in checks))
-        if not r['suggestions']:
+        if not r['suggestions'] and has_playbook:
             st.caption(F.NO_PLAY)
         # A horizontal container sizes each button to its label; equal columns cut the labels on a narrow pane.
         with st.container(horizontal=True):

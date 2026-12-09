@@ -87,6 +87,24 @@ def _load_screen():
     load_data.render()
 
 
+@pytest.mark.parametrize('same_bytes', [False, True])
+def test_new_export_with_the_same_name_starts_unfiltered(same_bytes):
+    """ServiceNow calls every incident export incident.xlsx: the name does not say it is the same data."""
+    from ticket_analysis import example_notice as EX
+    from ticket_analysis.app.screens.load_data import SAMPLE
+    before = SAMPLE.read_bytes() if same_bytes else b'last month'
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.session_state['files'] = [(SAMPLE.name, before)]
+    at.session_state['file_hashes'] = [EX.sha256(before)]
+    at.session_state['f_Location'] = ['Site H']
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    kept = at.session_state['f_Location'] if 'f_Location' in at.session_state else None
+    assert kept == (['Site H'] if same_bytes else None)
+
+
 def test_load_sample_hides_first_run_guide():
     at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
     at.run()

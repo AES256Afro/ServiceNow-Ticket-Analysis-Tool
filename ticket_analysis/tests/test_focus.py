@@ -228,11 +228,21 @@ def test_playbook_messages_name_the_play(package_rules):
         _with_playbook(package_rules, text)
 
 
-def test_snapshot_says_when_no_play_matches(analyzed, package_rules):
+def test_exports_say_once_that_there_is_no_playbook(analyzed, package_rules):
+    """Without playbook.yaml nothing was matched; "no play matches" on every item would say it was."""
+    from ticket_analysis.export.methodology import methodology_note
     texts = {k: v for k, v in package_rules.texts.items() if k != 'playbook'}
     out, info = analyzed
-    html = build_snapshot(ExportContext.build(out, info, rules_from_texts(texts)))
-    assert html.count(F.NO_PLAY) == F.TOP
+    ctx = ExportContext.build(out, info, rules_from_texts(texts))
+    for doc in (build_snapshot(ctx), findings_report(ctx), methodology_note(ctx)):
+        assert doc.count(F.NO_PLAYBOOK) == 1 and F.NO_PLAY not in doc and 'plays in playbook.yaml' not in doc
+
+
+def test_snapshot_says_when_no_play_matches(analyzed, package_rules):
+    out, info = analyzed
+    html = build_snapshot(ExportContext.build(out, info, _with_playbook(
+        package_rules, f"version: '{package_rules.version}'\nplays: []\n")))
+    assert html.count(F.NO_PLAY) == F.TOP and 'the 0 plays in playbook.yaml' in html
 
 
 def test_playbook_must_share_the_rules_version(package_rules):
@@ -354,6 +364,10 @@ def test_findings_report_with_nothing_to_rank(analyzed, package_rules):
     mobile = out[out['platform'] == 'mobile']
     doc = findings_report(ExportContext.build(mobile, info, package_rules))
     assert 'nothing is ranked' in doc and '## Summary' not in doc
+    assert doc.startswith('# Mac helpdesk tickets: no themes ranked\n')
+    one_day = findings_report(ExportContext.build(out, info, package_rules, start='2031-03-10', end='2031-03-10',
+                                                  focus_by='subtheme'))
+    assert '(1 day)' in one_day
 
 
 def test_cli_findings_and_last_days(tmp_path, capsys):
@@ -447,7 +461,7 @@ def test_export_screen_builds_the_findings_report_at_the_focus_level():
                                           default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert 'top 5 sub-themes, as set on the Focus screen' in _markdown(at)
+    assert 'ranks up to 5 sub-themes, as set on the Focus screen' in _markdown(at)
     next(b for b in at.button if b.label == 'Build findings report').click()
     at.run()
     assert at.session_state['findings'].startswith('# Mac helpdesk tickets: the top 5 sub-themes to address')

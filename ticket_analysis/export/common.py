@@ -249,8 +249,9 @@ class ExportContext:
             'repeat_30d': M.REPEAT_DEFINITION,
             'focus_level': F.LEVEL_NOUNS[self.focus_by][1],
             'focus_score': F.SCORE_NOTE,
-            'focus_plays': F.PLAYS_NOTE,
-            'playbook_plays': len((self.rules.playbook or {}).get('plays') or []),
+            # Without playbook.yaml nothing was matched; "no play matches" on every item would say otherwise.
+            'focus_suggestions': (f'Suggestions come from the {len(self.rules.playbook.get("plays") or [])} plays in '
+                                  f'playbook.yaml. {F.PLAYS_NOTE}' if self.rules.playbook else F.NO_PLAYBOOK),
             'filters': self.filters or ['none'],
             'generated': self.generated,
         }

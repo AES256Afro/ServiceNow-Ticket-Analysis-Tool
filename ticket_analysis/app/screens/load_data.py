@@ -111,9 +111,10 @@ def render():
             state.forget_data()
             st.session_state['ld_failed_report'] = rep
             st.rerun()
-        if [n for n, _ in files] != [n for n, _ in st.session_state.get('files') or []]:
-            # Other files start unfiltered, even where a filtered site or model is in both: a filter set for
-            # one export would quietly hide tickets in the next.
+        # Other files start unfiltered, even where a filtered site or model is in both: a filter set for one
+        # export would quietly hide tickets in the next. Compared by content: every ServiceNow list export of
+        # incidents is called incident.xlsx, so next month's file has last month's name.
+        if [EX.sha256(d) for _, d in files] != st.session_state.get('file_hashes'):
             state.reset_filters()
         state.set_data(df, info, rep, files)
         state.remember_files(files)

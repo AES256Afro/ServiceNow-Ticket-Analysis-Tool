@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 85
+Current category / sweep: code quality 93
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -246,6 +246,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 91 | 13 | 13 | 0 | no |
 | 2 | bugs | 84 | 6 | 6 | 0 | no |
 | 2 | code quality | 92 | 11 | 11 | 0 | no |
+| 2 | bugs | 85 | 3 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1625,6 +1626,15 @@ Review of the bugs 61 narrowing for holes it opened.
 - Export screen docstring says Screen 8, the spec's number
 - Checked clean: RESERVED_NAMES against every sheet with names as columns; mobile theme names never become columns; the bugs 84 checks, Rule tuning without st.stop, the keyed File box, the "(custom)" suffix; README Focus figures (86% and 40%) reproduce; Export build signature and drop logic; snapshot check speed; rules saving links, history sort and version carry-over
 - 1,062 tests pass; check PASS; lint clean
+
+### S2 bugs #85
+- Load data decided whether to reset the site, group, model and tag filters by comparing file names only. ServiceNow names every incident export incident.xlsx, so next month's file kept last month's filters and opened narrowed (150 of 6,000 became 51 of 1,500 under Site H). It compares the files' content hashes; reloading the same bytes keeps the filters. Pre-existing since f857456. Test added for both cases (the new-content case fails on the old code)
+- The findings report was titled "the top 0 sub-themes to address" when nothing ranked; it reads "no sub-themes ranked". Test added (fails on the old code)
+- Without playbook.yaml the methodology note said "Suggestions come from the 0 plays in playbook.yaml", and the findings report and snapshot put "No play in playbook.yaml matches this problem" under every item, as if the playbook had been consulted. Each export now says once that there is no playbook.yaml, so problems are ranked without suggestions (focus.NO_PLAYBOOK, also used by the Focus screen, which drops the per-card line too). An empty playbook still gets the per-item line. Methodology keys focus_plays and playbook_plays became one focus_suggestions sentence. Tests added (fail on the old code)
+- Minor, fixed: a rollback that could not restore changelog.yaml pointed at the history archive, which never holds the changelog; it now says the changelog lists the version that was not saved. "(1 days)" in the findings data window line. The Export screen said the Focus list "is the top 10" when fewer qualify; it "ranks up to 10". The CLI said "2031-02-30 is not a date in YYYY-MM-DD form"; it now gives the calendar reason. --rules naming a file said "rules folder not found"; it says it is a file. check --json naming a folder ran the whole check and lost the result at the write; it is refused first. Tests added (fail on the old code)
+- Not changed: docs/HANDOFF.md says the same seed produces the same file (the data is the same, the xlsx bytes are not), and the generator writes the planted surges even for --rows below 57. Both are kit files, left as shipped
+- Checked clean: the code quality 92 changes in every caller (Focus screen caption and expander, Export screen, findings singular and empty cases, snapshot heading, methodology level, workbook action and check columns with an empty Focus list, Follow-up table, _restore on the normal failed-save path, _default_date, Spot-check escaping); Load data upload, rules folder switching, every screen across two loads, built exports dropped on reload, custom release date across loads, failed load and Reopen last files; the app cache key, prune and private reads; CLI missing and folder inputs, --last-days 0, --top 51 and " 5", windows outside the data or weekend-only, input-overwrite guards, duplicate export, no releases, convert-rules with a missing or wrong-schema source
+- 1,066 tests pass (full run plus test_rules.py after one wording fix); check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

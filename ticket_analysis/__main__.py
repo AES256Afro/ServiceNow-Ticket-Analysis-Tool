@@ -6,6 +6,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -43,7 +44,9 @@ def _json_safe(o):
 def _date(s: str) -> str:
     try:
         d = dt.date.fromisoformat(s)
-    except ValueError:
+    except ValueError as e:
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', s):
+            raise argparse.ArgumentTypeError(f'{s!r} is not a date ({e})') from None
         raise argparse.ArgumentTypeError(f'{s!r} is not a date in YYYY-MM-DD form') from None
     # fromisoformat also reads 20310105 and 2031-W10-1; the rest of the CLI compares and parses YYYY-MM-DD.
     return d.isoformat()
@@ -192,6 +195,10 @@ def _main(argv=None):
         return 2
     if a.cmd == 'check':
         from .acceptance import run_check, run_count_check
+        # Checked first: the check takes a while, and a result that cannot be written would be lost.
+        if a.json and (Path(a.json).is_dir() or not Path(a.json).resolve().parent.is_dir()):
+            print(f'error: --json {a.json} must name a file in a folder that exists', file=sys.stderr)
+            return 2
         if pinned is not None:
             res = run_count_check(a.export, pinned, a.rules, a.expected)
         else:

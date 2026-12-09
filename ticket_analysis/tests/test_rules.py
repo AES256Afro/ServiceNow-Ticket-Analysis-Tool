@@ -427,10 +427,34 @@ def test_failed_rollback_says_what_was_not_put_back(tmp_path, package_rules, mon
         return real_copy(src, dst, *a, **k)
     monkeypatch.setattr(R.os, 'replace', flaky)
     monkeypatch.setattr(R.shutil, 'copy2', no_copy)
-    with pytest.raises(RulesError, match=r'could not be put back \(copies of the old rule files are in .*v1\)'):
+    with pytest.raises(RulesError, match=r'themes.yaml, tags.yaml could not be put back \(copies of the old ones are in .*v1\)'):
         save_rules(dict(package_rules.texts), d, 'v2')
     monkeypatch.undo()
     assert (d / 'history' / 'v1' / 'themes.yaml').exists()
+
+
+def test_failed_rollback_of_the_changelog_says_what_it_lists(tmp_path, package_rules, monkeypatch):
+    """The old changelog is kept in memory only; the archive has no copy of it to point at."""
+    from ticket_analysis.pipeline import rules as R
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    no_mobile = {k: v for k, v in package_rules.texts.items() if k != 'mobile'}
+    real_unlink, real_write = Path.unlink, Path.write_text
+
+    def flaky_unlink(self, missing_ok=False):
+        if self.name == 'mobile.yaml' and self.parent == d:
+            raise OSError(13, 'Permission denied')
+        return real_unlink(self, missing_ok=missing_ok)
+
+    def no_log(self, *a, **k):
+        if self.name == 'changelog.yaml':
+            raise OSError(13, 'Permission denied')
+        return real_write(self, *a, **k)
+    monkeypatch.setattr(R.Path, 'unlink', flaky_unlink)
+    monkeypatch.setattr(R.Path, 'write_text', no_log)
+    with pytest.raises(RulesError) as e:
+        save_rules(no_mobile, d, 'v2')
+    assert str(e.value).endswith('changelog.yaml could not be put back and lists version v2, which was not saved')
 
 
 def test_rollback_keeps_an_archive_another_save_made(tmp_path, package_rules, monkeypatch):

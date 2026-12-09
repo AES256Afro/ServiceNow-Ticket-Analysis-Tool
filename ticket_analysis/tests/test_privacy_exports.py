@@ -330,6 +330,15 @@ def test_cli_refuses_to_write_over_a_rules_file(tmp_path, capsys):
                '--rules', str(rules), '--out', str(rules / 'themes.yaml')])
     assert rc == 2 and (rules / 'themes.yaml').read_text() == before
     assert main(['check', '--json', str(PROJECT_DIR / 'synthetic_data' / 'ground_truth.csv')]) == 2
+    capsys.readouterr()
+    # Refused before the check runs, so a finished result is never lost at the write.
+    assert main(['check', '--json', str(tmp_path)]) == 2
+    assert 'must name a file in a folder that exists' in capsys.readouterr().err
+    assert main(['check', '--rules', str(EXPORT)]) == 2
+    assert 'rules folder is a file, not a folder' in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(['findings', '--export', str(EXPORT), '--start', '2031-02-30'])
+    assert "'2031-02-30' is not a date (day is out of range for month)" in capsys.readouterr().err
 
 
 def test_cli_refuses_a_hard_link_or_other_case_of_an_input(tmp_path, capsys):

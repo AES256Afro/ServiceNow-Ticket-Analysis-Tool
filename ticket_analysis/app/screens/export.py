@@ -34,7 +34,7 @@ def render():
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in the findings report, '
-             f'workbook and snapshot is the top {ctx.focus_top} {F.level_noun(ctx.focus_by, ctx.focus_top)}, as set '
+             f'workbook and snapshot ranks up to {ctx.focus_top} {F.level_noun(ctx.focus_by, ctx.focus_top)}, as set '
              'on the Focus screen.')
     if not len(ctx.df):
         # The CLI refuses the same case; a file of zeros would read as a quiet period, not an empty selection.
