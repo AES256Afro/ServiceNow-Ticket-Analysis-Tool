@@ -20,19 +20,12 @@ def _md(text) -> str:
     return escape(text, links_only=True)
 
 
-def _pct(x: float) -> str:
-    return f'{x:.0%}'
-
-
 def _suggestions(items: list[dict], numbered: bool) -> str:
     out = []
     for i, s in enumerate(items, 1):
         src = f'**{_md(s["source"])}.** ' if s['source'] else ''
         out.append(f'{f"{i}." if numbered else "-"} {src}{_md(s["text"])}')
-        if s['keeps']:
-            out.append(f'    - Must keep: {_md(s["keeps"])}')
-        if s['guidance']:
-            out.append(f'    - Reference: {_md("; ".join(s["guidance"]))}')
+        out += [f'    - {name}: {_md(text)}' for name, text in F.details(s)]
     return '\n'.join(out)
 
 
@@ -61,10 +54,10 @@ def findings_report(ctx: ExportContext) -> str:
     m, real = with_placeholders(ctx.methodology(), _md)
     f = ctx.focus()
     rows = f.to_dict('records')
-    level = m['focus_level']
+    noun = F.level_noun(ctx.focus_by, len(rows))
     mac = len(ctx.mac)
     other = len(ctx.df) - mac
-    top = f'the top {len(rows)} {level}' if len(rows) != 1 else f'the top {level[:-1]}'
+    top = f'the top {len(rows)} {noun}' if len(rows) != 1 else f'the top {noun}'
     head = f"""# {EX.title(f'Mac helpdesk tickets: {top} to address', ctx.example_rules)}
 {EX.markdown_notice(ctx.example_rules)}
 - Data window: {m['data_window']} ({(ctx.end - ctx.start).days + 1} days)
@@ -74,19 +67,18 @@ def findings_report(ctx: ExportContext) -> str:
 - Generated: {m['generated']}
 """
     if not rows:
-        return checked(head + f'\nNo Mac {level} have at least {F.MIN_TICKETS} tickets in this window, so '
-                       'nothing is ranked.\n', ctx.asset_ids, real, WHAT)
+        return checked(head + f'\n{F.nothing_ranked(ctx.focus_by)}\n', ctx.asset_ids, real, WHAT)
     table = ['| # | Item | Tickets | Share of Mac tickets | Escalated | Repeat within 30 days | '
              f'Change, last {F.RECENT_DAYS} days |',
              '|---|---|---|---|---|---|---|']
     for r in rows:
-        table.append(f'| {r["rank"]} | {_md(F.item(r)).replace("|", "/")} | {r["tickets"]:,} | {_pct(r["share"])} | '
-                     f'{_pct(r["escalation_rate"])} | {_pct(r["repeat_share"])} | {F.signed_pct(r["growth"])} |')
-    held = f'The {level[:-1]} below holds' if len(rows) == 1 else f'The {len(rows)} {level} below hold'
+        table.append(f'| {r["rank"]} | {_md(F.item(r)).replace("|", "/")} | {r["tickets"]:,} | {F.pct(r["share"])} | '
+                     f'{F.pct(r["escalation_rate"])} | {F.pct(r["repeat_share"])} | {F.signed_pct(r["growth"])} |')
+    held = f'The {noun} below holds' if len(rows) == 1 else f'The {len(rows)} {noun} below hold'
     doc = f"""{head}
 ## Summary
 
-{held} {_pct(float(f['share'].sum()))} of Mac tickets in the window.
+{held} {F.pct(float(f['share'].sum()))} of Mac tickets in the window.
 
 {chr(10).join(table)}
 

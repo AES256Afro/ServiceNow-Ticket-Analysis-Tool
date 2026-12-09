@@ -49,12 +49,13 @@ def render():
     p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by,
                 baseline_days=release_impact.baseline_days())
     if p.empty:
-        state.no_match('Mac ' + F.LEVEL_LABELS[by].lower(),
-                       f'Focus ranks Mac {F.LEVEL_LABELS[by].lower()} with at least {F.MIN_TICKETS} tickets in '
+        state.no_match('Mac ' + F.LEVEL_NOUNS[by][1],
+                       f'Focus ranks Mac {F.LEVEL_NOUNS[by][1]} with at least {F.MIN_TICKETS} tickets in '
                        'the window.')
         st.stop()
     shown = p.head(top_n())
-    st.caption(f'The {len(shown)} shown hold {shown["share"].sum():.0%} of Mac tickets in the window.')
+    held = f'The {F.level_noun(by, 1)} shown holds' if len(shown) == 1 else f'The {len(shown)} shown hold'
+    st.caption(f'{held} {shown["share"].sum():.0%} of Mac tickets in the window.')
     # Focus is the first screen after loading, so the warning Overview gives is repeated here.
     state.unclassified_warning()
     if not rules.playbook:
@@ -67,7 +68,8 @@ def render():
         st.write(F.REFERENCE_NOTE)
     for r in shown.to_dict('records'):
         _card(r)
-    with st.expander(f'All {len(p)} ranked {F.LEVEL_LABELS[by].lower()}'):
+    with st.expander(f'All {len(p)} ranked {F.level_noun(by, len(p))}' if len(p) > 1
+                     else f'The one ranked {F.level_noun(by, 1)}'):
         cols = ['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'escalation_rate', 'repeat_share', 'growth',
                 'top_tag', 'top_tag_rate', 'release', 'release_excess']
         if by == 'theme':
@@ -79,11 +81,7 @@ def render():
 
 def _suggestion(s: dict) -> str:
     out = f'- **{state.md(s["source"])}.** {state.md(s["text"])}' if s['source'] else f'- {state.md(s["text"])}'
-    if s['keeps']:
-        out += f'\n    - **Must keep:** {state.md(s["keeps"])}'
-    if s['guidance']:
-        out += f'\n    - **Reference:** {state.md("; ".join(s["guidance"]))}'
-    return out
+    return out + ''.join(f'\n    - **{name}:** {state.md(text)}' for name, text in F.details(s))
 
 
 def _card(r: dict) -> None:
@@ -94,7 +92,7 @@ def _card(r: dict) -> None:
         if r['subtheme']:
             head.caption(state.md(r['theme']))
         score.metric('Score', f'{r["score"]:,.0f}', help='Weighted tickets; see "How problems are ranked".')
-        st.markdown(state.md(r['why'][:1].upper() + r['why'][1:]) + '.')
+        st.markdown(state.md(r['why']) + '.')
         if r['drivers']:
             st.caption('Largest sub-themes: ' + state.md(F.drivers_text(r['drivers'])))
         if actions:

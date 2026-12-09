@@ -286,7 +286,8 @@ def _user_path(m: re.Match) -> str:
     return m.expand(r'\1[USER_PATH]')
 
 
-# Patterns whose first group is a label or prefix worth keeping (the URL, "Serial:", "/Users/").
+# Replacements other than [NAME]: a kept first group (the URL, "Serial:", "/Users/"), or [SECRET] for a secret
+# matched whole.
 KEEP_PREFIX = {
     'url_userinfo': r'\1[URL_USER]@',
     'mount_userinfo': r'\1[URL_USER]@',
@@ -414,6 +415,7 @@ def _replay(text: str) -> tuple[str, list[tuple[int, int]]]:
     return cur, found
 
 
-def pii_in_text(text: str, patterns: dict = SCRUB_PATTERNS) -> dict[str, list[str]]:
+def pii_in_text(text: str) -> dict[str, list[str]]:
     # finditer, not findall: findall returns the capture group of patterns that have one, not the match.
-    return {name: [m.group(0) for m in pat.finditer(text)][:5] for name, pat in patterns.items() if pat.search(text)}
+    return {name: [m.group(0) for m in pat.finditer(text)][:5] for name, pat in SCRUB_PATTERNS.items()
+            if pat.search(text)}

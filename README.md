@@ -63,7 +63,7 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 | Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days (pick a pair to list its tickets), timeline for any asset. Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
 | Ticket explorer | Search and filter; shows platform, theme, sub-theme, basis, tags; full text of a selected row; CSV export scrubbed by default. |
 | Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, save as a new version. Spot-check mode for accuracy on real data. |
-| Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note. The Focus list in each uses the level and count set on the Focus screen. |
+| Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
 
 The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen except Rule
 tuning, whose previews and spot-checks use all loaded tickets.
@@ -143,8 +143,8 @@ low-information, growth, release excess or model lift) and a `suggest` text with
 `{tag_rate}` and `{release}`. A problem shows the first three actions and the first two checks it matches, in
 file order. A theme is also tested through its three largest sub-themes, where a repeated fix is not diluted,
 and a suggestion drawn from one is led by its name. Validation refuses unknown themes, sub-themes, tags,
-conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire, and a
-`min_tag_rate` outside 0 (exclusive) to 1. Without
+conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire. It also
+refuses a condition with an empty list of names and a `min_tag_rate` that is not above 0 and at most 1. Without
 `playbook.yaml` problems are ranked with no suggestions; Rule tuning's Raw YAML tab offers a starter file.
 Loading an earlier rules version that has no playbook into the draft keeps the current one.
 
@@ -202,8 +202,8 @@ what rules that do not fit the data look like.
   command around it, a password on the line after a label with no separator, mysql -pX, PIN and one-time codes,
   passphrases of several words (only the first word goes), or person names. A free-text export can still hold those,
   which is why the snapshot carries aggregates only.
-- The snapshot holds aggregates only. `build_snapshot` refuses to write a file that contains an email,
-  phone number, ticket number or asset ID, and a test checks it against every free-text value in the export.
+- The snapshot holds aggregates only. `build_snapshot` refuses to write a file in which any scrub pattern above
+  matches, or that holds a loaded asset ID, and a test checks it against every free-text value in the export.
   The check covers release, theme and tag names too, so a four-part version in a release name
   ("Jamf agent 10.4.2.1") reads as an IP address and blocks the snapshot; write it as "Jamf agent 10.4.2 build 1"
   or similar.

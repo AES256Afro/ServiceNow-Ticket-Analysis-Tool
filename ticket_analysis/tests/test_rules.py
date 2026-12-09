@@ -405,6 +405,34 @@ def test_failed_save_without_a_version_keeps_existing_files(tmp_path, package_ru
     assert not list(d.glob('.save-backup-*'))
 
 
+def test_failed_rollback_says_what_was_not_put_back(tmp_path, package_rules, monkeypatch):
+    import os
+    from ticket_analysis.pipeline import rules as R
+    d = tmp_path / 'rules'
+    save_rules(dict(package_rules.texts), d, 'v1')
+    calls, real = [], os.replace
+
+    def flaky(a, b):
+        calls.append(b)
+        if len(calls) == 3:
+            raise OSError(28, 'No space left on device')
+        real(a, b)
+
+    real_copy = R.shutil.copy2
+
+    def no_copy(src, dst, *a, **k):
+        # Archiving the old files works; putting them back into the rules folder does not.
+        if Path(dst).parent == d:
+            raise OSError(13, 'Permission denied')
+        return real_copy(src, dst, *a, **k)
+    monkeypatch.setattr(R.os, 'replace', flaky)
+    monkeypatch.setattr(R.shutil, 'copy2', no_copy)
+    with pytest.raises(RulesError, match=r'could not be put back \(copies of the old rule files are in .*v1\)'):
+        save_rules(dict(package_rules.texts), d, 'v2')
+    monkeypatch.undo()
+    assert (d / 'history' / 'v1' / 'themes.yaml').exists()
+
+
 def test_rollback_keeps_an_archive_another_save_made(tmp_path, package_rules, monkeypatch):
     from ticket_analysis.pipeline import rules as R
     d = tmp_path / 'rules'
@@ -528,7 +556,10 @@ def test_save_over_unreadable_themes_names_the_file(tmp_path):
     d = _copy_rules(tmp_path)
     texts = {p.stem: p.read_text() for p in d.glob('*.yaml')}
     (d / 'themes.yaml').write_text('- just\n- a list\n')
-    with pytest.raises(RulesError, match='themes.yaml in the rules folder cannot be read'):
+    with pytest.raises(RulesError, match='themes.yaml in the rules folder is not a mapping of settings'):
+        save_rules(texts, d, 'next-1')
+    (d / 'themes.yaml').write_text('version: [1\n')
+    with pytest.raises(RulesError, match=r'(?s)themes.yaml in the rules folder cannot be read \(.*line 2'):
         save_rules(texts, d, 'next-1')
 
 

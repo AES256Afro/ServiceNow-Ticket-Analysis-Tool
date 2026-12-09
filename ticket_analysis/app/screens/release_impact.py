@@ -23,7 +23,8 @@ def _default_date(cov: list) -> dt.date:
     for a, b in reversed(cov):
         if (b - a).days >= 90:
             return b - dt.timedelta(days=60)
-    return max(cov[0][0], cov[-1][1] - dt.timedelta(days=60))
+    a, b = cov[-1]
+    return max(a, b - dt.timedelta(days=60))
 
 
 def render():

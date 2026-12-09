@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 92
+Current category / sweep: bugs 85
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -245,6 +245,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 83 | 3 | 3 | 0 | no |
 | 2 | code quality | 91 | 13 | 13 | 0 | no |
 | 2 | bugs | 84 | 6 | 6 | 0 | no |
+| 2 | code quality | 92 | 11 | 11 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1609,6 +1610,21 @@ Review of the bugs 61 narrowing for holes it opened.
 - Not changed: playbook subtheme "Unspecified" is refused although Focus ranks Unspecified rows (a play cannot target the no-sub-theme group; recorded as a possible feature)
 - Checked clean: Monthly sheet with no Mac tickets, a window inside one month, whole-number counts, no other consumer; Release impact with a date in a gap, after a gap, and both guard texts; Repeat devices typed asset with lower case, tabs, a trailing " -", placeholders and a model alone; no caller left of followup_matrix(df), LoadReport.ok or TEXT_COLUMNS; convert-rules with no source version; rule saving twice, a history clash, a case-only clash, a failed save into a read-only folder, a save then every screen; Export screen drops built files after a rules save; Focus sub-theme ranking at top 30, ties, shipped playbook placeholders; privacy scrub on emails in URLs, mailto, %40, phones next to dates, serial labels, signatures, tokens, accounts and IPs (0 leaks in an evidence-snippet fuzz); check and count-check CLI paths; all four exports at both focus levels with --top 50
 - 1,059 tests pass; check PASS; lint clean
+
+### S2 code quality #92
+- The snapshot's Follow-up table ran theme names through the display labels and percent formatting: a theme named "share" showed as "Share" with its counts as 1200.0%. table() takes labelled=False for tables whose columns are rule names, used for Follow-up 30d. Test added (fails on the old code). The RESERVED_NAMES comment no longer calls "partial" a row label
+- Release impact's default custom date still fell in a gap when no file covered 90 days (the old formula was the fallback); it now stays inside the last file. Test case added (fails on the old code)
+- Focus wording was built in several copies and the bugs 84 singular fix reached only the findings report, through the "themes"[:-1] slicing code quality 87 had removed. focus.LEVEL_NOUNS and level_noun(by, n) give theme or themes, sub-theme or sub-themes; LEVEL_LABELS derives from them; the Focus screen caption and expander, the Export screen line and findings use them. One nothing_ranked(by) text serves the findings report and the snapshot. focus.pct is public and findings uses it instead of its copy. Test added for the Focus screen with one ranked theme (fails on the old code)
+- Focus: the comment on models equal to asset IDs claimed the code could tell an ID from a model and sat between the fleet comment and its line; reworded and moved
+- save_rules: a rollback that could not put a file back still said "it is still at version X". _restore now tries every file, returns the names it could not put back, keeps the archive in that case, and the error names those files and where the old copies are. The changelog is restored as UTF-8. Unreadable changelog.yaml or themes.yaml errors keep the YAML parser's line and column, and a themes.yaml that is not a mapping says so. Tests added (fail on the old code)
+- The "Must keep" and "Reference" lines of a suggestion were written out in four renderers; focus.details(s) gives them once. The workbook's action and check columns use F.split instead of filtering by kind again
+- README: the playbook validation sentence reads correctly and mentions empty condition lists; the snapshot refusal names every scrub pattern and loaded asset IDs; the Export row and the Export screen name the three files that carry the Focus list (the methodology note has none)
+- Rule tuning Spot-check escapes theme and sub-theme names in Markdown, as the explorer and Focus screen do
+- privacy.py: the KEEP_PREFIX comment covers the [SECRET] entries; pii_in_text's unused patterns argument removed
+- Focus screen: removed a capitalisation of "why" that never changed anything (it always starts with a number)
+- Export screen docstring says Screen 8, the spec's number
+- Checked clean: RESERVED_NAMES against every sheet with names as columns; mobile theme names never become columns; the bugs 84 checks, Rule tuning without st.stop, the keyed File box, the "(custom)" suffix; README Focus figures (86% and 40%) reproduce; Export build signature and drop logic; snapshot check speed; rules saving links, history sort and version carry-over
+- 1,062 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

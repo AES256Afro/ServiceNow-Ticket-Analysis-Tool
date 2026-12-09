@@ -190,11 +190,36 @@ def test_asset_id_in_the_model_field_is_not_a_model(analyzed, package_rules):
     findings_report(ExportContext.build(ids_only, info, package_rules))   # no asset ID, so no privacy refusal
 
 
+def test_focus_screen_reads_in_the_singular_for_one_ranked_theme(analyzed):
+    """A tag filter can leave one theme with enough tickets to rank."""
+    out, _ = analyzed
+    counts = out[out['platform'] == 'macOS'].explode('tags').groupby('tags')['theme'].nunique()
+    tag = counts[counts == 1].index[0]
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_function(app_screen, args=('focus', {'f_tag': [tag]}), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    if any('nothing is ranked' in i.value or 'at least' in i.value for i in at.info):
+        pytest.skip(f'tag {tag} leaves no theme with enough tickets')
+    assert any(c.value.startswith('The theme shown holds') for c in at.caption)
+    assert any(e.label == 'The one ranked theme' for e in at.expander)
+
+
 def test_findings_report_for_one_item_reads_in_the_singular(analyzed, package_rules):
     out, info = analyzed
     doc = findings_report(ExportContext.build(out, info, package_rules, focus_top=1))
     assert doc.startswith('# Mac helpdesk tickets: the top theme to address')
     assert '\nThe theme below holds ' in doc
+
+
+def test_snapshot_follow_up_table_shows_theme_names_as_written(analyzed, package_rules):
+    """A theme called like a column label (share) is a theme there: no "Share" header, no counts as percentages."""
+    out, info = analyzed
+    mac = out[out['platform'] == 'macOS']
+    renamed = out.assign(theme=out['theme'].replace(mac['theme'].value_counts().index[0], 'share'))
+    html = build_snapshot(ExportContext.build(renamed, info, package_rules))
+    follow = html.split('Which theme follows which within 30 days', 1)[1].split('</table>', 1)[0]
+    assert '<th scope="col">share</th>' in follow and '%' not in follow
 
 
 def test_playbook_messages_name_the_play(package_rules):

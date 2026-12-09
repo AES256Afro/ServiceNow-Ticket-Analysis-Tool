@@ -53,12 +53,14 @@ def fmt(v) -> str:
     return esc(v)
 
 
-def table(df: pd.DataFrame, caption: str = '') -> str:
+def table(df: pd.DataFrame, caption: str = '', labelled: bool = True) -> str:
+    """labelled=False for a table whose columns are names from the rules (a theme per column): a theme called
+    "share" must not be shown as "Share" with its counts as percentages."""
     if df is None or df.empty:
         return f'<p class="muted">No data for {esc(caption) or "this table"}.</p>'
     # No row limit: these are aggregates, and a cut weekly table dropped the latest weeks its chart showed.
-    pct_cols = [c for c in df.columns if c in PERCENT]
-    head = ''.join(f'<th scope="col">{esc(label(str(c)))}</th>' for c in df.columns)
+    pct_cols = [c for c in df.columns if c in PERCENT] if labelled else []
+    head = ''.join(f'<th scope="col">{esc(label(str(c)) if labelled else str(c))}</th>' for c in df.columns)
     rows = []
     for _, r in df.iterrows():
         cells = []
@@ -66,7 +68,7 @@ def table(df: pd.DataFrame, caption: str = '') -> str:
             v = r[c]
             if c in pct_cols and isinstance(v, numbers.Real) and v == v:
                 cells.append(f'<td class="num">{v:.1%}</td>')
-            elif c == 'pct_change' and isinstance(v, numbers.Real) and v == v:
+            elif labelled and c == 'pct_change' and isinstance(v, numbers.Real) and v == v:
                 cells.append(f'<td class="num">{v:+.1f}%</td>')
             elif isinstance(v, (bool, np.bool_)):
                 cells.append(f'<td>{"yes" if v else ""}</td>')
@@ -188,8 +190,7 @@ def _focus_item(r: dict) -> str:
             return ''
         rows = []
         for s in items:
-            extra = ''.join(f'<li><b>{name}:</b> {esc(text)}</li>' for name, text in
-                            (('Must keep', s['keeps']), ('Reference', '; '.join(s['guidance']))) if text)
+            extra = ''.join(f'<li><b>{name}:</b> {esc(text)}</li>' for name, text in F.details(s))
             src = f'<b>{esc(s["source"])}.</b> ' if s['source'] else ''
             rows.append(f'<li>{src}{esc(s["text"])}{f"<ul>{extra}</ul>" if extra else ""}</li>')
         return f'<p><b>{title}</b></p><ul>{"".join(rows)}</ul>'
@@ -242,8 +243,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     focus_items = ''.join(_focus_item(r) for r in ctx.focus().to_dict('records'))
     focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])} '
              f'{esc(meth["focus_plays"])} {esc(F.REFERENCE_NOTE)}</p>' if focus_items
-             else f'<p class="muted">No Mac {esc(meth["focus_level"])} have at least {F.MIN_TICKETS} tickets in the '
-                  'window, so nothing is ranked.</p>')
+             else f'<p class="muted">{esc(F.nothing_ranked(ctx.focus_by))}</p>')
 
     rel_detail = []
     bt = tables['Release by theme']
@@ -289,7 +289,7 @@ days used); after phase {esc(meth['release_after_days'])} business days. Ranked 
 {table(tables['Tickets per asset'], 'Tickets per Mac asset')}
 <h3>Which theme follows which within 30 days</h3>
 <p class="muted">Rows: theme of a ticket. Columns: theme of the same asset's next ticket within 30 days.</p>
-{table(tables['Follow-up 30d'])}
+{table(tables['Follow-up 30d'], labelled=False)}
 
 <h2 id="method">Methodology</h2>
 <div class="card">

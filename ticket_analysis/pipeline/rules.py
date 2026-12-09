@@ -128,8 +128,8 @@ MAX_ROLLOUT_DAYS = 260
 # whether or not it is cleaned for tagging.
 TEXT_FIELDS = ('Short description', 'Description', 'Close notes', 'Work notes', 'Additional comments')
 DEFAULT_TAG_FIELDS = ('Close notes', 'Work notes', 'Additional comments')
-# Row-label columns of the export sheets that have a column per theme (Monthly by theme, Follow-up 30d) or per tag
-# (Tag matrix): a theme or tag with that name would overwrite the column or stop the export.
+# The other columns of the workbook sheets that have a column per theme (Monthly by theme, Follow-up 30d) or per
+# tag (Tag matrix): a theme or tag with one of these names would overwrite that column or stop the export.
 RESERVED_NAMES = {'theme': ('month', 'partial', 'from'), 'tag': ('theme',)}
 
 
@@ -503,17 +503,17 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     try:
         log = (yaml.safe_load(old_log) if old_log is not None else None) or []
     except (yaml.YAMLError, RecursionError) as e:
-        raise RulesError(f'changelog.yaml cannot be read ({type(e).__name__}); fix or move it first') from None
+        raise RulesError(f'changelog.yaml cannot be read ({e}); fix or move it first') from None
     if not isinstance(log, list):
         raise RulesError('changelog.yaml is not a list of entries; fix or move it first')
     old_version = None
     if (dest / 'themes.yaml').exists():
         try:
             current = yaml.safe_load(_read_rule_file(dest / 'themes.yaml'))
-        except (yaml.YAMLError, RecursionError):
-            current = None
+        except (yaml.YAMLError, RecursionError) as e:
+            raise RulesError(f'themes.yaml in the rules folder cannot be read ({e}); fix or move it first') from None
         if not isinstance(current, dict):
-            raise RulesError('themes.yaml in the rules folder cannot be read; fix or move it first')
+            raise RulesError('themes.yaml in the rules folder is not a mapping of settings; fix or move it first')
         old_version = str(current.get('version'))
         if not VERSION_RE.fullmatch(old_version):
             raise RulesError(f'current version {old_version!r} cannot name a history folder; fix themes.yaml first')
@@ -573,9 +573,13 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
     except OSError as e:
         for tmp, _, _ in temps:
             tmp.unlink(missing_ok=True)
-        _restore(dest, backup, changed, old_log, remove_backup=made_archive or bool(backup and not archive))
-        raise RulesError(f'could not write the rules folder ({e.strerror or e}); '
-                         + (f'it is still at version {old_version}' if old_version else 'nothing was changed')) from None
+        failed = _restore(dest, backup, changed, old_log, remove_backup=made_archive or bool(backup and not archive))
+        if failed:
+            kept = f' (copies of the old rule files are in {backup})' if backup else ''
+            left = f'{", ".join(failed)} could not be put back{kept}'
+        else:
+            left = f'it is still at version {old_version}' if old_version else 'nothing was changed'
+        raise RulesError(f'could not write the rules folder ({e.strerror or e}); {left}') from None
     if backup and not archive:
         shutil.rmtree(backup, ignore_errors=True)
     return new_rules
@@ -618,16 +622,18 @@ def _mode_for(path: Path) -> int:
         return 0o644
 
 
-def _restore(dest: Path, backup: Path | None, changed: list[str], old_log: str | None, remove_backup) -> None:
-    """Undo a failed save: only the files it replaced or removed, from the copies taken before them."""
-    try:
-        for name in changed:
-            live = _write_target(dest / name)
+def _restore(dest: Path, backup: Path | None, changed: list[str], old_log: str | None, remove_backup) -> list[str]:
+    """Undo a failed save: only the files it replaced or removed, from the copies taken before them. Returns the
+    names it could not put back."""
+    failed = []
+    for name in changed:
+        live = _write_target(dest / name)
+        try:
             if name == 'changelog.yaml':
                 if old_log is None:
                     live.unlink(missing_ok=True)
                 else:
-                    live.write_text(old_log)
+                    live.write_text(old_log, encoding='utf-8')
                 continue
             # The backup is complete before any file changes; a name it lacks was new in this save.
             saved = backup / name if backup else None
@@ -635,11 +641,13 @@ def _restore(dest: Path, backup: Path | None, changed: list[str], old_log: str |
                 shutil.copy2(saved, live)
             else:
                 live.unlink(missing_ok=True)
-        # Only a folder this save made: a history folder that already existed belongs to another save.
-        if remove_backup and backup and backup.exists():
-            shutil.rmtree(backup)
-    except OSError:
-        pass
+        except OSError:
+            failed.append(name)
+    # Only a folder this save made: a history folder that already existed belongs to another save. Kept when a
+    # file could not be put back, since it then holds the only copy of the old one.
+    if remove_backup and backup and backup.exists() and not failed:
+        shutil.rmtree(backup, ignore_errors=True)
+    return failed
 
 
 def history_texts(dest: str | Path, version: str) -> dict[str, str]:

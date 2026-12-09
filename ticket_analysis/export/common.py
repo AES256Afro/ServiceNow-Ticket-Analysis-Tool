@@ -199,11 +199,12 @@ class ExportContext:
         kb_counts = kb.groupby('article')['tickets'].sum().sort_values(ascending=False).reset_index() if len(kb) else kb
         focus = self.focus()
 
-        def lines(kind):
-            return focus['suggestions'].map(lambda ss: '\n'.join(F.as_text(s) for s in ss if s['kind'] == kind))
+        by_kind = focus['suggestions'].map(F.split)
+
+        def lines(i):
+            return by_kind.map(lambda kinds: '\n'.join(F.as_text(s) for s in kinds[i]))
         focus = focus[['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'why']].assign(
-            largest_subthemes=focus['drivers'].map(F.drivers_text),
-            actions=lines('action'), checks=lines('check'))
+            largest_subthemes=focus['drivers'].map(F.drivers_text), actions=lines(0), checks=lines(1))
         if self.focus_by == 'theme':
             focus = focus.drop(columns='subtheme')
         else:
@@ -246,7 +247,7 @@ class ExportContext:
             # all loaded data, so a gap before the window can still shorten a baseline.
             'data_gaps': [f'{a} to {b}' for a, b in gaps(self.data_range or [])] or ['none'],
             'repeat_30d': M.REPEAT_DEFINITION,
-            'focus_level': F.LEVEL_LABELS[self.focus_by].lower(),
+            'focus_level': F.LEVEL_NOUNS[self.focus_by][1],
             'focus_score': F.SCORE_NOTE,
             'focus_plays': F.PLAYS_NOTE,
             'playbook_plays': len((self.rules.playbook or {}).get('plays') or []),

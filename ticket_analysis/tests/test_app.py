@@ -732,6 +732,8 @@ def test_default_custom_date_is_inside_a_file_with_room_for_a_baseline():
     # The last file covers six weeks: counted back from its end, the date would fall in the gap.
     assert _default_date([(d(2031, 1, 6), d(2031, 4, 30)), (d(2031, 11, 20), d(2031, 12, 31))]) == d(2031, 3, 1)
     assert _default_date([(d(2031, 11, 20), d(2031, 12, 31))]) == d(2031, 11, 20)
+    # No file long enough: still inside the last one, never in the gap before it.
+    assert _default_date([(d(2031, 1, 6), d(2031, 3, 20)), (d(2031, 5, 1), d(2031, 6, 10))]) == d(2031, 5, 1)
 
 
 def test_custom_label_matching_a_configured_release_keeps_both():

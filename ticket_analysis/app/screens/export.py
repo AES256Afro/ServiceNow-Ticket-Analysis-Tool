@@ -1,4 +1,4 @@
-"""Screen 9: workbook, aggregates-only snapshot, findings report and methodology note."""
+"""Screen 8: workbook, aggregates-only snapshot, findings report and methodology note."""
 from __future__ import annotations
 
 import streamlit as st
@@ -33,8 +33,9 @@ def render():
                               example_rules=state.example_rules())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
-             f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in each file is the top '
-             f'{ctx.focus_top} {F.LEVEL_LABELS[ctx.focus_by].lower()}, as set on the Focus screen.')
+             f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in the findings report, '
+             f'workbook and snapshot is the top {ctx.focus_top} {F.level_noun(ctx.focus_by, ctx.focus_top)}, as set '
+             'on the Focus screen.')
     if not len(ctx.df):
         # The CLI refuses the same case; a file of zeros would read as a quiet period, not an empty selection.
         st.info('No tickets in this window and these filters, so there is nothing to export. Widen the window or '

@@ -34,7 +34,8 @@ MAX_CHECKS = 2
 DRIVERS = 3
 LEVELS = ('theme', 'subtheme')
 DEFAULT_LEVEL = 'theme'
-LEVEL_LABELS = {'theme': 'Themes', 'subtheme': 'Sub-themes'}
+LEVEL_NOUNS = {'theme': ('theme', 'themes'), 'subtheme': ('sub-theme', 'sub-themes')}
+LEVEL_LABELS = {k: many.capitalize() for k, (_, many) in LEVEL_NOUNS.items()}
 KINDS = ('action', 'check')
 
 SCORE_NOTE = ('Score = tickets in the window × (1 + escalation rate) × (1 + 30-day repeat share) × growth factor. '
@@ -149,12 +150,13 @@ def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None =
     start = mac['Created'].min().date()
     growth = _growth(all_mac, end, ranges, keys)
     links = _release_links(all_mac, releases or [], start, end, ranges, baseline_days, window_days, keys)
+    # An Asset cell with no " - " part is both the asset ID and the model (load.split_asset), and nothing tells
+    # which. It never counts as a model: an ID names one device, and the cell is a loaded asset ID, which the
+    # export check refuses.
+    mac = mac.assign(model=mac['model'].where(mac['model'].str.upper() != mac['asset_id'], ''))
     # A fleet that is mostly one model puts most of every problem on it; only a share well above the model's
     # share of all Mac tickets points at the hardware. Both shares count tickets with no model in the
     # denominator, as the text says "of all Mac tickets".
-    # An Asset cell with no " - " part gives the cell as the model too (load.split_asset). When that is the
-    # asset ID it names one device, not hardware, and an asset ID in the reasons would block the exports.
-    mac = mac.assign(model=mac['model'].where(mac['model'].str.upper() != mac['asset_id'], ''))
     fleet = mac['model'].value_counts(normalize=True)
     rows = []
     for key, g in mac.groupby(keys, sort=False):
@@ -204,8 +206,18 @@ def item(r: dict) -> str:
     return r['subtheme'] or r['theme']
 
 
-def _pct(x: float) -> str:
+def pct(x: float) -> str:
     return f'{x:.0%}'
+
+
+def level_noun(by: str, n: int) -> str:
+    """The level's noun for n items: theme or themes, sub-theme or sub-themes."""
+    one, many = LEVEL_NOUNS[by]
+    return one if n == 1 else many
+
+
+def nothing_ranked(by: str) -> str:
+    return f'No Mac {LEVEL_NOUNS[by][1]} have at least {MIN_TICKETS} tickets in the window, so nothing is ranked.'
 
 
 def signed_pct(x: float | None) -> str:
@@ -219,26 +231,26 @@ def drivers_text(drivers: list[dict]) -> str:
     Counts carry a thousands separator: "Microsoft 365 1296" reads to the export privacy check as a phone number
     and the snapshot and findings report would be refused.
     """
-    return ', '.join(f'{d["subtheme"]} {d["tickets"]:,} ({_pct(d["share"])})' for d in drivers)
+    return ', '.join(f'{d["subtheme"]} {d["tickets"]:,} ({pct(d["share"])})' for d in drivers)
 
 
 def why(r: dict) -> str:
     """The reasons behind a problem's rank, in plain words."""
-    parts = [f'{r["tickets"]:,} tickets ({_pct(r["share"])} of Mac tickets)']
+    parts = [f'{r["tickets"]:,} tickets ({pct(r["share"])} of Mac tickets)']
     if r['growth'] is not None and abs(r['growth']) >= 0.15:
-        parts.append(f'{"up" if r["growth"] > 0 else "down"} {_pct(abs(r["growth"]))} in the last {RECENT_DAYS} days')
+        parts.append(f'{"up" if r["growth"] > 0 else "down"} {pct(abs(r["growth"]))} in the last {RECENT_DAYS} days')
     if r['escalation_rate'] >= 0.5:
-        parts.append(f'{_pct(r["escalation_rate"])} escalated')
+        parts.append(f'{pct(r["escalation_rate"])} escalated')
     if r['repeat_share'] >= 0.2:
-        parts.append(f'{_pct(r["repeat_share"])} on a device with another ticket in 30 days')
+        parts.append(f'{pct(r["repeat_share"])} on a device with another ticket in 30 days')
     if r['release']:
         parts.append(f'+{r["release_excess"]:,} during {r["release"]}')
     if r['top_tag'] and r['top_tag_rate'] >= DEFAULT_TAG_RATE:
-        parts.append(f'{_pct(r["top_tag_rate"])} resolved with {r["top_tag"]}')
+        parts.append(f'{pct(r["top_tag_rate"])} resolved with {r["top_tag"]}')
     if r['model_lift'] >= 1.5:
-        parts.append(f'{_pct(r["model_share"])} on {r["model"]} ({_pct(r["model_fleet_share"])} of all Mac tickets)')
+        parts.append(f'{pct(r["model_share"])} on {r["model"]} ({pct(r["model_fleet_share"])} of all Mac tickets)')
     if r['low_info_share'] >= 0.2:
-        parts.append(f'{_pct(r["low_info_share"])} closed without a usable note')
+        parts.append(f'{pct(r["low_info_share"])} closed without a usable note')
     return '; '.join(parts)
 
 
@@ -271,13 +283,13 @@ def fill(text: str, r: dict, tag: str) -> str:
     tag = tag or r['top_tag']
     values = {
         'tickets': f'{r["tickets"]:,}', 'item': item(r), 'theme': r['theme'], 'subtheme': r['subtheme'], 'tag': tag,
-        'tag_rate': _pct(r['tag_rates'].get(tag, 0.0)),
-        'escalation_rate': _pct(r['escalation_rate']), 'repeat_share': _pct(r['repeat_share']),
-        'reopen_rate': _pct(r['reopen_rate']), 'low_info_share': _pct(r['low_info_share']),
+        'tag_rate': pct(r['tag_rates'].get(tag, 0.0)),
+        'escalation_rate': pct(r['escalation_rate']), 'repeat_share': pct(r['repeat_share']),
+        'reopen_rate': pct(r['reopen_rate']), 'low_info_share': pct(r['low_info_share']),
         'growth': signed_pct(r['growth']),
         'release': r['release'], 'release_excess': f'{r["release_excess"]:,}',
-        'model': r['model'], 'model_share': _pct(r['model_share']),
-        'model_fleet_share': _pct(r['model_fleet_share']), 'kb': r['kb'],
+        'model': r['model'], 'model_share': pct(r['model_share']),
+        'model_fleet_share': pct(r['model_fleet_share']), 'kb': r['kb'],
     }
     return PLACEHOLDER_RE.sub(lambda m: values.get(m.group(1), m.group(0)), ' '.join(str(text).split()))
 
@@ -319,14 +331,15 @@ def lead(s: dict) -> str:
     return f'{s["source"]}. {s["text"]}' if s['source'] else s['text']
 
 
+def details(s: dict) -> list[tuple[str, str]]:
+    """A suggestion's extra lines as (label, text), the empty ones left out."""
+    return [(name, text) for name, text in (('Must keep', s['keeps']), ('Reference', '; '.join(s['guidance'])))
+            if text]
+
+
 def as_text(s: dict) -> str:
     """One suggestion on one line, for a spreadsheet cell."""
-    parts = [lead(s)]
-    if s['keeps']:
-        parts.append(f'Must keep: {s["keeps"]}')
-    if s['guidance']:
-        parts.append(f'Reference: {"; ".join(s["guidance"])}')
-    return ' '.join(parts)
+    return ' '.join([lead(s)] + [f'{name}: {text}' for name, text in details(s)])
 
 
 def split(sugg: list[dict]) -> tuple[list[dict], list[dict]]:

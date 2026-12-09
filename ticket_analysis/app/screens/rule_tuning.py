@@ -253,7 +253,7 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
             with st.container(border=True):
                 a, b = st.columns([3, 1])
                 a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}'
-                           f'  \n→ **{r["theme"]}** / {r["subtheme"]} ({r["theme_basis"]})')
+                           f'  \n→ **{state.md(r["theme"])}** / {state.md(r["subtheme"])} ({r["theme_basis"]})')
                 with a.expander('Description and close notes'):
                     st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
                 marks[idx] = b.radio('Mark', ['unmarked', 'right', 'wrong'],
