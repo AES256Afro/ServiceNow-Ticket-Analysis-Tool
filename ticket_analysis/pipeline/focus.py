@@ -263,6 +263,14 @@ def suggestions_note(playbook: dict | None) -> str:
             f'{PLAYS_NOTE}')
 
 
+def release_note(baseline_days: int) -> str:
+    """How an item is linked to a release, in the words the evidence line and the release play use."""
+    return (f'Release: an item is linked to a release when its tickets during the rollout exceed, by '
+            f'{MIN_RELEASE_EXCESS} or more, what the rate of the {baseline_days} business days before predicts '
+            f'(excess tickets, methodology step 6). The evidence line names the release from '
+            f'{EVIDENCE_RELEASE_EXCESS}.')
+
+
 def signed_pct(x: float | None) -> str:
     """A growth figure as +40% or -12%; blank when there is none."""
     return '' if x is None else f'{x:+.0%}'
@@ -302,7 +310,7 @@ def why(r: dict) -> str:
     if r['repeat_share'] >= 0.2:
         parts.append(f'{pct(r["repeat_share"])} on a Mac that had another ticket in the 30 days before')
     if r['release'] and r['release_excess'] >= EVIDENCE_RELEASE_EXCESS:
-        parts.append(f'{r["release_excess"]:,} more than the baseline during {r["release"]}')
+        parts.append(f'{r["release_excess"]:,} more tickets than expected during the {r["release"]} rollout')
     if r['top_tag'] and r['top_tag_rate'] >= DEFAULT_TAG_RATE:
         # A tag records a cause, a fix or a status, so the line says only that tickets carry it.
         parts.append(f'{pct(r["top_tag_rate"])} tagged {r["top_tag"].replace("_", " ")}')

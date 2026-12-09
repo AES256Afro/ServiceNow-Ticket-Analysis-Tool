@@ -105,7 +105,7 @@ class ExportContext:
     after_days: int | None = None     # None: the same length as the baseline
     filters: list[str] = field(default_factory=list)
     data_range: list | None = None    # (first, last) day pairs the loaded exports cover, all platforms
-    generated: str = field(default_factory=lambda: dt.datetime.now().isoformat(timespec='seconds'))
+    generated: str = field(default_factory=lambda: f'{dt.datetime.now():%Y-%m-%d %H:%M}')
     asset_ids: set[str] = field(default_factory=set)   # every loaded ID, for the snapshot's last check
     focus_by: str = F.DEFAULT_LEVEL   # 'theme' or 'subtheme': what the Focus list ranks
     focus_top: int = F.TOP
@@ -215,8 +215,8 @@ class ExportContext:
             ('Tickets', stats['tickets']), ('Mac tickets', stats['mac_tickets']),
             ('Unique Mac assets', stats['unique_mac_assets']), ('Mobile tickets', stats['mobile_tickets']),
             *[(f'Mobile: {k}', v) for k, v in sorted(stats['mobile_by_device'].items())],
-            ('Windows tickets', stats['windows_tickets']), ('Share escalated', stats['escalated_share']),
-            ('Tickets with no usable close note', stats['low_info_tickets']),
+            ('Windows tickets', stats['windows_tickets']), ('Escalated (all platforms)', stats['escalated_share']),
+            ('No usable close note (all platforms)', stats['low_info_tickets']),
         ], columns=['measure', 'value'])
         mob = df[df['platform'] == 'mobile']
         subthemes = mac.groupby(['theme', 'subtheme']).size().rename('tickets').reset_index() \
@@ -289,6 +289,8 @@ class ExportContext:
             # all loaded data, so a gap before the window can still shorten a baseline.
             'data_gaps': [f'{a} to {b}' for a, b in gaps(self.data_range or [])] or ['none'],
             'repeat_30d': M.REPEAT_DEFINITION,
+            'escalated': M.ESCALATION_DEFINITION,
+            'release_link': F.release_note(self.baseline_days),
             'focus_level': F.LEVEL_NOUNS[self.focus_by][1],
             'focus_score': F.SCORE_NOTE,
             'focus_suggestions': F.suggestions_note(self.rules.playbook),

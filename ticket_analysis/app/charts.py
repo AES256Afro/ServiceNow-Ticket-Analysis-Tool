@@ -40,15 +40,17 @@ def wrap(label: str, width: int = 30) -> str:
 
 
 def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: str = '{:,.0f}',
-         diverging: bool = False) -> go.Figure:
+         diverging: bool = False, show=None) -> go.Figure:
     """Horizontal bars, largest at the top. diverging=True colours rises and falls apart; the signed
-    labels still carry the meaning for anyone who cannot tell the colours apart."""
+    labels still carry the meaning for anyone who cannot tell the colours apart. show turns a name into the
+    axis label; the click still sends the name."""
     d = df.sort_values(value, ascending=True)
     names = d[label].astype(str)
     colors = [MARK if v > 0 else FALL for v in d[value]] if diverging else BAR
-    fig = go.Figure(go.Bar(x=d[value], y=[wrap(n) for n in names], orientation='h', marker_color=colors,
+    shown = [show(n) for n in names] if show else list(names)
+    fig = go.Figure(go.Bar(x=d[value], y=[wrap(n) for n in shown], orientation='h', marker_color=colors,
                            text=[text_fmt.format(v) for v in d[value]], textposition='outside', cliponaxis=False,
-                           customdata=names, hovertemplate='%{customdata}: %{x}<extra></extra>'))
+                           customdata=names, hovertext=shown, hovertemplate='%{hovertext}: %{x}<extra></extra>'))
     fig.update_layout(title=title)
     # Every bar carries its value, so axis numbers only add clutter (they rotate in narrow columns).
     fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=True, zerolinecolor=ZERO_LINE)

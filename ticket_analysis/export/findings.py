@@ -91,7 +91,7 @@ def findings_report(ctx: ExportContext) -> str:
     days = (ctx.end - ctx.start).days + 1
     head = f"""# {EX.title(title, ctx.example_rules)}
 {EX.markdown_notice(ctx.example_rules)}
-- Data window: {m['data_window']} ({days} day{'s' if days != 1 else ''})
+- Analysis window: {m['data_window']} ({days} day{'s' if days != 1 else ''})
 - Tickets: {mac:,} Mac tickets in the window ({other:,} mobile and Windows tickets in the same window are out of scope)
 - Rules version: {m['rules_version']}
 - Filters applied: {_md('; '.join(m['filters']))}
@@ -132,12 +132,14 @@ that may be producing the tickets. It is not a finding until someone has looked.
 - Ranking: {m['focus_score']}
 - Worked example: {_md(F.score_example(rows[0]))}
 - {m['focus_suggestions']}
-{refs}- Classification, tags and repeat counts are described in the methodology note (Export screen, or the
-  methodology command).
+- {m['escalated']}.
+- {m['release_link']}
+{refs}- Classification, tags and repeat counts are described in the methodology note sent with this report.
 
 ## Before acting
 
-- Open each item's tickets in the app and read a sample: a rule can match for the wrong reason.
+- On the Focus screen, click Open tickets under each item and read a sample: a rule can match for the wrong
+  reason.
 - Treat every proposal as a starting point. Whoever owns the control decides whether the change is acceptable.
 - This report holds aggregates only: no ticket text, incident numbers or asset IDs.
 """

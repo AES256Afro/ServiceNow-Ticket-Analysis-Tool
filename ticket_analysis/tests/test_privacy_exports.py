@@ -15,6 +15,7 @@ from ticket_analysis.export.common import ExportContext, safe_filters
 from ticket_analysis.export.methodology import methodology_note
 from ticket_analysis.export.static_html import SnapshotPrivacyError, build_snapshot, check_snapshot
 from ticket_analysis.export.workbook import build_workbook
+from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.privacy import (ASSET_ID, FREE_TEXT_COLUMNS, PII_PATTERNS, pii_hits, pii_in_text, scrub,
                                               scrub_frame)
 from ticket_analysis.pipeline.rules import rules_from_texts, set_version
@@ -261,7 +262,7 @@ def test_export_uses_after_days(analyzed, package_rules):
 def test_snapshot_states_after_days(analyzed, package_rules):
     out, info = analyzed
     doc = build_snapshot(ExportContext.build(out, info, package_rules, baseline_days=30, after_days=12))
-    assert 'The after phase is the 12 business days after the window' in ' '.join(doc.split())
+    assert 'The after phase is the 12 business days after the rollout' in ' '.join(doc.split())
     # The release table shows the baseline days actually used; the methodology line counts distinct templates.
     assert '>Baseline days</th>' in doc and 'template lines found)' in doc
 
@@ -310,7 +311,7 @@ def test_methodology_mentions_ignore_patterns(ctx, example_rules):
 
 
 def test_methodology_defines_repeat_share(ctx):
-    assert 'Repeat share' in methodology_note(ctx)
+    assert 'Repeats (30 days before): ' + M.REPEAT_DEFINITION in ' '.join(methodology_note(ctx).split())
 
 
 def test_snapshot_and_workbook_define_repeat_share(ctx):
@@ -955,3 +956,28 @@ def test_scrub_skips_only_patterns_that_cannot_match(raw):
             for m in P.SCRUB_PATTERNS[name].finditer(flat):
                 assert needs(m.group(0)), (name, m.group(0))
         assert P.scrub(t) == every_pattern(t), t
+
+
+def test_methodology_defines_escalated_and_says_analysis_window(ctx):
+    note = methodology_note(ctx)
+    flat = ' '.join(note.split())
+    assert M.ESCALATION_DEFINITION + '.' in flat
+    assert '- Analysis window: ' in note and 'Data window' not in note
+    assert 'category_map' not in note and 'regex' not in note and 'repeat_share' not in note
+    # Generated reads as a date and a time, not an ISO stamp with a T in it.
+    import re
+    assert re.fullmatch(r'\d{4}-\d{2}-\d{2} \d{2}:\d{2}', ctx.generated)
+
+
+def test_snapshot_names_rollout_tags_and_matched_by_in_words(ctx):
+    doc = build_snapshot(ctx)
+    flat = ' '.join(doc.split())
+    assert 'Releases are measured on all loaded tickets, not only this report\'s analysis window' in flat
+    assert '>Rollout days</th>' in doc and '>Rollout tickets</th>' in doc and 'Window tickets' not in doc
+    assert 'analysis window' in flat and 'data window' not in flat
+    assert '>Keyword in short description</th>' in doc and '>keyword-short</th>' not in doc
+    tags = ctx.aggregate_tables()['Tag rates']['tag']
+    snake = [t for t in tags.unique() if '_' in t]
+    assert snake and not any(f'<td>{t}</td>' in doc for t in snake)
+    assert any(f'<td>{t.replace("_", " ")}</td>' in doc for t in snake)
+    assert '>Escalated (all platforms)</span>' in doc

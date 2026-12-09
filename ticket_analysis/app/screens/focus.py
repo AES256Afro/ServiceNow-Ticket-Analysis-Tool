@@ -6,6 +6,7 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
+from ... import labels as L
 from ...pipeline import actions as A
 from ...pipeline import focus as F
 from .. import state
@@ -86,16 +87,14 @@ def render():
     # Focus is the first screen after loading, so the warning Overview gives is repeated here.
     state.unclassified_warning()
     if not rules.playbook:
-        st.info(F.NO_PLAYBOOK + ' Add one in Rule tuning (Raw YAML, file playbook) or copy the shipped '
-                'ticket_analysis/rules/playbook.yaml.')
+        st.info(F.NO_PLAYBOOK + ' To add one: open Rule tuning, tab Raw YAML, choose the file playbook, write or '
+                'paste the plays (the shipped ticket_analysis/rules/playbook.yaml shows the format), click Apply YAML '
+                'to draft, then Save rules.')
     with st.expander(f'How {F.LEVEL_NOUNS[by][1]} are ranked'
                      + (' and where suggestions come from' if rules.playbook else '')):
         st.write(F.SCORE_NOTE)
         st.write('For example, ' + F.score_example(p.iloc[0].to_dict()))
-        st.write(f'A release is linked when a {F.level_noun(by, 1)} had at least {F.MIN_RELEASE_EXCESS} more tickets '
-                 'during the rollout than its baseline predicts. The baseline is the '
-                 f'{release_impact.baseline_days()} business days before the rollout, set on Release impact. '
-                 f'The evidence line names the release from {F.EVIDENCE_RELEASE_EXCESS} extra tickets.')
+        st.write(F.release_note(release_impact.baseline_days()) + ' The baseline length is set on Release impact.')
         if rules.playbook:
             st.write(F.suggestions_note(rules.playbook) + ' Edit or add plays in Rule tuning; they are versioned '
                      'with the other rule files.')
@@ -126,7 +125,8 @@ def render():
             cols.remove('subtheme')
         # None (no growth figure) as a missing number, so the column still formats as a percent.
         # Rank and name stay in view while the dozen measures scroll sideways on a narrow pane.
-        state.drill_table(p[cols].assign(growth=pd.to_numeric(p['growth'])), 'fo_all_tbl', by,
+        state.drill_table(p[cols].assign(growth=pd.to_numeric(p['growth']), top_tag=p['top_tag'].map(L.tag_name)),
+                          'fo_all_tbl', by,
                           row_fields=('theme',), pinned=('rank', 'theme', 'subtheme'))
 
 

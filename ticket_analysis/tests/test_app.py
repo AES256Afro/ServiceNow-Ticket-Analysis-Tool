@@ -24,7 +24,7 @@ def test_release_screen_reproduces_reference_alpha():
     at.run()
     vals = {m.label: m.value for m in at.metric}
     assert vals['Change vs baseline'] == '+26.4%'
-    assert vals['Excess tickets in window'] == '+47'
+    assert vals['Excess tickets during rollout'] == '+47'
 
 
 def test_rule_preview_shows_moves():
@@ -186,10 +186,10 @@ def test_release_switch_uses_each_release_window(reference):
         at.selectbox[0].select(name)
         at.run()
         assert not at.exception, [e.value for e in at.exception]
-        win = next(n for n in at.number_input if n.label == 'Window business days')
+        win = next(n for n in at.number_input if n.label == 'Rollout business days')
         assert win.value == want[name]['business_days']
         vals = {m.label: m.value for m in at.metric}
-        assert vals['Excess tickets in window'] == f"{want[name]['excess_tickets']:+,}"
+        assert vals['Excess tickets during rollout'] == f"{want[name]['excess_tickets']:+,}"
 
 
 def test_clear_cache_forgets_data_in_one_click(tmp_path, monkeypatch):
@@ -210,7 +210,7 @@ def test_clear_cache_forgets_data_in_one_click(tmp_path, monkeypatch):
 def test_no_match_lists_filters_and_offers_reset():
     at = AppTest.from_function(app_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=APP_TIMEOUT)
     at.run()
-    assert any('Platform: mobile' in w.value.replace('\\', '') for w in at.warning)  # md() escapes
+    assert any('Platform: Mobile' in w.value.replace('\\', '') for w in at.warning)  # md() escapes
     assert any('Window:' in w.value for w in at.warning)
     assert any(b.label == 'Reset filters' for b in at.button)
 
@@ -221,7 +221,7 @@ def test_release_impact_no_match_leaves_out_the_window():
                                default_timeout=APP_TIMEOUT)
     at.run()
     warning = next(w.value for w in at.warning if 'match the current filters' in w.value)
-    assert 'Platform: mobile' in warning.replace('\\', '') and 'Window:' not in warning
+    assert 'Platform: Mobile' in warning.replace('\\', '') and 'Window:' not in warning
 
 
 def test_reopen_last_files_after_refresh(tmp_path, monkeypatch):
@@ -573,7 +573,7 @@ def test_release_phase_rate_matches_the_ranking():
     assert base == rank.loc[rank['name'] == pick, 'baseline_per_day'].iloc[0]
 
 
-@pytest.mark.parametrize('start, missing', [('2032-03-02', 'window'), ('2030-06-03', 'window'),
+@pytest.mark.parametrize('start, missing', [('2032-03-02', 'rollout'), ('2030-06-03', 'rollout'),
                                             ('2031-01-06', 'baseline')])
 def test_release_outside_the_data_shows_no_change_by_theme(package_rules, start, missing):
     """A release listed before its date, or one dated before the data, has no window day to measure; one on the
@@ -705,7 +705,7 @@ def test_hand_written_version_line_is_not_a_draft_change():
 
 
 def _window_box(at):
-    return next(n for n in at.number_input if n.label == 'Window business days')
+    return next(n for n in at.number_input if n.label == 'Rollout business days')
 
 
 def test_release_and_repeat_choices_survive_a_visit_to_another_screen():
@@ -951,7 +951,8 @@ def test_focus_names_the_window_and_filters_it_ranks_on():
     assert not any(m.label == 'Score' for m in at.metric)
     assert any(c.value.startswith('Score ') for c in at.caption)
     ranking = next(e for e in at.expander if e.label.startswith('How themes are ranked'))
-    assert any('business days before the rollout, set on Release impact' in m.value for m in ranking.markdown)
+    assert any('business days before predicts' in m.value and m.value.endswith('The baseline length is set on Release impact.')
+               for m in ranking.markdown)
 
 
 def test_explorer_names_the_screen_a_drill_came_from_and_a_later_visit():
@@ -963,11 +964,11 @@ def test_explorer_names_the_screen_a_drill_came_from_and_a_later_visit():
     at.run()
     next(b for b in at.button if b.label == 'Open tickets').click()
     at.run()
-    assert at.info[0].value.startswith('Opened from Focus: theme = ')
+    assert at.info[0].value.startswith('Opened from Focus. Showing Theme: ')
     assert [p.proto.label for p in at.get('page_link')] == ['Back to Focus']
     at.session_state['page'] = 'overview'   # as if the user went to Overview and came back through the sidebar
     at.run()
-    assert at.info[0].value.startswith('Still narrowed by an earlier click on Focus: theme = ')
+    assert at.info[0].value.startswith('Still narrowed by an earlier click on Focus. Showing Theme: ')
 
 
 def test_save_area_says_where_the_shipped_and_example_rules_lead():
@@ -1168,7 +1169,7 @@ def test_the_explorer_names_the_keyword_rule_and_opens_a_ticket_above_the_table(
     view = next(d for d in at.dataframe if 'theme_rule' in d.value.columns).value
     i = int(view['theme_rule'].notna().to_numpy().argmax())
     rule = int(view.iloc[i]['theme_rule'])
-    assert view.iloc[i]['theme_basis'].startswith('keyword')
+    assert view.iloc[i]['theme_basis'].startswith('Keyword in')
     _select_row(at, 'ex_table', i)
     assert not at.exception, [e.value for e in at.exception]
     assert any(f'({view.iloc[i]["theme_basis"]}, keyword rule {rule})' in m.value for m in at.markdown)
@@ -1393,3 +1394,108 @@ def test_build_all_puts_the_zip_beside_it():
     first_card = next(k for k, e in enumerate(els) if type(e).__name__ == 'Markdown'
                       and e.value == '#### Findings report')
     assert build < zipped < first_card
+
+
+def test_overview_names_the_key_figures_as_the_snapshot_does(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext
+    at = AppTest.from_function(app_screen, args=('overview',), default_timeout=APP_TIMEOUT)
+    at.run()
+    shown = [m.label for m in at.metric][:5]
+    assert shown == ['Tickets', 'Mac tickets', 'Unique Mac assets', 'Mobile tickets', 'Escalated (all platforms)']
+    measures = set(ExportContext.build(*analyzed, package_rules).aggregate_tables()['Summary']['measure'])
+    assert set(shown) <= measures and 'No usable close note (all platforms)' in measures
+
+
+def test_tag_and_platform_filters_show_readable_names():
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    tag = next(m for m in at.sidebar.multiselect if m.label == 'Tag')
+    assert tag.help and 'cause, a fix or a status' in tag.help
+    assert all('_' not in o for o in tag.options) and any(' ' in o for o in tag.options)
+    platform = next(m for m in at.sidebar.multiselect if m.label == 'Platform')
+    assert set(platform.options) <= {'macOS', 'Mobile', 'Windows'} and 'Mobile' in platform.options
+    # The stored values stay the filter's values: a saved filter keeps working.
+    tag.select(tag.options[0]).run()
+    from ticket_analysis.app.state import tags_in
+    from ticket_analysis.labels import tag_name
+    [kept] = at.session_state['f_tag']
+    assert kept in tags_in(at.session_state['data']) and tag_name(kept) == tag.options[0]
+    view = next(d for d in at.dataframe if 'theme_rule' in d.value.columns).value
+    assert not view['tags'].str.contains('_').any() and not view['platform'].isin(['mobile', 'windows']).any()
+    basis = next(m for m in at.multiselect if m.label == 'Matched by')
+    assert 'Keyword in short description' in basis.options and 'keyword-short' not in basis.options
+
+
+def test_the_drill_banner_reads_in_words():
+    from ticket_analysis.app.screens.explorer import drill_text
+    assert drill_text({'theme': 'Backup', 'subtheme': 'Time Machine', 'tag': 'self_service_fix'}) == \
+        'Theme: Backup; Sub-theme: Time Machine; Tag: self service fix'
+    assert drill_text({'start': '2031-02-11', 'end': '2031-02-20', 'platform': 'macOS', 'business_days': True,
+                       'theme': 'VPN'}) == 'Platform: macOS; Theme: VPN; created 2031-02-11 to 2031-02-20, weekdays only'
+    at = AppTest.from_function(app_screen, args=('explorer', {'drill': {'tag': 'self_service_fix'},
+                                                              'drill_from': 'theme_detail'}),
+                               default_timeout=APP_TIMEOUT)
+    at.run()
+    assert at.info[0].value.startswith('Opened from another screen. Showing Tag: self service fix')
+
+
+def test_release_impact_says_rollout_for_the_release_days():
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert any(n.label == 'Rollout business days' for n in at.number_input)
+    assert any(m.label == 'Excess tickets during rollout' for m in at.metric)
+    assert not any('window' in m.label.lower() for m in at.metric)
+    assert any(m.label == 'During rollout' for m in at.metric) or \
+        any('During rollout' in str(d.value.to_dict()) for d in at.dataframe)
+
+
+def test_theme_detail_shows_the_no_usable_note_share_and_tag_names():
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
+    at.run()
+    low = next(m for m in at.metric if m.label == 'No usable close note')
+    assert low.value.endswith('%') and ' of the ' in low.help
+    basis = next(d for d in at.dataframe if 'basis' in d.value.columns).value
+    assert not basis['basis'].isin(['category', 'keyword-short', 'keyword-long', 'none']).any()
+    ev = next(d for d in at.dataframe if 'snippet' in d.value.columns).value
+    assert not ev['tag'].str.contains('_').any()
+
+
+def test_repeat_devices_names_the_repeat_measure_as_everywhere_else():
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert any(m.label == 'Repeats (30 days before)' for m in at.metric)
+
+
+def test_tag_table_evidence_and_filter_text_show_tag_names_and_drill_the_stored_one():
+    from ticket_analysis.app.state import tags_in
+    from ticket_analysis.labels import tag_name
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
+    at.run()
+    tbl = next(d for d in at.dataframe if list(d.value.columns[:1]) == ['tag']).value
+    assert not tbl['tag'].str.contains('_').any()
+    _select_row(at, 'td_tag_tbl', 0)
+    stored = at.session_state['drill']['tag']
+    assert stored in tags_in(at.session_state['data']) and tag_name(stored) == tbl['tag'].iloc[0]
+
+    snake = sorted(t for t in tags_in(at.session_state['data']) if '_' in t)[0]
+    at = AppTest.from_function(app_screen, args=('focus', {'f_tag': [snake]}), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert any(f'Filters: Tag: {tag_name(snake)}.' in c.value for c in at.caption)
+    at = AppTest.from_function(_filters_text, args=(snake,), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert at.text[0].value == f'Platform: Mobile | Tag: {tag_name(snake)}'
+
+    at = AppTest.from_function(app_screen, args=('explorer', {'drill': {'tag': snake}}), default_timeout=APP_TIMEOUT)
+    at.run()
+    _select_row(at, 'ex_table', 0)
+    assert any(f'**{tag_name(snake)}**: ' in m.value for m in at.markdown)
+    assert not any(f'`{snake}`' in m.value for m in at.markdown)
+
+
+def _filters_text(tag):
+    import streamlit as st
+
+    from ticket_analysis.app import state
+    st.session_state['f_platform'] = ['mobile']
+    st.session_state['f_tag'] = [tag]
+    st.text(' | '.join(state.active_filters()))

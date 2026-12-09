@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: readability sweep 2
+Current category / sweep: stage 3: visual sweep 2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -259,6 +259,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | optimization | 1 | 9 | 9 | 0 | no |
 | 3 | new features | 1 | 9 | 4 | 0 | no |
 | 3 | usability | 2 | 19 | 19 | 0 | no |
+| 3 | readability | 2 | 25 | 25 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1851,6 +1852,26 @@ Reviewer report: 19 findings, all fixed.
 - Seen in the browser and fixed: the order column showed 1.0, 2.0 (format %g); the Discard popover, still open after a discard, read "Discard ?"; a look at Spot-check wrote 30 "unmarked" entries to a file.
 - Tests: 28 new or changed in test_app.py, test_settings.py and test_rules.py; 25 fail on the old code (the other 3 are guards). conftest removes kept marks before each test, since the test cache is shared. Browser: explorer detail above the table, unapplied notice and discard wording, ranking row, zip beside Build all, back link from Focus; local/ and the marks file written by the check were removed.
 - Status: verified. 1,322 tests pass, check passed, lint clean.
+
+### S3 readability #2
+Reviewer report: 25 findings and 5 smaller items, all fixed.
+- Escalated (1): metrics.ESCALATION_DEFINITION is the one sentence; the app help, the methodology step 7 and a findings bullet quote it.
+- Release link (2): the evidence line reads "N more tickets than expected during the X rollout", as the release play does; focus.release_note says when an item is linked (by MIN_RELEASE_EXCESS or more over what the baseline predicts) and from how many the evidence names it, on Focus and in the findings notes; Focus table column "Excess tickets (release)".
+- Release impact (3, 7): "window" meant both the analysis window and the release days, so the release days are now the rollout: "Rollout business days", "During rollout", "Excess tickets during rollout", "Rollout tickets", "Rollout / day", "Rollout days" in the ranking, chart band "rollout", methodology step 6 and the snapshot section. The snapshot says releases use all loaded tickets, so one dated before the report's window still appears.
+- Play texts (4, 5, 10, 11, 16 and the PRB play), saved as rules example-18 (history/example-17 holds every file, playbook.yaml included): Mostly escalated names the work notes, a desk runbook or the console role; Self Service already fixes it says the item is in Evidence snippets; both MDM plays say what to add or check (APNs named); Fix not holding says sort Open tickets by Asset; A recent change of ours starts "Trend, last 28 days"; Known problem record says to search the tickets for PRB. No ticket changes theme, sub-theme or tag.
+- Tags (6, 8): shown with spaces in filters, tables, bars, evidence and the snapshot (labels.tag_name); filters, drills and saved values keep the stored name. The sidebar filter is "Tag", with help saying what a tag records.
+- Drill banner (9): "Opened from Focus. Showing Theme: X; Sub-theme: Y; Tag: self service fix." and "created A to B, weekdays only" for a release drill (explorer.drill_text).
+- Names (12, 14, 19): "Repeats (30 days before)" on Repeat devices; Overview and the snapshot share "Mac tickets", "Unique Mac assets", "Mobile tickets", "Escalated (all platforms)", "No usable close note (all platforms)" (Overview in two rows so none is cut); labels for play, kind, shown on, fits but not shown.
+- Theme detail (13 and a smaller item): No usable close note is a share, the count in its help; an empty knowledge article table says so.
+- Findings and methodology (15, 17, 20): "Analysis window" in every export; Generated as "YYYY-MM-DD HH:MM"; the findings point to the methodology note sent with the report and to Open tickets on Focus; methodology names themes.yaml and pattern rules, not category_map, regex or repeat_share.
+- Matched by (18): "Category 3 value", "Keyword in short description", "Keyword in description or close notes", "No rule matched", "Mobile or Windows (fixed theme)" in the explorer (filter, column, ticket), Theme detail, the snapshot, Spot-check and the Preview moves; stored values unchanged. Platform shows Mobile and Windows capitalised.
+- Load data (21, 22 and a smaller item): warnings start with a capital, count "1 row has" or "5 rows have", end with a full stop and say what follows (rows with no asset never count as repeats; only the first copy of a duplicate is kept; check day-first dates against ServiceNow with an example); the template lines sentence says what they are; "Go to Overview".
+- Focus (23): with no playbook, the steps to add one name the tab, file and buttons.
+- Unclassified warning (24) says where the limit is set and where to add keyword rules.
+- Spot-check (25): caption in plain words; cards name how the theme matched.
+- Seen in the browser and fixed: the Theme detail tag table and the explorer's tag evidence still showed stored names (drill_table gains show=, which changes the displayed values and drills with the stored one); filter descriptions on Focus and in the exports now say "Tag: self service fix" and "Platform: Mobile"; the template lines sentence read "N lines of it were removed" (now "removed N copies of them"); the methodology card on Export said "data window". README lines for Overview and Release impact updated. Left for visual sweep 2: rate bars hover as 0.463, Overview bar labels cut at an 800 px pane, Theme detail metric labels truncated.
+- Tests: 13 new in test_app.py, test_focus.py, test_load.py and test_privacy_exports.py, all failing on the old code; assertions in 5 test files updated to the new wording.
+- Status: 1,335 tests pass (the last full run had 2 failures, both tests expecting "Platform: mobile"; updated and the app tests rerun), check passes, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -5,14 +5,15 @@ import pandas as pd
 import streamlit as st
 
 from ... import example_notice as EX
+from ... import labels as L
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
 from .. import state
 from .export import filter_slug
 
-BASIS_HELP = ('Matched by: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
-              'description; **keyword-long** = keyword rule on description + close notes; **none** = nothing '
-              'matched; **platform** = mobile or Windows, fixed theme. Keyword rule is the rule\'s number in the '
-              'keyword table on Rule tuning (first match wins).')
+BASIS_HELP = ('Matched by says how the theme was found: a specific Category 3 value, a keyword in the short '
+              'description, or a keyword in the description or close notes. No rule matched leaves the ticket '
+              'unclassified; mobile and Windows tickets get a fixed theme. Keyword rule is the rule\'s number in '
+              'the keyword table on Rule tuning (first match wins).')
 # The stored values stay as they were: a filter saved in session state keeps working.
 LOW_LABELS = {'any': 'any', 'only low-information': 'only these', 'exclude': 'leave these out'}
 # The short description comes second: tenth, it was off screen on a narrow pane.
@@ -80,9 +81,23 @@ def _drill_scope(drill: dict) -> tuple[pd.DataFrame, str]:
         note = ' These dates replace the analysis window; sidebar filters apply.'
     else:
         note = ''
-    if drill.get('business_days'):
-        note += ' Weekdays only.'
     return state.filtered(use_window=not drill.get('start')), note
+
+
+DRILL_NAMES = {'theme': 'Theme', 'subtheme': 'Sub-theme', 'group': 'Theme group', 'tag': 'Tag', 'platform': 'Platform',
+               'asset': 'Asset', 'number': 'Ticket', 'week': 'Week of'}
+
+
+def drill_text(drill: dict) -> str:
+    """What a drill narrows to, in words: "Theme: Backup; Tag: self service fix; created 2031-02-11 to
+    2031-02-20, weekdays only"."""
+    show = {'tag': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v)}
+    parts = [f'{DRILL_NAMES.get(k, k)}: {show.get(k, str)(v)}' for k, v in drill.items()
+             if k not in FLAGS + ('start', 'end')]
+    if drill.get('start'):
+        parts.append(f'created {drill["start"]} to {drill.get("end", drill["start"])}'
+                     + (', weekdays only' if drill.get('business_days') else ''))
+    return '; '.join(parts)
 
 
 def render():
@@ -90,7 +105,7 @@ def render():
     drill = st.session_state.get('drill') or {}
     df, note = _drill_scope(drill)
     if drill:
-        shown = ', '.join(f'{k} = {v}' for k, v in drill.items() if k not in FLAGS)
+        shown = drill_text(drill)
         pages = st.session_state.get('pages') or {}
         origin = pages.get(st.session_state.get('drill_from'))
         # A visit through the sidebar later on still applies the drill; it says so, or the narrower ticket count
@@ -101,10 +116,10 @@ def render():
             st.session_state['drill_stale'] = True
         where = origin.title if origin else 'another screen'
         if st.session_state.get('drill_stale'):
-            st.info(f'Still narrowed by an earlier click on {where}: ' + state.md(shown) + '.' + note
+            st.info(f'Still narrowed by an earlier click on {where}. Showing ' + state.md(shown) + '.' + note
                     + ' Clear this filter to see all tickets.')
         else:
-            st.info(f'Opened from {where}: ' + state.md(shown) + '.' + note)
+            st.info(f'Opened from {where}. Showing ' + state.md(shown) + '.' + note)
         row = st.container(horizontal=True)
         if row.button('Clear this filter'):
             st.session_state.pop('drill', None)
@@ -122,10 +137,10 @@ def render():
     opts = sorted(df['subtheme'].unique())
     subs = c[1].multiselect('Sub-theme', opts, **_kept('ex_sub', [], opts))
     opts = sorted(df['theme_basis'].unique())
-    basis = c[2].multiselect('Matched by', opts, **_kept('ex_basis', [], opts))
+    basis = c[2].multiselect('Matched by', opts, format_func=L.basis, **_kept('ex_basis', [], opts))
     c2 = st.columns(3)
     opts = sorted(state.tags_in(df))
-    tags = c2[0].multiselect('Tag', opts, **_kept('ex_tag', [], opts))
+    tags = c2[0].multiselect('Tag', opts, format_func=L.tag_name, **_kept('ex_tag', [], opts))
     low = c2[1].selectbox('No usable close note', list(LOW_LABELS), format_func=LOW_LABELS.get,
                           **_kept('ex_low', 'any', list(LOW_LABELS)))
     if themes:
@@ -150,7 +165,9 @@ def render():
               disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
     st.caption(BASIS_HELP)
     view = df[SHOW].copy()
-    view['tags'] = view['tags'].map(', '.join)
+    view['tags'] = view['tags'].map(lambda ts: ', '.join(map(L.tag_name, ts)))
+    view['theme_basis'] = view['theme_basis'].map(L.basis)
+    view['platform'] = view['platform'].map(lambda v: L.PLATFORMS.get(v, v))
     # 0 is "no keyword rule decided it" (a Category 3 value, nothing matched, or the platform's theme).
     view['theme_rule'] = view['theme_rule'].where(view['theme_rule'] > 0).astype('Int64')
     # The selected ticket is drawn above the table: below it, it opened off screen on a laptop and a selection
@@ -186,7 +203,7 @@ def render():
 
 def _basis(r) -> str:
     """How the theme was matched, with the keyword rule's number when one decided it."""
-    return r['theme_basis'] + (f', keyword rule {r["theme_rule"]}' if r.get('theme_rule') else '')
+    return L.basis(r['theme_basis']) + (f', keyword rule {r["theme_rule"]}' if r.get('theme_rule') else '')
 
 
 def _ticket(r) -> None:
@@ -194,11 +211,12 @@ def _ticket(r) -> None:
     meta = [str(r['Created']), r['Location'], r['Assignment Group'], r['Asset'],
             r['State'] + (f' ({r["State reason"]})' if r['State reason'] else ''), f'source {r["source_file"]}']
     st.caption(state.md(' · '.join(meta)))
-    st.write(f'**Platform** {r["platform"]} · **Theme** {state.md(r["theme"])} ({_basis(r)}) · '
-             f'**Sub-theme** {state.md(r["subtheme"])} · **Tags** {state.md(", ".join(r["tags"])) or "none"}'
+    st.write(f'**Platform** {L.PLATFORMS.get(r["platform"], r["platform"])} · **Theme** {state.md(r["theme"])} ({_basis(r)}) · '
+             f'**Sub-theme** {state.md(r["subtheme"])} · **Tags** '
+             f'{state.md(", ".join(map(L.tag_name, r["tags"]))) or "none"}'
              + (' · **no usable close note**' if r['low_info'] else ''))
     if r['tag_evidence']:
-        lines = [f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()]
+        lines = [f'- **{state.md(L.tag_name(k))}**: {state.md(v)}' for k, v in r['tag_evidence'].items()]
         st.markdown('**Tag evidence**\n' + '\n'.join(lines))
     for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
         with st.expander(col, expanded=col in ('Description', 'Close notes')):

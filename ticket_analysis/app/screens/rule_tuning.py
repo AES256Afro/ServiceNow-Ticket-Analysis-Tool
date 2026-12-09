@@ -12,6 +12,7 @@ import streamlit as st
 import yaml
 
 from ... import DEFAULT_RULES_DIR, settings
+from ... import labels as L
 from ...pipeline import focus as F
 from ...pipeline.rules import (OPTIONAL_FILES, VERSION_LINE, RulesError, append_to_list, comments_in_list,
                                history_notes, history_texts, history_versions, replace_list, rules_from_texts,
@@ -450,7 +451,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
                 st.subheader(state.md(f'{pick["from"]} → {pick["to"]}'))
                 shown = sample[(sample['from'] == pick['from']) & (sample['to'] == pick['to'])]
                 st.caption(f'All {len(shown):,} tickets of this move, of the {len(sample):,} moved tickets.')
-            state.table(shown)
+            state.table(shown.assign(new_basis=shown['new_basis'].map(L.basis)))
         if len(tag_delta):
             st.subheader('Tag changes')
             state.table(tag_delta)
@@ -603,8 +604,9 @@ MARKS = ['unmarked', 'right', 'wrong']
 
 
 def _spot_check_tab(df: pd.DataFrame, rules) -> None:
-    st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '
-               'over the ones you marked. Use this on real data, where there is no ground truth. '
+    st.caption('30 random Mac tickets whose theme a keyword rule decided. Mark each one right or wrong; accuracy is '
+               'the share marked right of those you marked. Use this on real data, where no one has checked the '
+               'themes before. '
                f'This judges the saved rules, version {state.md(rules.version)}: a draft change shows here once it '
                'is saved. Marks are kept for these files in the project .cache folder.')
     # Seeded from copies (see state.VIEW_KEYS): Streamlit drops a radio's state on a run that does not draw it, so
@@ -635,7 +637,8 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                 a, b = st.columns([3, 1])
                 rule = f', keyword rule {r["theme_rule"]}' if r['theme_rule'] else ''
                 a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}'
-                           f'  \n→ **{state.md(r["theme"])}** / {state.md(r["subtheme"])} ({r["theme_basis"]}{rule})')
+                           f'  \n→ **{state.md(r["theme"])}** / {state.md(r["subtheme"])} '
+                           f'({L.basis(r["theme_basis"])}{rule})')
                 with a.expander('Description and close notes'):
                     st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
                 # Row labels are positions, so other loaded files or another rules folder put another ticket or

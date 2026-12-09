@@ -17,6 +17,7 @@ import streamlit as st
 from .. import CACHE_DIR, DEFAULT_RULES_DIR, PACKAGE_DIR
 from .. import example_notice as EX
 from .. import settings
+from .. import labels as L
 from ..labels import LABELS, PERCENT
 from ..mdtext import escape
 from ..pipeline import metrics as M
@@ -432,7 +433,7 @@ def require_data() -> pd.DataFrame:
 FILTER_FIELDS = [('Location', 'Site'), ('Assignment Group', 'Assignment group'), ('model', 'Device model'),
                  ('platform', 'Platform')]
 # Kept apart from FILTER_FIELDS: tags are a tuple per ticket, not a column value to list.
-TAG_FILTER = ('tag', 'Root-cause tag')
+TAG_FILTER = ('tag', 'Tag')
 
 
 def reset_filters() -> None:
@@ -475,7 +476,8 @@ def active_filters() -> list[str]:
     for col, label in FILTER_FIELDS + [TAG_FILTER]:
         sel = st.session_state.get(f'f_{col}')
         if sel:
-            out.append(f'{label}: {", ".join(map(str, sel))}')
+            name = L.tag_name if col == TAG_FILTER[0] else (lambda v: L.PLATFORMS.get(v, str(v)))
+            out.append(f'{label}: {", ".join(map(name, sel))}')
     return out
 
 
@@ -484,13 +486,16 @@ def copy_back(copy: str, widget: str) -> None:
     st.session_state[copy] = st.session_state[widget]
 
 
-def _filter_widget(label: str, opts: list, col: str) -> None:
+def _filter_widget(label: str, opts: list, col: str, show=None) -> None:
     # The second way described above VIEW_KEYS: the selection lives in f_<col>. Values no longer offered (a tag
     # removed by a rules save) are dropped.
     keep = [v for v in st.session_state.get(f'f_{col}') or [] if v in opts]
     st.session_state[f'f_{col}'] = keep
     st.session_state[f'w_{col}'] = keep
-    st.sidebar.multiselect(label, opts, key=f'w_{col}', on_change=copy_back, args=(f'f_{col}', f'w_{col}'))
+    st.sidebar.multiselect(label, opts, key=f'w_{col}', on_change=copy_back, args=(f'f_{col}', f'w_{col}'),
+                           format_func=show or str,
+                           help='Tags record a cause, a fix or a status found in the notes.' if col == TAG_FILTER[0]
+                           else None)
 
 
 def sidebar_filters(df: pd.DataFrame) -> None:
@@ -501,8 +506,9 @@ def sidebar_filters(df: pd.DataFrame) -> None:
     if isinstance(picked, (tuple, list)) and len(picked) == 2:
         st.session_state['window'] = tuple(picked)
     for col, label in FILTER_FIELDS:
-        _filter_widget(label, sorted(df[col].unique().tolist()), col)
-    _filter_widget(TAG_FILTER[1], sorted(tags_in(df)), TAG_FILTER[0])
+        _filter_widget(label, sorted(df[col].unique().tolist()), col,
+                       show=(lambda v: L.PLATFORMS.get(v, v)) if col == 'platform' else None)
+    _filter_widget(TAG_FILTER[1], sorted(tags_in(df)), TAG_FILTER[0], show=L.tag_name)
     n = len(filtered(df))
     st.sidebar.caption(f'{n:,} of {len(df):,} loaded tickets match the window and filters.')
     st.sidebar.button('Reset filters', on_click=reset_filters, disabled=not active_filters()
@@ -537,7 +543,7 @@ def carries(df: pd.DataFrame, tags) -> pd.Series:
     return df['tags'].map(lambda ts: bool(want.intersection(ts))).astype(bool)
 
 
-ESCALATED_HELP = 'Tickets with a value in "Time to first escalation".'
+ESCALATED_HELP = 'T' + M.ESCALATION_DEFINITION.removeprefix('Escalated: t') + '.'
 REPEAT_HELP = M.REPEAT_DEFINITION[0].upper() + M.REPEAT_DEFINITION[1:] + '. A one-day window can still show repeats.'
 
 
@@ -626,13 +632,17 @@ def drill_bars(fig, key: str, field: str, **extra) -> None:
 
 
 def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, row_fields: tuple = (),
-                pinned: tuple = (), column_config: dict | None = None, **extra) -> None:
+                pinned: tuple = (), column_config: dict | None = None, show: dict | None = None, **extra) -> None:
     """Table whose rows open the explorer: the keyboard route to the same drill a chart click gives.
 
     Selecting a row drills with {field: row[column]}, the row's own value of each name in row_fields, and `extra`.
+    show maps a column to a function for its displayed values (tag names with spaces); the drill keeps the stored
+    value.
     """
     st.caption('Select a row to open its tickets.')
-    ev = table(df, pinned, on_select='rerun', selection_mode='single-row', key=key, column_config=column_config or {})
+    shown = df.assign(**{c: df[c].map(f) for c, f in (show or {}).items()})
+    ev = table(shown, pinned, on_select='rerun', selection_mode='single-row', key=key,
+               column_config=column_config or {})
     rows = ev.selection.rows if ev and ev.selection else []
     if rows and rows[0] < len(df):
         row = df.iloc[rows[0]]
@@ -694,9 +704,10 @@ def unclassified_warning() -> None:
     if share <= limit:
         return
     st.warning(f'**{_pct_above(share, limit)} of all loaded Mac tickets ({n:,}) are unclassified**, above the '
-               f'{limit * 100:g}% these rules expect (unclassified_warning_share in themes.yaml). The rules may not '
-               'fit this data: counts for every theme are then too low. Check the rules version, or read the '
-               'unclassified tickets and add rules.')
+               f'{limit * 100:g}% these rules expect (unclassified_warning_share in themes.yaml, on Rule tuning under '
+               'Raw YAML). The rules may not fit this data: counts for every theme are then too low. Check that the '
+               'rules folder on Load data is the one for this data, or read the unclassified tickets and add keyword '
+               'rules for them on Rule tuning.')
     if st.button('Open unclassified tickets', key='unclassified_open'):
         # The same tickets the count names: the explorer starts from all loaded data for this drill.
         drill(theme=theme, platform='macOS', all_loaded=True)

@@ -565,8 +565,8 @@ def test_methodology_names_the_cleaned_and_tagged_fields(converted, kit_analyzed
     note = methodology_note(ExportContext.build(*kit_analyzed, load_rules(converted[0])))
     assert 'in short description, description, work notes and additional comments, lines seen' in note
     assert 'Close notes are never cleaned.' in note
-    assert ('regex rules over close notes, work notes, additional comments, short description and description'
-            in note)
+    assert ('pattern rules in tags.yaml over close notes, work notes, additional comments, short description and '
+            'description' in note)
     # Converted rules have no mobile.yaml, so the note must not describe that step.
     assert 'mobile.yaml' not in note
 

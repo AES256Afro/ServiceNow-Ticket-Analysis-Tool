@@ -125,7 +125,7 @@ def render():
             st.download_button('Download snapshot', st.session_state['html'].encode(), names['html'], 'text/html')
     with st.container(border=True):
         st.markdown('#### Methodology note')
-        st.caption('How tickets were classified, tagged and ranked, with the rules version, data window and '
+        st.caption('How tickets were classified, tagged and ranked, with the rules version, analysis window and '
                    'source files. Send it with the findings report or the snapshot.')
         note = methodology_note(ctx)
         st.download_button('Download methodology', note.encode(), names['note'], 'text/markdown')

@@ -78,7 +78,7 @@ def render():
     configured_days = rel['rollout_business_days']
     win_key = (pick, configured_days)
     win_values = st.session_state.setdefault('ri_win_values', {})
-    window_days = c3.number_input('Window business days', 1, MAX_ROLLOUT_DAYS, win_values.get(win_key, configured_days),
+    window_days = c3.number_input('Rollout business days', 1, MAX_ROLLOUT_DAYS, win_values.get(win_key, configured_days),
                                   key=f'ri_win_{pick}_{configured_days}')
     win_values[win_key] = window_days
     after_days = c4.number_input('After business days', 0, 60,
@@ -109,7 +109,7 @@ def render():
                                                                if not ph['baseline'] else '.'))
     daily = daily_series(mac)
     phase_rows = []
-    for name, days in (('Before (baseline)', ph['baseline']), ('During (window)', ph['window']), ('After', ph['after'])):
+    for name, days in (('Before (baseline)', ph['baseline']), ('During rollout', ph['window']), ('After', ph['after'])):
         n = sum(int(daily.get(d, 0)) for d in days)
         phase_rows.append({'phase': name, 'first_day': days[0] if days else None,
                            'last_day': days[-1] if days else None, 'business_days': len(days), 'tickets': n,
@@ -118,31 +118,31 @@ def render():
     m = st.columns(3)
     # Missing values arrive as None or, once another release has a number, as NaN.
     m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if pd.notna(me['pct_change']) else 'n/a')
-    m[1].metric('Excess tickets in window',
+    m[1].metric('Excess tickets during rollout',
                 f'{int(me["excess_tickets"]):+,}' if pd.notna(me['excess_tickets']) else 'n/a')
     m[2].metric('After phase vs baseline', f'{me["after_per_day"] - me["baseline_per_day"]:+.1f} tickets/day'
                 if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a',
-                help='Tickets per business day after the rollout window, minus the baseline rate.')
+                help='Tickets per business day after the rollout, minus the baseline rate.')
 
     span = ph['baseline'] + ph['window'] + ph['after']
     if ph['window']:
         dd = pd.DataFrame({'day': pd.to_datetime(span)})
         dd['tickets'] = [int(daily.get(d, 0)) for d in span]
-        # Other releases inside the span are marked too: their window days are left out of this
+        # Other releases inside the span are marked too: their rollout days are left out of this
         # release's baseline and after phase, which is where the line breaks.
         others = [m for m in markers(all_rel) if m[1] != rel['name'] and span[0] <= m[0] <= span[-1]]
         fig = charts.trend(dd, 'day', markers=markers([rel]) + others,
                            title='Mac tickets per business day')
         fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor=charts.MARK,
-                      opacity=0.08, line_width=0, annotation_text='window', annotation_position='bottom left')
+                      opacity=0.08, line_width=0, annotation_text='rollout', annotation_position='bottom left')
         st.plotly_chart(fig, width='stretch')
-        st.caption('The line breaks where days are left out: another release\'s window (marked) or days no '
+        st.caption('The line breaks where days are left out: another release\'s rollout (marked) or days no '
                    'loaded file covers.')
 
     st.subheader('Change by theme')
     if not ph['window'] or not ph['baseline']:
         # A release dated before or after the data, or inside a gap between files, still belongs in releases.yaml.
-        missing = 'window' if not ph['window'] else 'baseline'
+        missing = 'rollout' if not ph['window'] else 'baseline'
         st.info(f'No day of this release\'s {missing} falls inside the loaded data, so there is no change by theme.')
     else:
         bt = breakdown(mac, rel, all_rel, 'theme', base_days, data_range=cov)
@@ -163,9 +163,9 @@ def render():
                               **window)
 
     st.subheader('Rollout ranking')
-    st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '
-               'ranked by excess tickets. Equal excess shares a rank. A release whose baseline or window has no '
-               'days in the loaded data has no excess and is listed last without a rank.')
+    st.caption('All configured releases with the baseline and after lengths above and each release\'s own rollout '
+               'length, ranked by excess tickets. Equal excess shares a rank. A release whose baseline or rollout has '
+               'no days in the loaded data has no excess and is listed last without a rank.')
     rank = (rank_releases(release_impact(mac, configured, base_days, None, after_days,
                                          data_range=cov))
             if configured else pd.DataFrame())
@@ -173,7 +173,9 @@ def render():
         state.table(rank)
         return
     st.caption('Select a row to show that release above.')
-    ev = state.table(rank, pinned=('rank', 'name'), on_select='rerun', selection_mode='single-row', key='ri_rank_rows')
+    # business_days here is the rollout's length; the raw name stays for the workbook and scripts.
+    ev = state.table(rank, pinned=('rank', 'name'), on_select='rerun', selection_mode='single-row', key='ri_rank_rows',
+                     column_config={'business_days': 'Rollout days'})
     rows = ev.selection.rows if ev and ev.selection else []
     chosen = rank.iloc[rows[0]]['name'] if rows and rows[0] < len(rank) else None
     # A newly selected row moves the picker once; a row left selected does not undo a later pick in it.

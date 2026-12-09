@@ -123,3 +123,12 @@
   note: 'Comment in themes.yaml: the keyword table on Rule tuning now rewrites only
     the keyword_rules list and keeps the comments. No ticket changes theme, sub-theme
     or tag.'
+- version: example-18
+  previous: example-17
+  author: audit
+  saved: '2026-12-08T23:28:51'
+  note: 'Play texts reworded: the release play says "more tickets than expected during
+    the rollout" as the evidence line does; Mostly escalated, Fix not holding, A recent
+    change of ours and both MDM plays name the step to take; Self Service already
+    fixes it says where the item is named; Known problem record says how to find the
+    PRB number. No ticket changes theme, sub-theme or tag.'

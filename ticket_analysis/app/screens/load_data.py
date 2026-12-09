@@ -18,9 +18,9 @@ SAMPLE = EX.BUNDLED_EXPORT
 def _show_report(rep, info=None):
     if rep.problems():
         for p in rep.problems():
-            st.error(f'Analysis blocked. {state.md(p)}')
+            st.error(f'Analysis blocked. {state.md(p)}.')
         for w in rep.warnings():
-            st.warning(state.md(w))
+            st.warning(state.md(w) + '.')
         return
     c = st.columns(2)
     c[0].metric('Rows', f'{rep.rows:,}')
@@ -28,13 +28,13 @@ def _show_report(rep, info=None):
     st.write(f'Date range: **{rep.date_min:%Y-%m-%d %H:%M}** to **{rep.date_max:%Y-%m-%d %H:%M}**')
     st.caption('Rows per file: ' + state.md(', '.join(f'{f} ({n:,})' for f, n in rep.rows_per_file.items())))
     for w in rep.warnings():
-        st.warning(state.md(w))
+        st.warning(state.md(w) + '.')
     if not rep.warnings():
         st.success('No missing columns, duplicate incident numbers or rows without an asset.')
     if info:
-        st.caption(f'Classified with rules {state.md(info.rules_version)} in {info.seconds}s; '
-                   f'{info.template_lines:,} template lines found, {info.template_lines_removed:,} lines removed '
-                   'before tagging.')
+        st.caption(f'Classified with rules {state.md(info.rules_version)} in {info.seconds}s. Found '
+                   f'{info.template_lines:,} template lines (form text repeated across many tickets) and removed '
+                   f'{info.template_lines_removed:,} copies of them from the notes before tagging.')
 
 
 GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to try the tool.\n'
@@ -244,11 +244,11 @@ def render():
                  'Change it in the sidebar of any other screen. Release impact always uses all loaded data, '
                  'because baselines '
                  'reach back before the window.')
-        # Sized to the labels: fixed columns cut "Go to the overview" on a narrow pane.
+        # Sized to the labels: fixed columns cut "Go to Overview" on a narrow pane.
         go = st.container(horizontal=True)
         if go.button('Go to Focus', type='primary', help='The themes to work on first, with suggested actions.'):
             st.switch_page(st.session_state['pages']['focus'])
-        if go.button('Go to the overview'):
+        if go.button('Go to Overview'):
             st.switch_page(st.session_state['pages']['overview'])
 
     st.divider()

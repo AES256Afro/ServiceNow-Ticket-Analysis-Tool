@@ -15,6 +15,7 @@ import pandas as pd
 
 from .. import APP_NAME
 from .. import example_notice as EX
+from .. import labels as L
 from ..labels import PERCENT, label
 from ..pipeline import actions as A
 from ..pipeline import focus as F
@@ -243,7 +244,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     for k, v in summary.items():
         if k.startswith('Mobile: '):
             continue
-        value = f'{v:.1%}' if k.startswith('Share') else fmt(v)
+        value = f'{v:.1%}' if k.startswith('Escalated') else fmt(v)
         name = esc(k) + (f' ({esc(devices)})' if k == 'Mobile tickets' and devices else '')
         tiles.append(f'<div class="tile"><b>{value}</b><span>{name}</span></div>')
     tiles = ''.join(tiles)
@@ -265,6 +266,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     for theme in themes['theme']:
         subs = tables['Sub-themes'][tables['Sub-themes']['theme'] == theme][['subtheme', 'tickets']]
         tg = tables['Tag rates'][tables['Tag rates']['theme'] == theme][['tag', 'tickets', 'rate']]
+        tg = tg.assign(tag=tg['tag'].map(L.tag_name))
         sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
                             f'{table(subs, "Sub-themes")}{table(tg, "Tag rates")}</div></details>')
 
@@ -305,7 +307,7 @@ def build_snapshot(ctx: ExportContext) -> str:
     mark = f'<div class="watermark" role="alert">{esc(EX.BANNER)}</div>' if ctx.example_rules else ''
     body = f"""{mark}<main>
 <h1>{esc(EX.title(f'{APP_NAME}: snapshot', ctx.example_rules))}</h1>
-<p class="meta">Rules version {esc(meth['rules_version'])} · data window {esc(meth['data_window'])} ·
+<p class="meta">Rules version {esc(meth['rules_version'])} · analysis window {esc(meth['data_window'])} ·
 {fmt(meth['rows_in_window'])} tickets · filters: {esc('; '.join(meth['filters']))} · generated {meth['generated']} · read-only, aggregates only</p>
 {gap_note}
 <section class="tiles" aria-label="Key figures">{tiles}</section>
@@ -319,16 +321,17 @@ def build_snapshot(ctx: ExportContext) -> str:
 {group_table}
 <h2 id="trend">Weekly trend (Mac) with release markers</h2>
 <div class="card">{trend_chart}</div>
-<p class="muted">Weeks the data window only partly covers are left out of the chart and marked in the table.</p>
+<p class="muted">Weeks the analysis window only partly covers are left out of the chart and marked in the table.</p>
 <details><summary>Weekly data</summary>{table(weekly)}</details>
 
 <h2 id="releases">Release impact</h2>
-<p class="muted">Rates are Mac tickets per business day (Monday to Friday). The baseline is up to
-{esc(meth['release_baseline_days'])} business days before the rollout window, skipping other releases' windows and
-days no loaded file covers (Baseline days gives the number used). The after phase is the
-{esc(meth['release_after_days'])} business days after the window. Excess tickets = window tickets minus the baseline
-rate times the window's business days. Ranked by excess tickets.</p>
-{table(tables['Releases'])}
+<p class="muted">Releases are measured on all loaded tickets, not only this report's analysis window, so a release
+dated before the window still appears here with its start date. Rates are Mac tickets per business day (Monday to
+Friday). The baseline is up to {esc(meth['release_baseline_days'])} business days before the rollout, skipping other
+releases' rollouts and days no loaded file covers (Baseline days gives the number used). The after phase is the
+{esc(meth['release_after_days'])} business days after the rollout. Excess tickets = rollout tickets minus the
+baseline rate times the rollout's business days. Ranked by excess tickets.</p>
+{table(tables['Releases'].rename(columns={'business_days': 'rollout_days'}))}
 {''.join(rel_detail)}
 
 <h2 id="subthemes">Sub-themes and tags by theme</h2>
@@ -349,7 +352,7 @@ rate times the window's business days. Ranked by excess tickets.</p>
 {fmt(meth['rows_loaded'])} tickets loaded; lines matching a template in {esc(meth['cleaned_fields'])} were removed
 before tagging ({fmt(meth['template_lines'])} template lines found).
 Repeats (30 days before): {esc(meth['repeat_30d'])}.</p>
-{table(tables['Classification basis'], 'How tickets were matched to each theme')}
+{table(tables['Classification basis'].rename(columns=L.BASIS), 'How tickets were matched to each theme')}
 <p class="muted">Matched by: category = a specific Category 3 value; keyword-short = a keyword rule on the short
 description; keyword-long = a keyword rule on the description and close notes; none = no rule matched.</p>
 {table(tables['KB articles'], 'Knowledge articles cited (Mac)')}

@@ -532,7 +532,7 @@ def test_evidence_line_reads_tags_trend_and_releases_in_plain_words():
     assert '60% tagged vpn reinstall' in why and 'resolved with' not in why and 'vpn_reinstall' not in why
     # "+4 during Release Bravo" on a large item read as blaming the release.
     assert 'Release Bravo' not in why
-    assert '12 more than the baseline during Release Bravo' in F.why({**r, 'release_excess': 12})
+    assert '12 more tickets than expected during the Release Bravo rollout' in F.why({**r, 'release_excess': 12})
 
 
 def test_subtheme_leads_carry_their_ticket_count_and_a_lone_subtheme_is_not_listed():
@@ -585,7 +585,7 @@ def test_findings_report_and_snapshot_show_the_score_and_how_it_was_built(analyz
     doc = findings_report(ctx)
     assert '| # | Item | Score | Tickets |' in doc and f'| {first["score"]:,.0f} |' in doc
     assert '- Worked example: Item 1: ' in doc and doc.count('Worked example') == 1
-    assert 'methodology note (Export screen, or the\n  methodology command)' in doc
+    assert 'described in the methodology note sent with this report' in doc
     html = build_snapshot(ctx)
     assert '<h2 id="focus">What to work on first: top 5 themes</h2>' in html
     assert f'score {first["score"]:,.0f}</p>' in html and '<h3>How this list was built</h3>' in html
@@ -696,3 +696,34 @@ def test_focus_screen_compares_with_the_chosen_earlier_list():
     assert at.session_state['focus_cmp'] == 91
     at.selectbox(key='w_focus_cmp').set_value(0).run()
     assert not any(m.startswith(':material/history:') for m in [m.value for m in at.markdown])
+
+
+def test_the_release_play_and_the_evidence_line_use_one_wording(package_rules):
+    play = next(p for p in package_rules.playbook['plays'] if p['name'] == 'Rise during a release')
+    assert 'more tickets than expected during the {release} rollout' in play['suggest']
+    r = _problem(release='Release Bravo', release_excess=12, top_tag='', top_tag_rate=0.0)
+    assert '12 more tickets than expected during the Release Bravo rollout' in F.why(r)
+    note = F.release_note(20)
+    assert note == ('Release: an item is linked to a release when its tickets during the rollout exceed, by '
+                    f'{F.MIN_RELEASE_EXCESS} or more, what the rate of the 20 business days before predicts (excess '
+                    f'tickets, methodology step 6). The evidence line names the release from '
+                    f'{F.EVIDENCE_RELEASE_EXCESS}.')
+
+
+def test_findings_define_escalated_and_the_release_link(analyzed, package_rules):
+    ctx = ExportContext.build(*analyzed, package_rules)
+    doc = ' '.join(findings_report(ctx).split())
+    assert M.ESCALATION_DEFINITION + '.' in doc
+    assert F.release_note(ctx.baseline_days) in doc
+    assert '- Analysis window: ' in findings_report(ctx) and 'Data window' not in doc
+    assert 'On the Focus screen, click Open tickets under each item' in doc
+
+
+def test_the_shipped_plays_name_the_step_to_take(package_rules):
+    plays = {p['name']: p['suggest'] for p in package_rules.playbook['plays']}
+    assert any('{escalation_rate} of {item} tickets were escalated' in s and 'desk runbook' in s
+               for s in plays.values())
+    assert any('sort the table by Asset' in s for s in plays.values())
+    assert any('search this item\'s tickets for PRB' in s for s in plays.values())
+    assert any(s.startswith('Trend, last 28 days: {growth}') for s in plays.values())
+    assert any('push notification service (APNs)' in s and s.startswith('{tag_rate}') for s in plays.values())

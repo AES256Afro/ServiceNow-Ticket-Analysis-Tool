@@ -8,6 +8,9 @@ import pandas as pd
 FOLLOWUP_DAYS = 30
 
 
+# Load sets escalated from this field (load.py); the exports and the app help quote the same sentence.
+ESCALATION_DEFINITION = ('Escalated: tickets with a value in the export\'s Time to first escalation field. The '
+                         'escalation rate is the share of an item\'s tickets that were escalated')
 REPEAT_DEFINITION = (f'tickets whose asset had another ticket in the previous {FOLLOWUP_DAYS} days, looked up in '
                      'all loaded data (any platform, before the window or outside the filters); blank asset IDs '
                      'never repeat')

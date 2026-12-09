@@ -18,12 +18,14 @@ def render():
         st.stop()
     s = M.overview_stats(df)
     dev = s['mobile_by_device']
-    c = st.columns(5)
+    # The names the snapshot and workbook use; two rows, so the longer names are not cut on a laptop.
+    c = st.columns(3) + st.columns(2)
     c[0].metric('Tickets', f'{s["tickets"]:,}')
-    c[1].metric('Mac', f'{s["mac_tickets"]:,}')
-    c[2].metric('Mac assets', f'{s["unique_mac_assets"]:,}', help='Distinct asset IDs on Mac tickets.')
-    c[3].metric('Mobile', f'{s["mobile_tickets"]:,}')
-    c[4].metric('Escalated', f'{s["escalated_share"]:.1%}', help=state.ESCALATED_HELP)
+    c[1].metric('Mac tickets', f'{s["mac_tickets"]:,}')
+    c[2].metric('Unique Mac assets', f'{s["unique_mac_assets"]:,}', help='Distinct asset IDs on Mac tickets.')
+    c[3].metric('Mobile tickets', f'{s["mobile_tickets"]:,}')
+    c[4].metric('Escalated (all platforms)', f'{s["escalated_share"]:.1%}',
+                help='Share of all tickets in the window, every platform, with a value in "Time to first escalation".')
     if dev:
         st.caption('Mobile by device: ' + ' · '.join(f'{k} {v}' for k, v in sorted(dev.items())))
     state.unclassified_warning()

@@ -23,13 +23,13 @@
 # Placeholders in suggest and keeps: {tickets} {item} {theme} {subtheme} {tag} {tag_rate} {escalation_rate}
 #   {repeat_share} {reopen_rate} {low_info_share} {growth} {release} {release_excess} {model} {model_share}
 #   {model_fleet_share} {kb}. {item} is the sub-theme, or the theme when ranking by theme.
-version: 'example-17'
+version: 'example-18'
 plays:
   # A release in the window that added tickets comes first: it names the change to look at.
   - name: Rise during a release
     when: {min_release_excess: 10}
     suggest: >-
-      {release_excess} more tickets than the baseline during the {release} rollout. Compare what {release}
+      {release_excess} more tickets than expected during the {release} rollout. Compare what {release}
       changed with what these tickets report, and fix or document it before the next rollout wave.
     keeps: The release's security content (patches, baseline settings) still ships on its required date.
     guidance:
@@ -141,7 +141,8 @@ plays:
     suggest: >-
       {tag_rate} were fixed by running a Self Service item. Link that item from the places users meet the
       problem: the error or notice they see, the portal page for it and the ticket form's auto-reply, so they
-      fix it without a ticket.
+      fix it without a ticket. The close notes name the item: on Theme detail, Evidence snippets lists them
+      under this tag.
     keeps: Self Service runs only approved, signed items, and nobody gains admin rights to use it.
     guidance: NIST SP 800-53 CM-11 (user-installed software)
 
@@ -270,13 +271,14 @@ plays:
     when: {tag: mdm_policy_wait, min_tag_rate: 0.3}
     suggest: >-
       {tag_rate} were waiting on pending MDM commands. Look for commands that stay pending on these devices and
-      add a check-in prompt users can run themselves.
+      add a Self Service item that makes the Mac check in with MDM.
   - name: MDM commands stuck in the queue
     kind: check
     when: {tag: mdm_policy_wait, min_tag_rate: 0.3}
     suggest: >-
-      Check whether one failed command holds up the ones behind it, and whether our own network blocks the push
-      notification service these Macs need to hear from MDM.
+      {tag_rate} waited on MDM commands. Check whether one failed command holds up the ones behind it, and
+      whether our own network blocks Apple's push notification service (APNs), which these Macs need to hear
+      from MDM.
 
   - name: Exemptions
     when: {tag: exemption_granted, min_tag_rate: 0.3}
@@ -315,8 +317,9 @@ plays:
   - name: Known problem record
     when: {tag: known_problem, min_tag_rate: 0.2}
     suggest: >-
-      {tag_rate} cite a problem record (PRB). Ask the record's owner for a fix date, and until the fix ships
-      publish the workaround in the knowledge base and on the portal page for this issue.
+      {tag_rate} cite a problem record (PRB); search this item's tickets for PRB to find its number. Ask the
+      record's owner for a fix date, and until the fix ships publish the workaround in the knowledge base and
+      on the portal page for this issue.
   - name: Reimages
     when: {tag: reimage, min_tag_rate: 0.3}
     suggest: >-
@@ -342,21 +345,22 @@ plays:
     kind: check
     when: {min_growth: 0.3, min_tickets: 10}
     suggest: >-
-      {growth} over the last 28 days against the 84 before. Check the change calendar for those 28 days: a new
-      profile, a baseline update, a certificate rollover or a vendor update on these Macs. A rise this size
-      usually follows a change we made.
+      Trend, last 28 days: {growth} in tickets per day against the 84 days before. Check the change calendar
+      for those 28 days: a new profile, a baseline update, a certificate rollover or a vendor update on these
+      Macs. A rise this size usually follows a change we made.
     guidance: NIST SP 800-53 CM-3 (configuration change control)
   - name: Fix not holding
     when: {min_repeat_share: 0.35}
     suggest: >-
       {repeat_share} are on a Mac that had another ticket in the 30 days before, so the first fix is not
-      holding. On Repeat devices, read the close notes of the Macs with the most tickets here and find what the
-      first fix missed.
+      holding. Click Open tickets on this item, sort the table by Asset, and read the close notes of Macs listed
+      more than once to find what the first fix missed.
   - name: Mostly escalated
     when: {min_escalation_rate: 0.7}
     suggest: >-
-      {escalation_rate} were escalated. Give the service desk a runbook or the access to close these at first
-      contact.
+      {escalation_rate} of {item} tickets were escalated. Open the tickets and read in the work notes what the
+      second line did. Write those steps into a desk runbook, or give the desk the one console role they used,
+      so the desk closes them at first contact.
     keeps: Desk staff get only the rights the runbook needs, and their use is logged.
     guidance: NIST SP 800-53 AC-6 (least privilege)
   - name: Cause not recorded

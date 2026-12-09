@@ -19,6 +19,10 @@ REQUIRED_COLUMNS = ['Asset', 'Number', 'Created', 'Location', 'Short description
                     'Reopen count']
 
 
+def _rows(n: int) -> str:
+    return f'{n:,} row{"s" if n != 1 else ""}'
+
+
 @dataclass
 class LoadReport:
     files: list[str] = field(default_factory=list)
@@ -42,30 +46,38 @@ class LoadReport:
         out += [f'{f}: missing required column(s): {", ".join(cols)} (the header must be row 1 of the first sheet)'
                 for f, cols in self.missing_columns.items()]
         if self.rows == 0 and not self.missing_columns and not self.unreadable:
-            out.append((f'no rows loaded: all {self.unparsed_dates} row(s) have an unreadable Created date'
-                        f'{self._short_year_hint()}') if self.unparsed_dates else 'no rows loaded')
+            out.append((f'No rows loaded: all {_rows(self.unparsed_dates)} have an unreadable Created date'
+                        f'{self._short_year_hint()}') if self.unparsed_dates else 'No rows loaded')
         return out
 
     def warnings(self) -> list[str]:
         out = []
         if self.duplicate_numbers:
-            out.append(f'{len(self.duplicate_numbers)} incident number(s) appear more than once '
-                       f'(first: {", ".join(self.duplicate_numbers[:5])}); later copies were dropped')
+            n = len(self.duplicate_numbers)
+            out.append(f'{n:,} incident number{"s appear" if n != 1 else " appears"} more than once '
+                       f'(first: {", ".join(self.duplicate_numbers[:5])}). Only the first copy of each, in load '
+                       'order, was kept')
         for a, b in self.gaps:
-            out.append(f'no file covers {a} to {b}: trends leave those days out and release phases skip them')
+            out.append(f'No loaded file covers {a} to {b}. Trends leave those days out and release phases skip '
+                       'them')
         for f, (order, guessed) in self.date_order.items():
             if guessed:
                 first = 'day' if order == 'dmy' else 'month'
-                out.append(f'{f}: numeric dates were read {first} first; no day above 12 tells which order the '
-                           'file uses')
+                example = '5 January' if order == 'dmy' else 'May 1'
+                out.append(f'{f}: numeric dates were read {first} first (05/01/2031 as {example}), since no day '
+                           'above 12 shows which order the file uses. Check a few dates against ServiceNow')
             elif order == 'conflict':
-                out.append(f'{f}: dates are written both day first and month first; they were read month first')
+                out.append(f'{f}: some dates are written day first and others month first. All were read month '
+                           'first, so check the dates in this file')
         if self.rows_without_asset:
-            out.append(f'{self.rows_without_asset} row(s) have no asset')
+            n = self.rows_without_asset
+            out.append(f'{_rows(n)} {"have" if n != 1 else "has"} no asset. Such rows count as tickets, but never as '
+                       'repeats or on Repeat devices')
         # With no rows left the problem line already says why.
         if self.unparsed_dates and self.rows:
-            out.append(f'{self.unparsed_dates} row(s) have an unreadable Created date and were dropped'
-                       f'{self._short_year_hint()}')
+            n = self.unparsed_dates
+            out.append(f'{_rows(n)} {"have" if n != 1 else "has"} an unreadable Created date and '
+                       f'{"were" if n != 1 else "was"} left out{self._short_year_hint()}')
         return out
 
     def _short_year_hint(self) -> str:

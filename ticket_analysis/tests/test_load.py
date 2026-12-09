@@ -107,7 +107,7 @@ def test_other_offset_notations_keep_wall_time():
 
 def test_header_only_export_is_not_loaded():
     df, rep = load_exports([('empty.xlsx', _xlsx(pd.DataFrame([], columns=REQUIRED_COLUMNS)))])
-    assert df is None and 'no rows loaded' in rep.problems()
+    assert df is None and 'No rows loaded' in rep.problems()
 
 
 def test_escalation_counts_any_value():
@@ -198,7 +198,7 @@ def test_gap_between_files_is_not_zero_tickets(example_rules):
     a, b = raw[created < '2031-04-29'], raw[created >= '2031-05-13']
     df, rep = load_exports([('a.xlsx', _xlsx(a)), ('b.xlsx', _xlsx(b))])
     assert rep.gaps and str(rep.gaps[0][0]) == '2031-04-29'
-    assert any('no file covers' in w for w in rep.warnings())
+    assert any('No loaded file covers' in w for w in rep.warnings())
     out, info = analyze(df, example_rules)
     got = release_impact(out[out['platform'] == 'macOS'], rel).set_index('name')
     bravo = [r for r in rel if 'Bravo' in r['name']][0]['name']
@@ -263,7 +263,7 @@ def test_weekend_only_gap_is_not_a_gap(example_rules):
     raw = _sheet()
     _, _, rep = _split_load(raw, '2031-06-07', '2031-06-09', example_rules)
     assert rep.gaps == [] and len(rep.coverage) == 1
-    assert not any('no file covers' in w for w in rep.warnings())
+    assert not any('No loaded file covers' in w for w in rep.warnings())
 
 
 def test_exports_name_the_gap(example_rules):
@@ -436,7 +436,7 @@ def test_day_first_dates_load_into_their_month_and_a_guess_is_reported():
     raw['Number'] = [f'INC{i:07d}' for i in range(4)]
     _, rep = load_exports([('us.xlsx', _xlsx(raw))])
     assert rep.date_order == {'us.xlsx': ('mdy', True)}
-    assert any('read month first; no day above 12' in w for w in rep.warnings())
+    assert any('read month first (05/01/2031 as May 1), since no day above 12' in w for w in rep.warnings())
 
 
 def test_two_digit_years_are_named_in_the_dropped_date_message():
@@ -474,3 +474,21 @@ def test_a_long_run_of_letters_is_searched_for_a_date_in_linear_time():
     assert time.perf_counter() - t0 < 0.5
     for s in ('Jan 6, 2031', 'xJan 6 2031', '6 Jan 2031', '6thJan 2031', 'Mon, Jan 6th 2031', 'ab1 2031'):
         assert bool(FULL_DATE.search(s)) == (s != 'ab1 2031'), s
+
+
+def test_load_warnings_count_in_words_and_say_what_follows():
+    raw = _small(4)
+    raw.loc[0, 'Asset'] = None
+    raw.loc[1, 'Created'] = 'not a date'
+    raw.loc[3, 'Number'] = raw.loc[2, 'Number']
+    _, rep = load_exports([('one.xlsx', _xlsx(raw))])
+    w = rep.warnings()
+    assert any(x.startswith('1 incident number appears more than once') and 'Only the first copy of each' in x
+               for x in w)
+    assert '1 row has no asset. Such rows count as tickets, but never as repeats or on Repeat devices' in w
+    assert any(x.startswith('1 row has an unreadable Created date and was left out') for x in w)
+    assert not any('(s)' in x for x in w)
+    raw = _small(5)
+    raw['Asset'] = None
+    _, rep = load_exports([('five.xlsx', _xlsx(raw))])
+    assert any(x.startswith('5 rows have no asset.') for x in rep.warnings())
