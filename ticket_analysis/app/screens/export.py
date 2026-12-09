@@ -73,8 +73,12 @@ def render():
              for k, prefix, ext in (('findings', 'ticket_findings', 'md'), ('xlsx', 'ticket_analysis', 'xlsx'),
                                     ('html', 'ticket_snapshot', 'html'), ('note', 'methodology', 'md'))}
     # The monthly run wants all four files; one click builds them and one download carries them.
-    every = st.button('Build all', type='primary', help='Builds the findings report, workbook and snapshot; the '
-                                                         'methodology note is always ready.')
+    top = st.container(horizontal=True, vertical_alignment='center')
+    every = top.button('Build all', type='primary', help='Builds the findings report, workbook and snapshot; the '
+                                                          'methodology note is always ready.')
+    # Filled once the builds below have run: the zip is what Build all is for, so it sits next to it.
+    zip_slot = top.container()
+    failed = []
 
     # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
     with st.container(border=True):
@@ -88,6 +92,7 @@ def render():
                 st.session_state['findings_sig'] = sig
             except SnapshotPrivacyError as err:
                 st.session_state.pop('findings', None)
+                failed.append('findings report')
                 st.error(str(err))
         if st.session_state.get('findings'):
             st.download_button('Download findings report', st.session_state['findings'].encode(),
@@ -114,6 +119,7 @@ def render():
                 st.session_state['html_sig'] = sig
             except SnapshotPrivacyError as err:
                 st.session_state.pop('html', None)
+                failed.append('snapshot')
                 st.error(str(err))
         if st.session_state.get('html'):
             st.download_button('Download snapshot', st.session_state['html'].encode(), names['html'], 'text/html')
@@ -126,10 +132,14 @@ def render():
     with st.expander('Methodology preview'):
         st.markdown(note)
     built = {k: st.session_state[k] for k in ('findings', 'xlsx', 'html') if st.session_state.get(k)}
-    if len(built) == 3:
-        st.download_button('Download all four as a .zip', bundle({**built, 'note': note}, names),
-                           EX.file_name(f'ticket_reports_{stamp}.zip', ctx.example_rules), 'application/zip',
-                           type='primary')
+    with zip_slot:
+        if len(built) == 3:
+            st.download_button('Download all four as a .zip', bundle({**built, 'note': note}, names),
+                               EX.file_name(f'ticket_reports_{stamp}.zip', ctx.example_rules), 'application/zip',
+                               type='primary')
+        elif failed:
+            st.caption(f'Not built: {" and ".join(failed)}; the reason is in its card below. The .zip needs all '
+                       'three.')
 
 
 def bundle(files: dict, names: dict) -> bytes:

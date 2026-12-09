@@ -1006,7 +1006,9 @@ def test_versions_list_newest_first_and_replacing_a_draft_says_so(tmp_path):
     at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
     next(b for b in at.button if b.label == 'Apply YAML to draft').click()
     at.run()
-    next(b for b in at.button if b.label == 'Load this version into the draft').click()
+    # With a draft, loading a version asks first, as Discard does.
+    assert not any(b.label == 'Load this version into the draft' for b in at.button)
+    next(b for b in at.button if b.label == 'Yes, load it').click()
     at.run()
     assert any(s.value.endswith('Your draft changes to themes were replaced.') for s in at.success)
     next(b for b in at.button if b.label == 'Yes, discard the draft').click()
@@ -1026,7 +1028,8 @@ def test_a_pick_in_the_asset_box_replaces_a_typed_id():
     df, (lo, hi) = at.session_state['data'], at.session_state['window']
     day = df['Created'].dt.date
     mine = df[(df['asset_id'] == opts[2]) & (df['platform'] == 'macOS') & (day >= lo) & (day <= hi)]
-    assert set(at.dataframe[-1].value['Number']) == set(mine['Number'])
+    timeline = next(d for d in at.dataframe if 'State' in d.value.columns)
+    assert set(timeline.value['Number']) == set(mine['Number'])
 
 
 def test_an_asset_without_tickets_in_view_says_why():
@@ -1148,3 +1151,245 @@ def test_release_impact_tables_open_their_tickets():
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert sum(c.value == 'Select a row to open its tickets.' for c in at.caption) >= 2
+
+
+def _elements(node, out=None):
+    """Every element under node, in page order."""
+    out = [] if out is None else out
+    for c in getattr(node, 'children', {}).values():
+        out.append(c)
+        _elements(c, out)
+    return out
+
+
+def test_the_explorer_names_the_keyword_rule_and_opens_a_ticket_above_the_table():
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    view = next(d for d in at.dataframe if 'theme_rule' in d.value.columns).value
+    i = int(view['theme_rule'].notna().to_numpy().argmax())
+    rule = int(view.iloc[i]['theme_rule'])
+    assert view.iloc[i]['theme_basis'].startswith('keyword')
+    _select_row(at, 'ex_table', i)
+    assert not at.exception, [e.value for e in at.exception]
+    assert any(f'({view.iloc[i]["theme_basis"]}, keyword rule {rule})' in m.value for m in at.markdown)
+    els = _elements(at.main)
+    head = next(k for k, e in enumerate(els) if type(e).__name__ == 'Subheader'
+                and e.value.startswith(view.iloc[i]['Number']))
+    table = next(k for k, e in enumerate(els) if type(e).__name__ == 'Dataframe' and 'theme_rule' in e.value.columns)
+    assert head < table
+
+
+def test_a_ticket_number_drill_opens_that_ticket(analyzed):
+    from ticket_analysis.app.screens.explorer import apply_drill
+    df = analyzed[0]
+    num = df['Number'].iloc[10]
+    assert apply_drill(df, {'number': num})['Number'].tolist() == [num]
+
+
+def test_theme_detail_evidence_rows_open_their_ticket():
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
+    at.run()
+    ev = next(d for d in at.dataframe if 'snippet' in d.value.columns).value
+    _select_row(at, 'td_ev_tbl', 1)
+    assert at.session_state['drill'] == {'number': ev.iloc[1]['ticket']}
+
+
+def _theme_from_focus(subtheme):
+    import streamlit as st
+
+    from ticket_analysis.app import state as app_state
+    from ticket_analysis.app.screens import theme_detail
+    if 'data' not in st.session_state:
+        from ticket_analysis import PROJECT_DIR
+        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
+        files = [(p.name, p.read_bytes())]
+        df, info, rep = app_state.load_and_analyze(files, app_state.current_rules())
+        app_state.set_data(df, info, rep, files)
+        st.session_state['page'] = 'focus'
+        try:
+            theme_detail.open_theme('Printing (Mac side)', subtheme)
+        except Exception:  # the switch itself needs the running app; the state it leaves is what is tested
+            pass
+    pages = {'focus': st.Page(lambda: None, title='Focus', url_path='focus'),
+             'theme': st.Page(theme_detail.render, title='Theme detail', url_path='theme')}
+    st.session_state['pages'] = pages
+    st.navigation(list(pages.values()), position='hidden')
+    theme_detail.render()
+
+
+def test_theme_detail_opened_from_focus_links_back_and_names_the_subtheme():
+    at = AppTest.from_function(_theme_from_focus, args=('Mac print queue',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.selectbox(key='td_theme').value == 'Printing (Mac side)'
+    df, (lo, hi) = at.session_state['data'], at.session_state['window']
+    day = df['Created'].dt.date
+    n = int(((df['theme'] == 'Printing (Mac side)') & (df['subtheme'] == 'Mac print queue')
+             & (day >= lo) & (day <= hi)).sum())
+    assert any(c.value.startswith('Opened from Focus for the sub-theme Mac print queue') and f'({n:,} tickets here)'
+               in c.value for c in at.caption)
+    # Another theme picked here is not what Focus opened, so the link back goes.
+    at.selectbox(key='td_theme').select(next(o for o in at.selectbox(key='td_theme').options
+                                             if o != 'Printing (Mac side)')).run()
+    assert not any(c.value.startswith('Opened from Focus') for c in at.caption)
+
+
+def test_the_asset_timeline_sits_right_under_top_assets():
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
+    at.run()
+    heads = [s.value for s in at.subheader]
+    assert heads.index('Ticket timeline for one asset') == heads.index('Top assets') + 1
+
+
+def test_a_release_ranking_row_shows_that_release():
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at.run()
+    rank = next(d for d in at.dataframe if 'rank' in d.value.columns).value
+    want = rank.iloc[2]['name']
+    assert at.selectbox(key='ri_pick').value != want
+    _select_row(at, 'ri_rank_rows', 2)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.selectbox(key='ri_pick').value == want
+    # The row stays selected; a later pick in the box is not undone by it.
+    other = next(o for o in at.selectbox(key='ri_pick').options if o not in (want, 'Custom date…'))
+    at.selectbox(key='ri_pick').select(other).run()
+    assert at.selectbox(key='ri_pick').value == other
+
+
+def test_a_custom_release_date_goes_into_the_draft():
+    import yaml
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at.run()
+    at.selectbox(key='ri_pick').select('Custom date…').run()
+    at.text_input(key='ri_label').input('Office 2032 rollout').run()
+    day = at.date_input(key='ri_date').value
+    before = at.session_state['rules'].texts['releases']
+    next(b for b in at.button if b.label == 'Add to releases.yaml in the draft').click()
+    at.run()
+    draft = at.session_state['draft_texts']['releases']
+    assert yaml.safe_load(draft)['releases'][-1] == {'name': 'Office 2032 rollout', 'start': day,
+                                                      'rollout_business_days': 5}
+    # Only the new line is added: the comments and the aligned columns of the file stay.
+    assert [ln for ln in draft.splitlines() if ln not in before.splitlines()] == [
+        "  - {name: Office 2032 rollout, start: %s, rollout_business_days: 5}" % day]
+    assert at.session_state['rt_tab_value'] == 'Preview impact and save'
+    at.session_state['_screen'] = 'rule_tuning'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any('Office 2032 rollout added to releases.yaml' in s.value for s in at.success)
+
+
+def test_text_not_applied_is_named_and_save_asks_before_dropping_it():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    at.text_area[0].input(at.text_area[0].value + '\n# applied\n')
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    at.selectbox(key='rt_raw_file').select('tags').run()
+    at.text_area[0].input(at.text_area[0].value + '\n# typed, not applied\n').run()
+    assert any(c.value.startswith(':material/edit_note: Typed and not applied to the draft yet: tags.yaml (Raw YAML)')
+               for c in at.caption)
+    assert not any(b.label == 'Save rules' for b in at.button)
+    assert any(b.label == 'Save without it' for b in at.button)
+    # Discard names it too.
+    assert any('the text not applied in tags.yaml (Raw YAML)' in m.value for m in at.markdown)
+
+
+def test_applying_the_keyword_table_keeps_the_comments_and_says_what_it_dropped():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    saved = at.session_state['rules'].texts['themes']
+    at.text_area[0].input(at.text_area[0].value + '\n# typed in Raw YAML\n').run()
+    next(b for b in at.button if b.label == 'Apply keyword rules to draft').click()
+    at.run()
+    draft = at.session_state['draft_texts']['themes']
+    assert [ln for ln in saved.splitlines() if ln.lstrip().startswith('#')] == \
+        [ln for ln in draft.splitlines() if ln.lstrip().startswith('#')]
+    assert any(s.value.startswith('Draft updated: keyword rules.') and 'Raw YAML and not applied was dropped'
+               in s.value for s in at.success)
+
+
+def test_the_keyword_table_counts_the_tickets_each_rule_decides(analyzed, package_rules):
+    import pandas as pd
+
+    from ticket_analysis.app.screens.rule_tuning import rule_counts
+    df = analyzed[0]
+    rules = package_rules.themes['keyword_rules']
+    want = df['theme_rule'].value_counts()
+    kw = pd.DataFrame(rules, columns=['theme', 'pattern'])
+    got = rule_counts(rules, df['theme_rule'], kw)
+    assert got == [int(want.get(i, 0)) for i in range(1, len(rules) + 1)]
+    assert sum(got) == int((df['theme_rule'] > 0).sum())
+    # Matched by the rule, not its row: reordered, each keeps its count; a new rule has none.
+    new = pd.DataFrame([{'theme': 'Backup', 'pattern': 'new'}] + rules[::-1], columns=['theme', 'pattern'])
+    assert rule_counts(rules, df['theme_rule'], new) == [None] + got[::-1]
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    assert at.session_state['kw_visit'][2]['tickets'].tolist() == got
+
+
+def test_loading_an_earlier_version_asks_first_only_with_a_draft(tmp_path):
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.session_state['rules_dir'] = str(_rules_copy(tmp_path))
+    _rt(at)
+    assert any(b.label == 'Load this version into the draft' for b in at.button)
+    assert not any(b.label == 'Yes, load it' for b in at.button)
+
+
+def test_a_move_between_themes_lists_all_its_tickets():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    rules = at.session_state['rules']
+    at.session_state['draft_texts'] = dict(rules.texts, themes=rules.texts['themes'].replace(
+        "pattern: '(?i)file ?vault|recovery key'", "pattern: 'NEVER-MATCHES'"))
+    at.run()
+    flows = next(d for d in at.dataframe if {'from', 'to', 'tickets'} <= set(d.value.columns)
+                 and 'Number' not in d.value.columns).value
+    moved = int(flows['tickets'].sum())
+    assert any(c.value == f'{min(25, moved):,} of the {moved:,} moved tickets, picked at random.' for c in at.caption)
+    k = int(flows['tickets'].to_numpy().argmax())
+    _select_row(at, 'rt_flows', k)
+    row = flows.iloc[k]
+    shown = next(d for d in at.dataframe if 'Number' in d.value.columns and 'new_basis' in d.value.columns).value
+    assert len(shown) == row['tickets'] and set(zip(shown['from'], shown['to'])) == {(row['from'], row['to'])}
+    assert any(c.value == f'All {row["tickets"]:,} tickets of this move, of the {moved:,} moved tickets.'
+               for c in at.caption)
+
+
+def test_spot_check_samples_one_theme_and_names_the_rule():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    assert any('judges the saved rules, version' in c.value for c in at.caption)
+    from ticket_analysis.app.state import md
+    theme = at.selectbox(key='spot_theme').options[2]
+    at.selectbox(key='spot_theme').select(theme).run()
+    cards = [m.value for m in at.markdown if '→ **' in m.value]
+    assert cards and all(f'→ **{md(theme)}** / ' in c and ', keyword rule ' in c for c in cards)
+
+
+def test_a_failed_load_keeps_the_loaded_files():
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    at.session_state['f_Location'] = ['Site H']
+    at.file_uploader[0].set_value([('broken.xlsx', b'not a workbook',
+                                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])
+    at.run()
+    next(b for b in at.button if b.label == 'Analyze uploaded files').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(at.session_state['data']) == 6000
+    assert at.session_state['f_Location'] == ['Site H']
+    assert any(i.value.startswith('The loaded files are unchanged: synthetic\\_export\\.xlsx') for i in at.info)
+
+
+def test_build_all_puts_the_zip_beside_it():
+    at = AppTest.from_function(app_screen, args=('export',), default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Build all').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    els = _elements(at.main)
+    build = next(k for k, e in enumerate(els) if getattr(e, 'label', None) == 'Build all')
+    zipped = next(k for k, e in enumerate(els) if type(e).__name__ != 'Block'
+                  and 'Download all four as a .zip' in str(getattr(e, 'proto', '')))
+    first_card = next(k for k, e in enumerate(els) if type(e).__name__ == 'Markdown'
+                      and e.value == '#### Findings report')
+    assert build < zipped < first_card

@@ -1,6 +1,8 @@
 """Screen 7: edit rules, preview how many tickets move, save a new version, spot-check accuracy."""
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
 import re
 from collections import Counter
 from pathlib import Path
@@ -9,10 +11,11 @@ import pandas as pd
 import streamlit as st
 import yaml
 
-from ... import DEFAULT_RULES_DIR
+from ... import DEFAULT_RULES_DIR, settings
 from ...pipeline import focus as F
-from ...pipeline.rules import (OPTIONAL_FILES, VERSION_LINE, RulesError, history_notes, history_texts,
-                               history_versions, rules_from_texts, save_rules, set_version)
+from ...pipeline.rules import (OPTIONAL_FILES, VERSION_LINE, RulesError, append_to_list, comments_in_list,
+                               history_notes, history_texts, history_versions, replace_list, rules_from_texts,
+                               save_rules, set_version)
 from ...pipeline.privacy import scrub_frame
 from ...pipeline.run import analyze
 from .. import state
@@ -42,6 +45,77 @@ def forget_unapplied() -> None:
     """Drop editor text not yet applied: a save, a discard or a version loaded replaces the whole draft."""
     st.session_state.pop('raw_texts', None)
     st.session_state.pop('kw_unapplied', None)
+
+
+def forget_draft() -> None:
+    """Drop the draft, the text not applied to it and the copy kept for the next session: after a save, a discard
+    or a switch to another rules folder."""
+    st.session_state.pop('draft_texts', None)
+    st.session_state.pop('kw_visit', None)
+    forget_unapplied()
+    _reset_editors()
+    if st.session_state.pop('rt_draft_kept', None) or (settings.read().get('draft') or {}):
+        settings.update(draft=None)
+
+
+def _base(rules) -> str:
+    return hashlib.sha256(repr(sorted(rules.texts.items())).encode()).hexdigest()[:16]
+
+
+def _keep_draft(rules, draft: dict[str, str], changed: list[str]) -> None:
+    """Write a draft that changes something to local/ (settings), so a closed tab or a browser refresh does not
+    lose it; a draft back at the saved rules removes the copy this session wrote."""
+    if changed:
+        entry = {'dir': str(Path(rules.source).resolve()), 'base': _base(rules), 'version': rules.version,
+                 'texts': draft, 'changed': changed}
+        if st.session_state.get('rt_draft_kept') != entry:
+            settings.update(draft=entry | {'saved': f'{dt.datetime.now():%Y-%m-%d %H:%M}'})
+            st.session_state['rt_draft_kept'] = entry
+    elif st.session_state.pop('rt_draft_kept', None):
+        settings.update(draft=None)
+
+
+def _restore_offer(rules) -> None:
+    """A draft kept from an earlier session against these same rules, offered until it is restored or dismissed,
+    or a draft of this session's own replaces it."""
+    if st.session_state.get('rt_restore_seen') or draft_changes():
+        return
+    kept = settings.read().get('draft')
+    if not isinstance(kept, dict):
+        return
+    usable = (kept.get('dir') == str(Path(rules.source).resolve()) and kept.get('base') == _base(rules)
+              and isinstance(kept.get('texts'), dict) and _changed(kept['texts'], rules))
+    if not usable:
+        # Made against other rules (a save since, or another folder): it would show as changes to them.
+        if kept.get('dir') == str(Path(rules.source).resolve()):
+            settings.update(draft=None)
+        return
+    box = st.container(border=True)
+    box.write(f'A draft from {state.md(str(kept.get("saved", "an earlier session")))} was not saved. It changes '
+              f'{", ".join(_changed(kept["texts"], rules))} in version {state.md(rules.version)}.')
+    row = box.container(horizontal=True)
+    if row.button('Restore the draft', type='primary', key='rt_restore'):
+        st.session_state['draft_texts'] = dict(kept['texts'])
+        st.session_state['rt_restore_seen'] = True
+        _reset_editors()
+        st.session_state['rt_tab_value'] = TABS[2]
+        _flash('preview', 'Draft restored. Its impact is below.')
+        st.rerun()
+    if row.button('Discard it', key='rt_restore_discard'):
+        st.session_state['rt_restore_seen'] = True
+        settings.update(draft=None)
+        st.rerun()
+
+
+def unapplied() -> list[str]:
+    """Files with text typed in an editor and not applied to the draft, as the save and discard messages name
+    them."""
+    gen = st.session_state.get('editor_gen', 0)
+    out = [f'{n}.yaml (Raw YAML)' for n in st.session_state.get('raw_texts') or {}]
+    kw = st.session_state.get('kw_unapplied')
+    if kw and kw[0] == gen:
+        out.insert(0, 'themes.yaml (keyword table)')
+    return out
 
 
 def draft_changes() -> list[str]:
@@ -180,11 +254,16 @@ def render():
     st.title('Rule tuning')
     df = state.require_data()
     rules = state.current_rules()
+    _restore_offer(rules)
     draft = _draft()
     gen = st.session_state.get('editor_gen', 0)
     changed = _changed(draft, rules)
+    _keep_draft(rules, draft, changed)
     st.write(f'Current rules version **{state.md(rules.version)}** in `{rules.source}`. '
              + (f'Draft changes in: **{", ".join(changed)}**.' if changed else 'No draft changes.'))
+    # Above the tabs, filled once the editors in them have run: typed text that is not in the draft is easy to
+    # forget in a tab not in view, and a save or discard drops it.
+    notice = st.container()
 
     # Keyed and refilled from a copy (the second way above state.VIEW_KEYS), so coming back from another screen
     # opens the same tab. Every tab is still drawn: a tab left undrawn would drop its editors' unapplied edits.
@@ -200,12 +279,18 @@ def render():
         _preview_tab(df, rules, draft, changed)
     with t_spot:
         _spot_check_tab(df, rules)
+    waiting = unapplied()
+    if waiting:
+        notice.caption(':material/edit_note: Typed and not applied to the draft yet: ' + ', '.join(waiting)
+                       + '. Preview and Save use the draft without it.')
 
 
 def _keyword_tab(draft: dict[str, str], gen: int) -> None:
     st.caption('Ordered rules, matched against the short description, then description + close notes. '
-               'First match wins. Edit, reorder by the order column, add or delete rows, then apply to the draft. '
-               'Applying rewrites themes.yaml without its comments.')
+               'First match wins, so a specific rule must come before a broad one: a new row goes last unless its '
+               'order number says otherwise, and a number already taken places it after that rule (give 2.5 to put '
+               'it between 2 and 3). Tickets counts what each rule decides with the saved rules; a rule at 0 never '
+               'wins. Applying rewrites only the keyword_rules list in themes.yaml; comments elsewhere stay.')
     try:
         th = yaml.safe_load(draft['themes'])
         # Named columns, so an empty rule list still gives an editor that can take new rows.
@@ -214,6 +299,7 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
         st.error(f'themes.yaml in the draft cannot be read: {e}. Fix it in the Raw YAML tab or discard the draft.')
         th, kw = None, pd.DataFrame(columns=['theme', 'pattern'])
     kw.insert(0, 'order', range(1, len(kw) + 1))
+    kw['tickets'] = _rule_counts(kw)
     # Edits not applied yet are kept (the first way above state.VIEW_KEYS): the editor's own state goes when
     # another screen opens. Each visit starts a new editor from them, so no edit is applied to them twice.
     visit = st.session_state.get('kw_visit')
@@ -222,7 +308,11 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
         visit = (gen, visit[1] + 1 if visit else 0, kept[1] if kept and kept[0] == gen else kw)
         st.session_state['kw_visit'] = visit
     ed = st.data_editor(visit[2], num_rows='dynamic', width='stretch', key=f'kw_editor_{gen}_{visit[1]}',
-                        column_config={'order': st.column_config.NumberColumn(step=1),
+                        disabled=['tickets'],
+                        column_config={'order': st.column_config.NumberColumn(step=0.5, format='%g'),
+                                       'tickets': st.column_config.NumberColumn(
+                                           'Tickets', width='small', help='Tickets whose theme this rule decides with '
+                                           'the saved rules. Blank for a rule the saved rules do not have.'),
                                        'theme': st.column_config.TextColumn(width='medium'),
                                        'pattern': st.column_config.TextColumn(width='large')})
     if _rows(ed) != _rows(kw):
@@ -231,15 +321,63 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
     else:
         st.session_state.pop('kw_unapplied', None)
     if st.button('Apply keyword rules to draft', disabled=th is None):
-        ed = ed.dropna(subset=['theme', 'pattern'])
+        ed = ed.drop(columns='tickets').dropna(subset=['theme', 'pattern'])
         ed = ed.sort_values('order', kind='stable')
         th['keyword_rules'] = [{'theme': r.theme, 'pattern': r.pattern} for r in ed.itertuples()]
-        candidate = dict(draft, themes=yaml.safe_dump(th, sort_keys=False, allow_unicode=True, width=200))
+        text = replace_list(draft['themes'], 'keyword_rules', th['keyword_rules'])
+        whole = text is None
+        lost = 0 if whole else comments_in_list(draft['themes'], 'keyword_rules')
+        if whole:
+            text = yaml.safe_dump(th, sort_keys=False, allow_unicode=True, width=200)
         # The raw editor shows themes.yaml, which this rewrote; a new key makes it read the new text, and text
         # typed there for themes.yaml and not applied would undo the rules just applied.
-        st.session_state.get('raw_texts', {}).pop('themes', None)
-        _apply_draft(candidate, 'kw', 'Draft updated: keyword rules. Its impact is below.', reset_editors=True)
+        dropped = st.session_state.get('raw_texts', {}).pop('themes', None) is not None
+        _apply_draft(dict(draft, themes=text), 'kw', 'Draft updated: keyword rules. Its impact is below.'
+                     + (' themes.yaml was written out whole, without its comments: its keyword_rules list could not '
+                        'be replaced on its own.' if whole else '')
+                     + (f' {lost} comment line{"s" if lost != 1 else ""} between the rules could not be kept; '
+                        'comments above the list and elsewhere in the file stay.' if lost else '')
+                     + (' Text typed for themes.yaml in Raw YAML and not applied was dropped, since the keyword '
+                        'table rewrote that file.' if dropped else ''), reset_editors=True)
     _show_flash('kw')
+
+
+def _rule_counts(kw: pd.DataFrame) -> list:
+    return rule_counts(state.current_rules().themes.get('keyword_rules') or [], state.data()['theme_rule'], kw)
+
+
+def rule_counts(saved: list[dict], theme_rule: pd.Series, kw: pd.DataFrame) -> list:
+    """Tickets each keyword rule decides with the saved rules (theme_rule), matched to the rows by theme and
+    pattern, so a reordered or edited table still shows the count of each saved rule."""
+    counts = theme_rule.value_counts()
+    by_rule = {(r.get('theme'), r.get('pattern')): int(counts.get(i, 0)) for i, r in enumerate(saved, 1)}
+    return [by_rule.get((t, pt)) for t, pt in zip(kw['theme'], kw['pattern'])]
+
+
+def add_release(rel: dict) -> str:
+    """Add a release to releases.yaml in the draft and open the preview: the way to keep a custom date from
+    Release impact, which Focus and the exports then measure too. Returns a problem, or '' when added."""
+    draft = _draft()
+    entry = {'name': rel['name'], 'start': rel['start'], 'rollout_business_days': int(rel['rollout_business_days'])}
+    text = append_to_list(draft['releases'], 'releases', entry)
+    if text is None:
+        try:
+            doc = yaml.safe_load(draft['releases']) or {}
+            doc['releases'] = list(doc.get('releases') or []) + [entry]
+        except (yaml.YAMLError, TypeError, AttributeError) as e:
+            return f'releases.yaml in the draft cannot be read ({e}); fix it on Rule tuning first'
+        text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=200)
+    try:
+        rules_from_texts(dict(draft, releases=text))
+    except RulesError as e:
+        return str(e)
+    st.session_state['draft_texts'] = dict(draft, releases=text)
+    st.session_state.get('raw_texts', {}).pop('releases', None)
+    _reset_editors()
+    st.session_state['rt_tab_value'] = TABS[2]
+    _flash('preview', f'Draft updated: {state.md(rel["name"])} added to releases.yaml, starting {rel["start"]} with '
+                      f'{entry["rollout_business_days"]} rollout business days. Save the rules to keep it.')
+    return ''
 
 
 def _with_version_of(themes: str, text: str) -> str:
@@ -300,9 +438,19 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
             col.metric(f'{what} changes', f'{n:,}')
         if moved:
             st.subheader('Moves between themes')
-            state.table(flows)
-            st.subheader('Sample of moved tickets')
-            state.table(sample.sample(min(25, len(sample)), random_state=1))
+            st.caption('Select a row to list every ticket of that move below.')
+            ev = state.table(flows, on_select='rerun', selection_mode='single-row', key='rt_flows')
+            rows = ev.selection.rows if ev and ev.selection else []
+            pick = flows.iloc[rows[0]] if rows and rows[0] < len(flows) else None
+            if pick is None:
+                st.subheader('Sample of moved tickets')
+                shown = sample.sample(min(25, len(sample)), random_state=1)
+                st.caption(f'{len(shown):,} of the {len(sample):,} moved tickets, picked at random.')
+            else:
+                st.subheader(state.md(f'{pick["from"]} → {pick["to"]}'))
+                shown = sample[(sample['from'] == pick['from']) & (sample['to'] == pick['to'])]
+                st.caption(f'All {len(shown):,} tickets of this move, of the {len(sample):,} moved tickets.')
+            state.table(shown)
         if len(tag_delta):
             st.subheader('Tag changes')
             state.table(tag_delta)
@@ -321,26 +469,35 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
     # Tied to the version, so the note starts empty again once a save moves the version on.
     note = c2.text_input('What changed and why', **_kept_text('rt_note', rules.version, ''))
     b1, b2 = st.columns([1, 1])
-    if b1.button('Save rules', type='primary', disabled=not changed or invalid):
+    waiting = unapplied()
+    go = False
+    if not waiting:
+        go = b1.button('Save rules', type='primary', disabled=not changed or invalid)
+    else:
+        with b1.popover('Save rules', type='primary', disabled=not changed or invalid):
+            st.write('Text typed in ' + ', '.join(waiting) + ' is not applied to the draft, so it is not saved and '
+                     'is dropped. Apply it first to save it with the draft.')
+            go = st.button('Save without it', key='rt_save_anyway')
+    if go:
         try:
             with st.spinner('Saving the rules and classifying the loaded data again…'):
                 new = save_rules(draft, state.rules_dir(), ver, note, base_version=rules.version)
                 st.session_state['rules'] = new
-                st.session_state.pop('draft_texts', None)
-                _reset_editors()
-                forget_unapplied()
+                forget_draft()
                 state.reanalyze()
             _flash('save', f'Saved version {state.md(new.version)}; data reclassified. Previous version kept in '
                            'history.' + _dropped_tags_note())
             st.rerun()
         except RulesError as e:
             _show_problems(e)
-    with b2.popover('Discard draft', disabled=not changed):
-        st.write(f'Discard the draft changes to {", ".join(changed)}? The saved rules stay as they are.')
-        if st.button('Yes, discard the draft', key='rt_discard'):
-            st.session_state.pop('draft_texts', None)
-            _reset_editors()
-            forget_unapplied()
+    with b2.popover('Discard draft', disabled=not (changed or waiting)):
+        # A popover stays open after the discard reruns the screen, with nothing left to name.
+        if not (changed or waiting):
+            st.write('Nothing to discard: the draft is the saved rules.')
+        else:
+            st.write(f'Discard {_draft_parts(changed, waiting)}? The saved rules stay as they are.')
+        if (changed or waiting) and st.button('Yes, discard the draft', key='rt_discard'):
+            forget_draft()
             _flash('save', 'Draft discarded.')
             st.rerun()
     _show_flash('save')
@@ -352,8 +509,17 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
         old = h1.selectbox('Earlier version', hist[::-1], format_func=lambda v: _version_label(v, notes),
                            help='Archived in rules/history when a newer version was saved.')
         h2.write('')
-        if h2.button('Load this version into the draft',
-                     help='Preview it here, then save it under a new version name to roll back.'):
+        waiting = unapplied()
+        if not (changed or waiting):
+            go = h2.button('Load this version into the draft',
+                           help='Preview it here, then save it under a new version name to roll back.')
+        else:
+            # Same step as Discard: the draft and the text not applied go, and nothing brings them back.
+            with h2.popover('Load this version into the draft',
+                            help='Preview it here, then save it under a new version name to roll back.'):
+                st.write(f'Replace {_draft_parts(changed, waiting)} with version {state.md(old)}?')
+                go = st.button('Yes, load it', key='rt_load_version')
+        if go:
             try:
                 texts = history_texts(state.rules_dir(), old)
             except (RulesError, OSError) as e:
@@ -365,6 +531,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
                 for n in kept:
                     texts[n] = _with_version_of(texts['themes'], rules.texts[n])
                 st.session_state['draft_texts'] = texts
+                st.session_state.pop('kw_visit', None)
                 _reset_editors()
                 forget_unapplied()
                 _flash('history', f'Version {old} loaded into the draft.' + (
@@ -373,6 +540,11 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
                                         if changed else ''))
                 st.rerun()
         _show_flash('history')
+
+
+def _draft_parts(changed: list[str], waiting: list[str]) -> str:
+    return ' and '.join(([f'the draft changes to {", ".join(changed)}'] if changed else [])
+                        + ([f'the text not applied in {", ".join(waiting)}'] if waiting else []))
 
 
 def _version_label(v: str, notes: dict) -> str:
@@ -432,14 +604,26 @@ MARKS = ['unmarked', 'right', 'wrong']
 
 def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '
-               'over the ones you marked. Use this on real data, where there is no ground truth.')
+               'over the ones you marked. Use this on real data, where there is no ground truth. '
+               f'This judges the saved rules, version {state.md(rules.version)}: a draft change shows here once it '
+               'is saved. Marks are kept for these files in the project .cache folder.')
     # Seeded from copies (see state.VIEW_KEYS): Streamlit drops a radio's state on a run that does not draw it, so
     # another sample or another screen would lose the marks.
     seed = st.number_input('Sample number', 0, 10_000, st.session_state.get('spot_seed_value', 1), key='spot_seed',
                            help='Another number draws another 30 tickets. The marks on every sample are kept.')
     st.session_state['spot_seed_value'] = seed
-    kept = st.session_state.setdefault('spot_marks', {})
+    if 'spot_marks' not in st.session_state:
+        st.session_state['spot_marks'] = state.kept_marks()
+    kept = st.session_state['spot_marks']
+    before = dict(kept)
     pool = df[(df['platform'] == 'macOS') & df['theme_basis'].str.startswith('keyword')]
+    themes = ['All themes'] + sorted(pool['theme'].unique())
+    saved_theme = st.session_state.get('spot_theme_value')
+    theme = st.selectbox('Theme', themes, index=themes.index(saved_theme) if saved_theme in themes else 0,
+                         key='spot_theme', help='Draw the sample from one theme, to judge the rules behind it.')
+    st.session_state['spot_theme_value'] = theme
+    if theme != 'All themes':
+        pool = pool[pool['theme'] == theme]
     marks, s = {}, None
     if pool.empty:
         st.info('No keyword-classified tickets.')
@@ -449,8 +633,9 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
             # Keyed by row, not Number: blank numbers are kept, and two of them would share a key.
             with st.container(border=True):
                 a, b = st.columns([3, 1])
+                rule = f', keyword rule {r["theme_rule"]}' if r['theme_rule'] else ''
                 a.markdown(f'**{state.md(r["Number"] or "(no number)")}** · {state.md(r["Short description"])}'
-                           f'  \n→ **{state.md(r["theme"])}** / {state.md(r["subtheme"])} ({r["theme_basis"]})')
+                           f'  \n→ **{state.md(r["theme"])}** / {state.md(r["subtheme"])} ({r["theme_basis"]}{rule})')
                 with a.expander('Description and close notes'):
                     st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
                 # Row labels are positions, so other loaded files or another rules folder put another ticket or
@@ -459,6 +644,10 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                 key = f'spot_{rules.version}_{seed}_{idx}'
                 marks[idx] = kept[judged] = b.radio('Mark', MARKS, key=key, label_visibility='collapsed',
                                                     index=MARKS.index(kept.get(judged, 'unmarked')))
+    # Only real marks: every card drawn adds an "unmarked" entry, and a look at a sample is not worth a file.
+    marked = {k: v for k, v in kept.items() if v != 'unmarked'}
+    if marked != {k: v for k, v in before.items() if v != 'unmarked'}:
+        state.keep_marks(marked)
     right = sum(v == 'right' for v in marks.values())
     wrong = sum(v == 'wrong' for v in marks.values())
     # Every mark since the data was loaded, on any sample: one sample of 30 is too few to judge the rules by.

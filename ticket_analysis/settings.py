@@ -1,7 +1,9 @@
-"""Choices kept between sessions on this machine: the rules folder and the view settings the exports depend on.
+"""Choices kept between sessions on this machine: the rules folder, the view settings the exports depend on and a
+Rule tuning draft not yet saved.
 
-Never ticket data: the file holds a folder path, filter values (site, group, model, platform and tag names) and
-numbers. It lives in local/, which git ignores, and not in .cache, which "Clear cached data" removes.
+Never ticket data: the file holds a folder path, filter values (site, group, model, platform and tag names),
+numbers and rule file text. It lives in local/, which git ignores, and not in .cache, which "Clear cached data"
+removes.
 """
 from __future__ import annotations
 

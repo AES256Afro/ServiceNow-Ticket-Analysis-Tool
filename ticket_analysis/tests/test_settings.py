@@ -108,6 +108,8 @@ def test_a_remembered_folder_that_no_longer_loads_gives_the_shipped_rules_and_sa
 
 def test_switching_rules_folders_asks_before_dropping_a_draft(tmp_path):
     own = _own_rules(tmp_path)
+    # Another organization's rules: a copy word for word would keep the draft (see the test below).
+    (own / 'tags.yaml').write_text((own / 'tags.yaml').read_text() + '# our own tags\n')
     at = AppTest.from_function(app_screen, args=('rule_tuning', None, False), default_timeout=APP_TIMEOUT)
     at.run()
     at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
@@ -275,3 +277,121 @@ def test_reclassifying_reuses_the_loaded_frame_and_gives_what_a_fresh_load_gives
     again, info2, _ = state.load_and_analyze(files, other, (loaded, rep))
     assert again.equals(fresh) and list(again.columns) == list(fresh.columns)
     assert {**vars(info), 'seconds': 0} == {**vars(info2), 'seconds': 0}
+
+
+def _rules_screen(screen='rule_tuning'):
+    return AppTest.from_function(app_screen, args=(screen, None, False), default_timeout=APP_TIMEOUT)
+
+
+def test_another_rules_folder_starts_a_new_draft_even_without_changes(tmp_path):
+    own = _own_rules(tmp_path)
+    (own / 'tags.yaml').write_text((own / 'tags.yaml').read_text() + '# our own tags\n')
+    at = _rules_screen()
+    at.run()
+    assert 'draft_texts' in at.session_state  # Rule tuning opened: a draft equal to the shipped rules
+    at.session_state['_screen'] = 'load_data'
+    at.run()
+    next(t for t in at.text_input if t.label == 'Rules folder').input(str(own))
+    at.run()
+    next(b for b in at.button if b.label == 'Use this rules folder').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    at.session_state['_screen'] = 'rule_tuning'
+    at.run()
+    assert any(m.value.endswith('No draft changes.') for m in at.markdown)
+
+
+def test_a_copy_of_the_rules_folder_keeps_the_draft(tmp_path):
+    own = _own_rules(tmp_path)
+    at = _rules_screen()
+    at.run()
+    at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    at.session_state['_screen'] = 'load_data'
+    at.run()
+    next(t for t in at.text_input if t.label == 'Rules folder').input(str(own))
+    at.run()
+    # Same rules word for word: nothing to discard, so no question.
+    assert not any(b.label == 'Switch and discard the draft' for b in at.button)
+    next(b for b in at.button if b.label == 'Use this rules folder').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state['rules_dir'] == str(own)
+    assert '# draft edit' in at.session_state['draft_texts']['themes']
+
+
+def test_an_unsaved_draft_comes_back_in_the_next_session():
+    first = _rules_screen()
+    first.run()
+    first.text_area[0].input(first.text_area[0].value + '\n# draft edit\n')
+    next(b for b in first.button if b.label == 'Apply YAML to draft').click()
+    first.run()
+    kept = settings.read()['draft']
+    assert kept['changed'] == ['themes'] and '# draft edit' in kept['texts']['themes']
+    second = _rules_screen()
+    second.run()
+    assert any(m.value.startswith(f'A draft from {kept["saved"].replace("-", chr(92) + "-")} was not saved')
+               for m in second.markdown)
+    next(b for b in second.button if b.label == 'Restore the draft').click()
+    second.run()
+    assert not second.exception, [e.value for e in second.exception]
+    assert '# draft edit' in second.session_state['draft_texts']['themes']
+    assert any(s.value == 'Draft restored. Its impact is below.' for s in second.success)
+    # Discarded, it is gone for the session after too.
+    next(b for b in second.button if b.label == 'Yes, discard the draft').click()
+    second.run()
+    assert settings.read().get('draft') is None
+    third = _rules_screen()
+    third.run()
+    assert not any(b.label == 'Restore the draft' for b in third.button)
+
+
+def test_a_kept_draft_is_not_offered_against_other_rules(tmp_path):
+    first = _rules_screen()
+    first.run()
+    first.text_area[0].input(first.text_area[0].value + '\n# draft edit\n')
+    next(b for b in first.button if b.label == 'Apply YAML to draft').click()
+    first.run()
+    kept = settings.read()['draft']
+    settings.update(draft=kept | {'base': 'saved since'})
+    second = _rules_screen()
+    second.run()
+    assert not any(b.label == 'Restore the draft' for b in second.button)
+    assert settings.read().get('draft') is None
+
+
+def test_spot_check_marks_come_back_for_the_same_files():
+    first = _rules_screen()
+    first.run()
+    for r, mark in zip([r for r in first.radio if r.label == 'Mark'], ('right', 'wrong')):
+        r.set_value(mark)
+    first.run()
+    second = _rules_screen()
+    second.run()
+    assert [r.value for r in second.radio if r.label == 'Mark'][:2] == ['right', 'wrong']
+    assert {m.label: m.value for m in second.metric}['Spot-check accuracy'] == '50%'
+
+
+def test_uploads_join_the_last_files_in_a_new_session(later_export):
+    from ticket_analysis.app import state
+    state.remember_files([(EXPORT.name, EXPORT.read_bytes())])
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    assert next(b for b in at.button if b.label == 'Add to the last files').disabled
+    at.file_uploader[0].set_value([('incident.xlsx', later_export.read_bytes(), XLSX)])
+    at.run()
+    next(b for b in at.button if b.label == 'Add to the last files').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert [n for n, _ in at.session_state['files']] == [EXPORT.name, 'incident.xlsx']
+    assert len(at.session_state['data']) == 6000 + 3500
+
+
+def test_a_look_at_spot_check_writes_no_marks_file():
+    from ticket_analysis.app import state
+    at = _rules_screen()
+    at.run()
+    assert not list(state.CACHE_DIR.glob('*.marks'))
+    next(r for r in at.radio if r.label == 'Mark').set_value('right').run()
+    assert len(list(state.CACHE_DIR.glob('*.marks'))) == 1

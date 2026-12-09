@@ -49,13 +49,17 @@ class ThemeClassifier:
         return cls(th['category_map'], th['generic_categories'], th['keyword_rules'], th['unclassified_theme'])
 
     def __call__(self, category3: str, short: str, long: str) -> tuple[str, str]:
+        return self.match(category3, short, long)[:2]
+
+    def match(self, category3: str, short: str, long: str) -> tuple[str, str, int]:
+        """(theme, basis, keyword rule number from 1, or 0 when no keyword rule decided it)."""
         if category3 not in self.generic and category3 in self.cat_to_theme:
-            return self.cat_to_theme[category3], BASIS_CATEGORY
+            return self.cat_to_theme[category3], BASIS_CATEGORY, 0
         for basis, text in ((BASIS_SHORT, short), (BASIS_LONG, long)):
-            for theme, pat in self.keyword_rules:
+            for i, (theme, pat) in enumerate(self.keyword_rules, 1):
                 if pat.search(text):
-                    return theme, basis
-        return self.unclassified, BASIS_NONE
+                    return theme, basis, i
+        return self.unclassified, BASIS_NONE, 0
 
 
 def mobile_classifier(mobile: dict | None) -> ThemeClassifier | None:

@@ -11,23 +11,26 @@ from .export import filter_slug
 
 BASIS_HELP = ('Matched by: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
               'description; **keyword-long** = keyword rule on description + close notes; **none** = nothing '
-              'matched; **platform** = mobile or Windows, fixed theme.')
+              'matched; **platform** = mobile or Windows, fixed theme. Keyword rule is the rule\'s number in the '
+              'keyword table on Rule tuning (first match wins).')
 # The stored values stay as they were: a filter saved in session state keeps working.
 LOW_LABELS = {'any': 'any', 'only low-information': 'only these', 'exclude': 'leave these out'}
 # The short description comes second: tenth, it was off screen on a narrow pane.
 SHOW = ['Number', 'Short description', 'Created', 'platform', 'theme', 'subtheme', 'mobile_theme', 'theme_basis',
-        'tags', 'low_info', 'Category 3', 'Location', 'Assignment Group', 'model', 'asset_id', 'source_file']
+        'theme_rule', 'tags', 'low_info', 'Category 3', 'Location', 'Assignment Group', 'model', 'asset_id',
+        'source_file']
 
 
 def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     """Narrow df to a drill from another screen.
 
-    Keys: theme, subtheme, platform, asset (exact match); group (a theme of that theme group); tag (ticket
+    Keys: theme, subtheme, platform, asset, number (exact match); group (a theme of that theme group); tag (ticket
     carries it); week (week start); start and end (Created dates, end inclusive); business_days (weekdays only).
     all_loaded is read by _drill_scope, not here.
     """
     out = df
-    for key, col in (('theme', 'theme'), ('subtheme', 'subtheme'), ('platform', 'platform'), ('asset', 'asset_id')):
+    for key, col in (('theme', 'theme'), ('subtheme', 'subtheme'), ('platform', 'platform'), ('asset', 'asset_id'),
+                     ('number', 'Number')):
         if drill.get(key):
             out = out[out[col] == drill[key]]
     if drill.get('group'):
@@ -142,12 +145,17 @@ def render():
     df = df.sort_values('Created', ascending=False)
 
     head = st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center')
-    head.write(f'**{len(df):,}** tickets. Select a row to read its full text below the table.')
+    head.write(f'**{len(df):,}** tickets. Select a row to read its full text above the table.')
     head.button('Clear explorer filters', on_click=_clear_own_filters,
               disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
     st.caption(BASIS_HELP)
     view = df[SHOW].copy()
     view['tags'] = view['tags'].map(', '.join)
+    # 0 is "no keyword rule decided it" (a Category 3 value, nothing matched, or the platform's theme).
+    view['theme_rule'] = view['theme_rule'].where(view['theme_rule'] > 0).astype('Int64')
+    # The selected ticket is drawn above the table: below it, it opened off screen on a laptop and a selection
+    # seemed to do nothing.
+    detail = st.container()
     ev = st.dataframe(view, hide_index=True, width='stretch', height=420, on_select='rerun',
                       selection_mode='single-row', key='ex_table',
                       column_config=state.column_config(view, pinned=('Number',)))
@@ -156,26 +164,8 @@ def render():
     # The selection survives a filter change, so its row number can point past the new table.
     rows = [i for i in rows if i < len(df)]
     if rows:
-        r = df.iloc[rows[0]]
-        st.divider()
-        st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
-        meta = [str(r['Created']), r['Location'], r['Assignment Group'], r['Asset'],
-                r['State'] + (f' ({r["State reason"]})' if r['State reason'] else ''), f'source {r["source_file"]}']
-        st.caption(state.md(' · '.join(meta)))
-        st.write(f'**Platform** {r["platform"]} · **Theme** {state.md(r["theme"])} ({r["theme_basis"]}) · '
-                 f'**Sub-theme** {state.md(r["subtheme"])} · **Tags** {state.md(", ".join(r["tags"])) or "none"}'
-                 + (' · **no usable close note**' if r['low_info'] else ''))
-        if r['tag_evidence']:
-            lines = [f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()]
-            st.markdown('**Tag evidence**\n' + '\n'.join(lines))
-        for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
-            with st.expander(col, expanded=col in ('Description', 'Close notes')):
-                st.text(r[col] or '(empty)')
-        with st.expander('Notes after template cleaning'):
-            st.caption('The tag rules read: ' + ', '.join(state.current_rules().tag_fields)
-                       + '. Template lines are removed first from the fields the rules list for cleaning.')
-            st.text(f"Work notes:\n{r['clean_work_notes'] or '(empty)'}\n\n"
-                    f"Additional comments:\n{r['clean_comments'] or '(empty)'}")
+        with detail:
+            _ticket(df.iloc[rows[0]])
 
     st.divider()
     st.subheader('Export these tickets')
@@ -192,6 +182,33 @@ def render():
     # Built on click: the scrubbed CSV of every filtered row took most of each rerun while nobody downloaded it.
     st.download_button('Download filtered rows as CSV', lambda: state.csv_bytes(_csv_rows(df, scrub_on), on),
                        EX.file_name(f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', on), 'text/csv')
+
+
+def _basis(r) -> str:
+    """How the theme was matched, with the keyword rule's number when one decided it."""
+    return r['theme_basis'] + (f', keyword rule {r["theme_rule"]}' if r.get('theme_rule') else '')
+
+
+def _ticket(r) -> None:
+    st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
+    meta = [str(r['Created']), r['Location'], r['Assignment Group'], r['Asset'],
+            r['State'] + (f' ({r["State reason"]})' if r['State reason'] else ''), f'source {r["source_file"]}']
+    st.caption(state.md(' · '.join(meta)))
+    st.write(f'**Platform** {r["platform"]} · **Theme** {state.md(r["theme"])} ({_basis(r)}) · '
+             f'**Sub-theme** {state.md(r["subtheme"])} · **Tags** {state.md(", ".join(r["tags"])) or "none"}'
+             + (' · **no usable close note**' if r['low_info'] else ''))
+    if r['tag_evidence']:
+        lines = [f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()]
+        st.markdown('**Tag evidence**\n' + '\n'.join(lines))
+    for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
+        with st.expander(col, expanded=col in ('Description', 'Close notes')):
+            st.text(r[col] or '(empty)')
+    with st.expander('Notes after template cleaning'):
+        st.caption('The tag rules read: ' + ', '.join(state.current_rules().tag_fields)
+                   + '. Template lines are removed first from the fields the rules list for cleaning.')
+        st.text(f"Work notes:\n{r['clean_work_notes'] or '(empty)'}\n\n"
+                f"Additional comments:\n{r['clean_comments'] or '(empty)'}")
+    st.divider()
 
 
 FULL_COLUMNS = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']

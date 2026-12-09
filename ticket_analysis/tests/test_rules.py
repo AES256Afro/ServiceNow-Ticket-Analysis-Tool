@@ -739,3 +739,55 @@ def test_history_notes_give_the_date_and_note_of_each_version(tmp_path):
     assert history_notes(tmp_path) == {'v2': ('2031-01-02', 'Split VPN')}
     (tmp_path / 'changelog.yaml').write_text('[unclosed')
     assert history_notes(tmp_path) == {}
+
+
+def test_the_classifier_says_which_keyword_rule_matched():
+    c = ThemeClassifier({'A': ['Cat A']}, [''], [{'theme': 'X', 'pattern': 'foo'}, {'theme': 'Y', 'pattern': 'bar'}],
+                        'U')
+    assert c.match('Cat A', 'bar', '') == ('A', 'category', 0)
+    assert c.match('', 'foo bar', '') == ('X', 'keyword-short', 1)
+    assert c.match('', 'nothing', 'bar here') == ('Y', 'keyword-long', 2)
+    assert c.match('', 'zzz', '') == ('U', 'none', 0)
+    assert c('', 'nothing', 'bar here') == ('Y', 'keyword-long')
+
+
+def test_every_keyword_classified_ticket_names_its_rule(analyzed, package_rules):
+    df = analyzed[0]
+    rules = package_rules.themes['keyword_rules']
+    kw = df['theme_basis'].str.startswith('keyword')
+    assert (df.loc[kw, 'theme_rule'] > 0).all() and (df.loc[~kw, 'theme_rule'] == 0).all()
+    assert (df.loc[kw, 'theme'] == [rules[n - 1]['theme'] for n in df.loc[kw, 'theme_rule']]).all()
+
+
+def test_the_keyword_list_is_replaced_and_the_comments_stay(package_rules):
+    from ticket_analysis.pipeline.rules import comments_in_list, replace_list
+    text = package_rules.texts['themes']
+    th = yaml.safe_load(text)
+    new = [{'theme': 'Backup', 'pattern': r'(?i)\bnew rule\b'}] + th['keyword_rules'][::-1]
+    out = replace_list(text, 'keyword_rules', new)
+    def comments(t):
+        return [ln for ln in t.splitlines() if ln.lstrip().startswith('#')]
+    assert comments(out) == comments(text)
+    got = yaml.safe_load(out)
+    assert got['keyword_rules'] == new
+    assert {k: v for k, v in got.items() if k != 'keyword_rules'} == {k: v for k, v in th.items()
+                                                                      if k != 'keyword_rules'}
+    # One line in flow style, emptied; a file without the list cannot be edited in place.
+    assert yaml.safe_load(replace_list('a: 1\nkeyword_rules: [{theme: X, pattern: y}]  # one\nb: 2\n',
+                                       'keyword_rules', [])) == {'a': 1, 'keyword_rules': [], 'b': 2}
+    assert replace_list('a: 1\n', 'keyword_rules', []) is None
+    assert comments_in_list('keyword_rules:\n  # first\n  - {theme: X, pattern: y}\n  # between\n'
+                            '  - {theme: Z, pattern: w}\n# next key\nb: 1\n', 'keyword_rules') == 1
+
+
+def test_a_release_is_added_as_one_more_line(package_rules):
+    import datetime as dt
+
+    from ticket_analysis.pipeline.rules import append_to_list
+    text = package_rules.texts['releases']
+    entry = {'name': 'Custom change', 'start': dt.date(2031, 10, 6), 'rollout_business_days': 5}
+    out = append_to_list(text, 'releases', entry)
+    assert [ln for ln in out.splitlines() if ln not in text.splitlines()] == [
+        '  - {name: Custom change, start: 2031-10-06, rollout_business_days: 5}']
+    assert rules_from_texts(dict(package_rules.texts, releases=out)).release_list[-1]['name'] == 'Custom change'
+    assert append_to_list('version: x\n', 'releases', entry) is None

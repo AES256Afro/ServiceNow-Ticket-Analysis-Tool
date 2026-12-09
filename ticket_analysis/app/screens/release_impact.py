@@ -86,6 +86,16 @@ def render():
     st.session_state['ri_after_value'] = after_days
 
     rel = {**rel, 'rollout_business_days': window_days}
+    if pick == 'Custom date…' and c1.button('Add to releases.yaml in the draft',
+                                            help='Keeps this date as a release: Focus and the exports measure it '
+                                                 'too once the rules are saved. Opens Rule tuning to preview and '
+                                                 'save.'):
+        from . import rule_tuning
+        problem = rule_tuning.add_release(rel)
+        if problem:
+            st.error(state.md(problem))
+        else:
+            st.switch_page(st.session_state['pages']['rules'])
     all_rel = [r for r in configured if r['name'] != rel['name']] + [rel]
     imp = release_impact(mac, all_rel, base_days, None, after_days, data_range=cov)
     me = imp[imp['name'] == rel['name']].iloc[0]
@@ -159,4 +169,18 @@ def render():
     rank = (rank_releases(release_impact(mac, configured, base_days, None, after_days,
                                          data_range=cov))
             if configured else pd.DataFrame())
-    state.table(rank, pinned=('rank', 'name'))
+    if rank.empty:
+        state.table(rank)
+        return
+    st.caption('Select a row to show that release above.')
+    ev = state.table(rank, pinned=('rank', 'name'), on_select='rerun', selection_mode='single-row', key='ri_rank_rows')
+    rows = ev.selection.rows if ev and ev.selection else []
+    chosen = rank.iloc[rows[0]]['name'] if rows and rows[0] < len(rank) else None
+    # A newly selected row moves the picker once; a row left selected does not undo a later pick in it.
+    if chosen is not None and chosen != st.session_state.get('ri_rank_row'):
+        st.session_state['ri_rank_row'] = chosen
+        st.session_state['ri_pick_value'] = chosen
+        st.session_state.pop('ri_pick', None)
+        st.toast(f'Showing {chosen} above.')
+        st.rerun()
+    st.session_state['ri_rank_row'] = chosen

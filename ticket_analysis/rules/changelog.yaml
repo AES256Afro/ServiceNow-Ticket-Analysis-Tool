@@ -116,3 +116,10 @@
   note: 'themes.yaml gains theme_groups: Identity and sign-in groups the FileVault,
     smart card, keychain and account lockout themes, so their combined share shows
     on Overview, Focus and in the exports. No ticket changes theme, sub-theme or tag.'
+- version: example-17
+  previous: example-16
+  author: audit
+  saved: '2026-12-08T23:16:52'
+  note: 'Comment in themes.yaml: the keyword table on Rule tuning now rewrites only
+    the keyword_rules list and keeps the comments. No ticket changes theme, sub-theme
+    or tag.'

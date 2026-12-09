@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: usability sweep 2
+Current category / sweep: stage 3: readability sweep 2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -258,6 +258,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | qol | 1 | 16 | 16 | 0 | no |
 | 3 | optimization | 1 | 9 | 9 | 0 | no |
 | 3 | new features | 1 | 9 | 4 | 0 | no |
+| 3 | usability | 2 | 19 | 19 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1830,6 +1831,26 @@ Reviewer proposed 9 features for the monthly run (report: Focus changes since la
 - Overview heading no longer shows the config key (from the readability 2 report); flash after logging is a toast, since a message above the cards moved the open popover to the card above (seen in the browser).
 - Tests: test_theme_groups.py (13), test_actions.py (9), 6 comparison tests in test_focus.py, the view settings test extended; 42 of the new tests fail on the old code or without the module. Browser: compare picker and card lines, group lines and table, group drill (861 tickets), logging from a card and editing the log; local/ files written by the check were removed.
 - Status: 1,296 tests pass, check passes, lint clean; action and group tests rerun after the last edit (22 pass).
+
+### S3 usability #2
+Reviewer report: 19 findings, all fixed.
+- Rules folder (1, 6): another folder always starts a new draft, even one with no changes (the old folder's text stood in it for every file); a folder holding the same rule files word for word counts as the same folder and keeps the draft.
+- Text typed and not applied (2): named above the tabs ("Typed and not applied to the draft yet: tags.yaml (Raw YAML)"), filled after the editors run so it is current; Save turns into "Save without it" behind a popover while any is waiting; Discard and loading a version name it; Apply keyword rules says when it dropped Raw YAML text for themes.yaml.
+- A failed load (3) leaves the loaded files, filters and choices as they were and says "The loaded files are unchanged: ...".
+- Kept between sessions (4): a draft that changes something is written to local/settings.json and offered back ("A draft from <date time> was not saved", Restore or Discard it) when made against the same folder and rules; a save, a discard or a folder switch removes it. Spot-check marks are kept in .cache per set of loaded files, only real marks, and come back for the same files.
+- Loading an earlier version into a draft (5) asks first, as Discard does.
+- Preview (7): select a move between themes to list all its tickets ("All N tickets of this move, of the M moved tickets"); the random sample says it is 25 of N.
+- Spot-check (8, 9): Theme picker for the sample; caption says it judges the saved rules version; each card says which keyword rule matched. New column theme_rule (keyword rule number from 1, 0 otherwise) from ThemeClassifier.match; explorer column "Keyword rule" and "(keyword-short, keyword rule 3)" in the ticket.
+- Keyword table (10, 18): caption explains where a new row goes and that 2.5 puts it between 2 and 3; read-only Tickets column counts what each saved rule decides now, matched by theme and pattern so a reordered row keeps its count. Applying rewrites only the keyword_rules list (rules.replace_list), so comments elsewhere stay; comment lines between rules are counted and named as dropped; the whole file is dumped only when the list cannot be found. Shipped rules saved as example-17 to correct the themes.yaml comment that said the table strips comments (history/example-16 holds every file including playbook.yaml).
+- Explorer (11): the selected ticket opens above the table.
+- Export (12): the zip sits beside Build all; a build that failed is named there.
+- Repeat devices (13): the asset timeline sits right under Top assets.
+- Release impact (14, 19): "Add to releases.yaml in the draft" adds a custom date as one more line (rules.append_to_list, comments and alignment kept) and opens Rule tuning's preview; selecting a rollout ranking row shows that release above (toast), and a later pick in the box is not undone.
+- Load data (15): with nothing loaded and last files kept, "Add to the last files" joins uploads to them.
+- Theme detail (16, 17): evidence rows open their ticket (new drill key number); opened from a Focus card it links back to Focus and, for a sub-theme card, names the sub-theme and its count here.
+- Seen in the browser and fixed: the order column showed 1.0, 2.0 (format %g); the Discard popover, still open after a discard, read "Discard ?"; a look at Spot-check wrote 30 "unmarked" entries to a file.
+- Tests: 28 new or changed in test_app.py, test_settings.py and test_rules.py; 25 fail on the old code (the other 3 are guards). conftest removes kept marks before each test, since the test cache is shared. Browser: explorer detail above the table, unapplied notice and discard wording, ranking row, zip beside Build all, back link from Focus; local/ and the marks file written by the check were removed.
+- Status: verified. 1,322 tests pass, check passed, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -57,17 +57,17 @@ def _filters_before() -> tuple[list[str], dict]:
     return text, state.filter_values()
 
 
-def _use_rules_folder(d: Path, dropped: list[str]) -> None:
+def _use_rules_folder(d: Path, dropped: list[str], same: bool) -> None:
     try:
         with st.spinner('Loading the rules' + (' and classifying the loaded data again…' if state.data() is not None
                                                else '…')):
             st.session_state['rules'] = load_rules(d)
             st.session_state['rules_dir'] = str(d)
             st.session_state.pop('rules_note', None)
-            # A draft from another folder would show as changes against the new rules.
-            if dropped:
-                st.session_state.pop('draft_texts', None)
-                rule_tuning.forget_unapplied()
+            # A draft from another folder would show as changes against the new rules, even one that changed
+            # nothing there: the old folder's text stands in it for every file.
+            if not same:
+                rule_tuning.forget_draft()
             state.reanalyze()
     except (RulesError, OSError) as e:
         st.error(str(e))
@@ -82,6 +82,14 @@ def _use_rules_folder(d: Path, dropped: list[str]) -> None:
     st.rerun()
 
 
+def _same_texts(d: Path) -> bool:
+    """Whether folder d holds the same rule files, word for word, as the rules in use."""
+    try:
+        return load_rules(d).texts == state.current_rules().texts
+    except (RulesError, OSError):
+        return False
+
+
 def _rules_folder() -> None:
     # Keyed, so the box keeps its identity after a switch; an unkeyed box with value= becomes a new widget
     # and drops the next edit.
@@ -94,22 +102,27 @@ def _rules_folder() -> None:
     same = d.exists() and state.rules_dir().exists() and d.resolve() == state.rules_dir().resolve()
     # Reloading the same folder (files edited outside the app) keeps the draft; another folder replaces it.
     changes = [] if same else rule_tuning.draft_changes()
+    # A copy of the current folder (the step the shipped rules caption asks for) holds the rules the draft was
+    # made against, so the draft carries over to it.
+    if changes and _same_texts(d):
+        same, changes = True, []
     if not changes:
         if st.button('Use this rules folder'):
-            _use_rules_folder(d, [])
+            _use_rules_folder(d, [], same)
     else:
         with st.popover('Use this rules folder'):
             st.write(f'The draft on Rule tuning changes {", ".join(changes)} and was made against the current '
                      'rules. Switching folders discards it.')
             if st.button('Switch and discard the draft', key='ld_switch_discard'):
-                _use_rules_folder(d, changes)
+                _use_rules_folder(d, changes, same)
     if d != DEFAULT_RULES_DIR:
         st.caption(f'Default rules: {DEFAULT_RULES_DIR}')
 
 
-def _add_files(ups) -> list[tuple[str, bytes]]:
-    """The loaded files and the uploads not already among them (by content: every export is incident.xlsx)."""
-    have = list(st.session_state.get('files') or [])
+def _add_files(ups, have=None) -> list[tuple[str, bytes]]:
+    """The loaded files (or have) and the uploads not already among them (by content: every export is
+    incident.xlsx)."""
+    have = list(have if have is not None else st.session_state.get('files') or [])
     seen = {EX.sha256(b) for _, b in have}
     return have + [(u.name, u.getvalue()) for u in ups if EX.sha256(u.getvalue()) not in seen]
 
@@ -153,10 +166,14 @@ def render():
                 f' Not in these files, so left out: {state.md(", ".join(missing))}.' if missing else '')
             st.rerun()
     if st.session_state.get('ld_failed_report'):
-        _show_report(st.session_state.pop('ld_failed_report'))
+        rep, kept = st.session_state.pop('ld_failed_report')
+        _show_report(rep)
+        if kept and state.data() is not None:
+            st.info('The loaded files are unchanged: ' + state.md(', '.join(st.session_state['info'].source_files))
+                    + '. Their validation summary is below.')
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
     # Button states are known before the buttons render, so the guide hides in the run that loads data.
-    loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last', 'ld_add'))
+    loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last', 'ld_add', 'ld_add_last'))
     last = state.last_load() if state.data() is None else None
     if state.data() is None and not loading:
         # Open on a first visit; someone who has loaded files before has read it.
@@ -183,6 +200,11 @@ def render():
     go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
     go_last = row.button('Reopen last files: ' + state.md(state.last_label(last)), key='ld_last',
                         help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
+    # A new session has nothing loaded, so "Add to the loaded files" is not offered; next month's export still
+    # joins the files kept from last time in one step.
+    go_add_last = row.button('Add to the last files', disabled=not ups, key='ld_add_last',
+                             help='Analyzes these uploads together with the last files: '
+                                  + state.last_label(last) + '.') if last else False
 
     files = None
     if go_upload and ups:
@@ -193,14 +215,16 @@ def render():
         files = [(SAMPLE.name, SAMPLE.read_bytes())]
     elif go_last:
         files = last['files']
+    elif go_add_last and ups:
+        files = _add_files(ups, last['files'])
     if files:
         with st.spinner('Loading and classifying…'):
             df, info, rep = state.load_and_analyze(files, rules)
         # The sidebar is drawn before this screen, so it still describes the old data; each outcome reruns.
         if df is None:
-            # The sidebar and "Use this rules folder" read these too; none may describe the old data.
-            state.forget_data()
-            st.session_state['ld_failed_report'] = rep
+            # Loaded data stays: the new files were refused, and the work on the old ones (filters, Focus picks,
+            # a draft against them) need not go with them.
+            st.session_state['ld_failed_report'] = (rep, state.data() is not None)
             st.rerun()
         before, old_hashes = _filters_before(), st.session_state.get('file_hashes')
         state.set_data(df, info, rep, files)

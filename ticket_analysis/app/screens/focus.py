@@ -165,7 +165,7 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
             if st.button('Open tickets', key=f'fo_open_{r["rank"]}'):
                 state.drill(theme=r['theme'], subtheme=r['subtheme'] or None)
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}'):
-                theme_detail.open_theme(r['theme'])
+                theme_detail.open_theme(r['theme'], r['subtheme'] or None)
             with st.popover('Log an action'):
                 _log_form(r)
 

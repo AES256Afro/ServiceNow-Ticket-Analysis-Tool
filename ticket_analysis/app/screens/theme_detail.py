@@ -9,10 +9,11 @@ from ...pipeline.privacy import scrub
 from .. import charts, state
 
 
-def open_theme(theme: str) -> None:
+def open_theme(theme: str, subtheme: str | None = None) -> None:
     """Open this screen at a theme. Not through state.drill: the explorer applies any stored drill on its next
-    visit, and this one is not meant for it."""
+    visit, and this one is not meant for it. The screen names the sub-theme and links back to where it came from."""
     st.session_state['td_theme_value'] = theme
+    st.session_state['td_from'] = (st.session_state.get('page'), theme, subtheme)
     # An earlier drill not yet seen here would otherwise replace the theme asked for.
     st.session_state['td_drill_seen'] = st.session_state.get('drill_seq', 0)
     st.switch_page(st.session_state['pages']['theme'])
@@ -35,6 +36,15 @@ def render():
     st.session_state['td_theme'] = want if want in themes else themes[0]
     theme = st.selectbox('Theme', themes, key='td_theme', on_change=state.copy_back,
                          args=('td_theme_value', 'td_theme'))
+    came = st.session_state.get('td_from')
+    origin = (st.session_state.get('pages') or {}).get(came[0]) if came and came[1] == theme else None
+    if origin:
+        row = st.container(horizontal=True, vertical_alignment='center')
+        if came[2]:
+            sub_n = int(((df['theme'] == theme) & (df['subtheme'] == came[2])).sum())
+            row.caption(f'Opened from {origin.title} for the sub-theme {state.md(came[2])} ({sub_n:,} tickets here); '
+                        'its bar is in Sub-themes below.')
+        row.page_link(origin, label=f'Back to {origin.title}', icon=':material/arrow_back:')
     t = df[df['theme'] == theme]
     row = M.theme_table(t).iloc[0]
     c = st.columns(5)
@@ -101,8 +111,9 @@ def render():
         evd = pd.DataFrame(rows).groupby('tag').head(5).sort_values('tag')
         evd['snippet'] = evd['snippet'].map(scrub)
         # Equal widths cut every snippet while the tag and ticket columns stood half empty.
-        state.table(evd, column_config={'tag': st.column_config.TextColumn('Tag', width='small'),
-                                        'ticket': st.column_config.TextColumn('Ticket', width='small'),
-                                        'snippet': st.column_config.TextColumn('Snippet', width='large')})
+        state.drill_table(evd, 'td_ev_tbl', 'number', column='ticket',
+                          column_config={'tag': st.column_config.TextColumn('Tag', width='small'),
+                                         'ticket': st.column_config.TextColumn('Ticket', width='small'),
+                                         'snippet': st.column_config.TextColumn('Snippet', width='large')})
     else:
         st.info('No evidence: no tags matched in this theme.')

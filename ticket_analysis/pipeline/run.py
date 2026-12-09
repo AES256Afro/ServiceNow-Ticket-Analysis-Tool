@@ -46,7 +46,7 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
             text = pat.sub(lambda m: ' ' if m.group() else '', text)
         return text
 
-    platforms, themes, bases, subs, mthemes = [], [], [], [], []
+    platforms, themes, bases, rule_nos, subs, mthemes = [], [], [], [], [], []
     for model, cat, short, desc, close in zip(df['model'], df['Category 3'], df['Short description'],
                                               df['Description'], df['Close notes']):
         p = plat(model, cat, desc)
@@ -56,11 +56,11 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
         if ignore:
             short, desc, close = strip(short), strip(desc), strip(close)
         if p == 'macOS':
-            t, b = theme_of(cat, short, f'{desc} {close}')
+            t, b, n = theme_of.match(cat, short, f'{desc} {close}')
             # The basis stays the rule's (category or keyword), which says what moved the ticket.
             p = theme_platform.get(t, p)
         else:
-            t, b = th['platform_theme'][p], BASIS_PLATFORM
+            t, b, n = th['platform_theme'][p], BASIS_PLATFORM, 0
         if p == 'macOS':
             s = sub.subtheme(t, short, desc)
             m = ''
@@ -70,9 +70,11 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
         platforms.append(p)
         themes.append(t)
         bases.append(b)
+        rule_nos.append(n)
         subs.append(s)
         mthemes.append(m)
-    return pd.DataFrame({'platform': platforms, 'theme': themes, 'theme_basis': bases,
+    # theme_rule: which keyword rule (from 1) decided the theme, so a wrong match can be traced to its pattern.
+    return pd.DataFrame({'platform': platforms, 'theme': themes, 'theme_basis': bases, 'theme_rule': rule_nos,
                          'subtheme': subs, 'mobile_theme': mthemes}, index=df.index)
 
 

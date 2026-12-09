@@ -62,27 +62,7 @@ def render():
     rows = ev.selection.rows if ev and ev.selection else []
     row_asset = top.iloc[rows[0]]['asset_id'] if rows and rows[0] < len(top) else None
 
-    st.subheader('Which theme follows which within 30 days')
-    pairs = M.followup_pairs(d)
-    fm = M.followup_matrix(pairs)
-    if fm.empty:
-        st.info('No follow-up pairs in the current selection.')
-    else:
-        st.plotly_chart(charts.heatmap(fm, 'Rows: ticket theme. Columns: the same asset\'s next ticket within '
-                                           '30 days.'), width='stretch')
-        # Plotly heatmaps send no click selection to Streamlit, so the pairs are picked from a list instead.
-        counts = pairs.groupby(['from', 'to']).size().sort_values(ascending=False)
-        options = [None] + list(counts.index)
-        saved = st.session_state.get('rd_pair_value')
-        pick = st.selectbox('Show the pairs for', options, key='rd_pair',
-                            index=options.index(saved) if saved in options else 0,
-                            format_func=lambda k: 'Choose a pair…' if k is None else f'{k[0]} → {k[1]} ({counts[k]:,})')
-        st.session_state['rd_pair_value'] = pick
-        if pick:
-            state.table(pairs[(pairs['from'] == pick[0]) & (pairs['to'] == pick[1])])
-        with st.expander('Matrix as a table'):
-            st.dataframe(fm, width='stretch')
-
+    # Right under the table whose rows pick the asset: further down, a selection changed nothing in view.
     st.subheader('Ticket timeline for one asset')
     assets = top['asset_id'].tolist()
     # A newly selected table row moves the box once; a row that stays selected does not undo later picks in it.
@@ -127,3 +107,24 @@ def render():
             if st.button('Open these tickets in the explorer'):
                 # Same tickets as the timeline: the window and the platform choice carry over.
                 state.drill(asset=asset, platform=None if platform == 'All' else 'macOS')
+
+    st.subheader('Which theme follows which within 30 days')
+    pairs = M.followup_pairs(d)
+    fm = M.followup_matrix(pairs)
+    if fm.empty:
+        st.info('No follow-up pairs in the current selection.')
+    else:
+        st.plotly_chart(charts.heatmap(fm, 'Rows: ticket theme. Columns: the same asset\'s next ticket within '
+                                           '30 days.'), width='stretch')
+        # Plotly heatmaps send no click selection to Streamlit, so the pairs are picked from a list instead.
+        counts = pairs.groupby(['from', 'to']).size().sort_values(ascending=False)
+        options = [None] + list(counts.index)
+        saved = st.session_state.get('rd_pair_value')
+        pick = st.selectbox('Show the pairs for', options, key='rd_pair',
+                            index=options.index(saved) if saved in options else 0,
+                            format_func=lambda k: 'Choose a pair…' if k is None else f'{k[0]} → {k[1]} ({counts[k]:,})')
+        st.session_state['rd_pair_value'] = pick
+        if pick:
+            state.table(pairs[(pairs['from'] == pick[0]) & (pairs['to'] == pick[1])])
+        with st.expander('Matrix as a table'):
+            st.dataframe(fm, width='stretch')

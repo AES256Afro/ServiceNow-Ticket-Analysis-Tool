@@ -586,6 +586,82 @@ def set_version(text: str, version: str) -> str:
     return f"version: '{version}'\n{text}"
 
 
+def _block(lines: list[str], key: str) -> tuple[int, int, str] | None:
+    """Where a top-level list sits in a rule file's lines: (key line, end of its items, item indent)."""
+    start = next((i for i, line in enumerate(lines) if re.match(rf'{re.escape(key)}\s*:', line)), None)
+    if start is None:
+        return None
+    end = next((j for j in range(start + 1, len(lines)) if re.match(r'[^\s#]', lines[j])), len(lines))
+    # Blank and comment lines before the next key belong to it, not to this list.
+    while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith('#')):
+        end -= 1
+    m = next((re.match(r'(\s*)-', line) for line in lines[start + 1:end] if re.match(r'\s*-', line)), None)
+    return start, end, m.group(1) if m else '  '
+
+
+def _flow(item) -> str:
+    return yaml.safe_dump(item, default_flow_style=True, sort_keys=False, width=10 ** 9, allow_unicode=True).strip()
+
+
+def _same_but(text: str, out: str, key: str, items: list) -> bool:
+    try:
+        before, after = yaml.safe_load(text), yaml.safe_load(out)
+    except yaml.YAMLError:
+        return False
+    return (isinstance(after, dict) and after.get(key) == items
+            and {k: v for k, v in after.items() if k != key} == {k: v for k, v in before.items() if k != key})
+
+
+def replace_list(text: str, key: str, items: list) -> str | None:
+    """text with the top-level list `key` rewritten as items, one flow-style line each, and every other line (the
+    comments included) left as it was. None when the list cannot be replaced on its own: the caller then dumps
+    the whole file."""
+    lines = text.splitlines(keepends=True)
+    found = _block(lines, key)
+    if found is None:
+        return None
+    start, end, indent = found
+    lead = []
+    for line in lines[start + 1:end]:
+        if line.strip() and not line.lstrip().startswith('#'):
+            break
+        lead.append(line)
+    key_line = lines[start] if lines[start].split('#')[0].strip() == f'{key}:' else f'{key}:\n'
+    body = [f'{indent}- {_flow(it)}\n' for it in items]
+    out = ''.join(lines[:start] + ([key_line] + lead + body if items else [f'{key}: []\n']) + lines[end:])
+    return out if _same_but(text, out, key, items) else None
+
+
+def comments_in_list(text: str, key: str) -> int:
+    """Comment lines among the items of the top-level list `key`, which replace_list cannot keep in place."""
+    lines = text.splitlines()
+    found = _block(lines, key)
+    if found is None:
+        return 0
+    start, end, _ = found
+    first = next((i for i in range(start + 1, end) if lines[i].strip() and not lines[i].lstrip().startswith('#')),
+                 end)
+    return sum(lines[i].lstrip().startswith('#') for i in range(first, end))
+
+
+def append_to_list(text: str, key: str, item) -> str | None:
+    """text with item added at the end of the top-level list `key`, every other line kept; None when the list
+    cannot be found in a form a line can be added to."""
+    lines = text.splitlines(keepends=True)
+    found = _block(lines, key)
+    if found is None:
+        return None
+    _, end, indent = found
+    if lines[end - 1] and not lines[end - 1].endswith('\n'):
+        lines[end - 1] += '\n'
+    out = ''.join(lines[:end] + [f'{indent}- {_flow(item)}\n'] + lines[end:])
+    try:
+        current = (yaml.safe_load(text) or {}).get(key) or []
+    except (yaml.YAMLError, AttributeError):
+        return None
+    return out if isinstance(current, list) and _same_but(text, out, key, current + [item]) else None
+
+
 def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: str = '',
                author: str | None = None, base_version: str | None = None) -> Rules:
     """Write a new rule version into dest.

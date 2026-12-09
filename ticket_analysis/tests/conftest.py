@@ -32,6 +32,9 @@ def _private_cache(monkeypatch, _test_cache_dir, tmp_path):
     from ticket_analysis import settings
     from ticket_analysis.app import state
     monkeypatch.setattr(state, 'CACHE_DIR', _test_cache_dir)
+    # Spot-check marks are kept in the cache per set of loaded files; one test's marks would count in the next.
+    for f in _test_cache_dir.glob('*.marks'):
+        f.unlink(missing_ok=True)
     # The user's own rules folder and view settings; each test starts without any, CLI subprocesses included.
     monkeypatch.setattr(settings, 'SETTINGS_FILE', tmp_path / 'settings.json')
     monkeypatch.setenv('TICKET_ANALYSIS_SETTINGS', str(tmp_path / 'settings.json'))

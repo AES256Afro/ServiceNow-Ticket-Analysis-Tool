@@ -1,6 +1,6 @@
 # Ordered per theme; matched against short description + first 400 chars of description.
 # '.*' is the fallback. Mobile sub-theme is the device type parsed from the description.
-version: 'example-16'
+version: 'example-17'
 device_pattern: 'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
 subthemes:
   Smart card login & exemptions:

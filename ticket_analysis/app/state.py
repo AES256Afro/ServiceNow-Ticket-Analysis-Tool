@@ -249,6 +249,37 @@ def last_files() -> list[tuple[str, bytes]] | None:
     return (last_load() or {}).get('files')
 
 
+def _marks_path() -> Path | None:
+    hashes = st.session_state.get('file_hashes')
+    if not hashes:
+        return None
+    # Per set of loaded files: a mark judged one ticket's classification in these files.
+    return CACHE_DIR / f'spot_marks_{hashlib.sha256(chr(0).join(hashes).encode()).hexdigest()[:24]}.marks'
+
+
+def kept_marks() -> dict:
+    """Spot-check marks kept for the loaded files in an earlier session. In the cache, not local/: they name
+    tickets, and "Clear cached data" removes them with the rest of the ticket data."""
+    path = _marks_path()
+    if path is None or not path.exists():
+        return {}
+    try:
+        got = _read_private(path)
+    except Exception:  # damaged like a cache entry; the marks are a convenience
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def keep_marks(marks: dict) -> None:
+    path = _marks_path()
+    if path is None:
+        return
+    try:
+        _write_private(path, dict(marks))
+    except OSError:
+        pass
+
+
 def _read_private(path: Path):
     """Unpickle a cache file, or None when it may not be the app's own.
 
@@ -331,9 +362,10 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_res
 # Each screen checks its copy against the options it has now, which is what keeps a choice from other data out.
 # These are the copies forget_data drops with the data. The ones other screens read stay: ri_base_value and
 # ri_after_value (Focus and the export), focus_by, focus_top and focus_cmp (the export).
-VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_pair_value',
-             'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value', 'spot_seed_value', 'spot_marks',
-             'ex_q_value', 'ex_theme_value', 'ex_sub_value', 'ex_basis_value', 'ex_tag_value', 'ex_low_value')
+VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'ri_rank_row', 'rd_plat_value',
+             'rd_pair_value', 'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_from', 'td_freq_value',
+             'spot_seed_value', 'spot_theme_value', 'spot_marks', 'ex_q_value', 'ex_theme_value', 'ex_sub_value',
+             'ex_basis_value', 'ex_tag_value', 'ex_low_value')
 
 
 def forget_data() -> None:
@@ -594,13 +626,13 @@ def drill_bars(fig, key: str, field: str, **extra) -> None:
 
 
 def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, row_fields: tuple = (),
-                pinned: tuple = (), **extra) -> None:
+                pinned: tuple = (), column_config: dict | None = None, **extra) -> None:
     """Table whose rows open the explorer: the keyboard route to the same drill a chart click gives.
 
     Selecting a row drills with {field: row[column]}, the row's own value of each name in row_fields, and `extra`.
     """
     st.caption('Select a row to open its tickets.')
-    ev = table(df, pinned, on_select='rerun', selection_mode='single-row', key=key)
+    ev = table(df, pinned, on_select='rerun', selection_mode='single-row', key=key, column_config=column_config or {})
     rows = ev.selection.rows if ev and ev.selection else []
     if rows and rows[0] < len(df):
         row = df.iloc[rows[0]]

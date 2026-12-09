@@ -1,6 +1,6 @@
 # Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
 # Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
-version: 'example-16'
+version: 'example-17'
 
 platform:
   # Evaluated first, in order. A ticket matching none of these is macOS.
@@ -56,7 +56,7 @@ ignore_patterns:
 # printer, desk, network, Wi-Fi, monitor, dock or move), login and lock screens, an updated password or phone number.
 # Order matters: Printing stays above Network so a network printer is a printing ticket.
 # A text that starts with "Status" asks for one ("Status?", "Status of INC..."); "Status: ..." is a form field.
-# The Rule tuning keyword table rewrites this file without comments; the Raw YAML tab keeps them.
+# The Rule tuning keyword table rewrites only this list, one rule a line; comments above it and elsewhere stay.
 keyword_rules:
   - {theme: Ticket follow-up & admin,            pattern: '(?i)\bstatus (?:of(?! (?:the |my )?(?:battery|filevault|disk))|on|for|update|check)\b|(?:ticket|request|case|incident|replacement|order) status|\b(?:for|checking|get|need) (?:a |the )?status\b(?! of (?:the |my )?(?:battery|filevault|disk))|^\s*status\b(?!\s*:| (?:bar|light|icon|menu|indicator)| of (?:the |my )?(?:battery|filevault|disk))|^\s*any (?:status|updates?)\b|\bany (?:status|updates?)(?: on| for|\s*\?)'}
   - {theme: FileVault recovery & password sync, pattern: '(?i)file ?vault|recovery key'}
