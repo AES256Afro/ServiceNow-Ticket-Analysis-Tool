@@ -34,7 +34,7 @@ LAST_FILES = 'last_files.pkl'
 # The set LAST_FILES held before the last load replaced it, so a click on the wrong load button can be undone.
 PREVIOUS_FILES = 'previous_files.pkl'
 # Built from the loaded data, so stale once new data arrives (rt_ are Rule tuning's kept previews).
-DERIVED_KEYS = ('xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_preview')
+DERIVED_KEYS = ('xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_preview', 'rt_draft_frame', 'rt_phrases')
 
 
 def rules_dir() -> Path:

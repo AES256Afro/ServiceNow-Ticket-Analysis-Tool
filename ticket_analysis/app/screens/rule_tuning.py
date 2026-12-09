@@ -13,10 +13,11 @@ import yaml
 
 from ... import DEFAULT_RULES_DIR, settings
 from ... import labels as L
+from ...pipeline import coverage as CV
 from ...pipeline import focus as F
 from ...pipeline.rules import (OPTIONAL_FILES, VERSION_LINE, RulesError, append_to_list, comments_in_list,
-                               history_notes, history_texts, history_versions, replace_list, rules_from_texts,
-                               save_rules, set_version)
+                               history_notes, history_texts, history_versions, insert_subtheme, replace_list,
+                               rules_from_texts, save_rules, set_version)
 from ...pipeline.privacy import scrub_frame
 from ...pipeline.run import analyze
 from .. import state
@@ -28,7 +29,9 @@ FILES = ['themes', 'subthemes', 'tags', 'releases', 'mobile', 'playbook']
 STARTERS = {'mobile': '# Themes for mobile tickets; the shipped ticket_analysis/rules/mobile.yaml shows the format.\n',
             'playbook': '# Plays for the Focus screen; the shipped ticket_analysis/rules/playbook.yaml shows the '
                         'format.\nplays: []\n'}
-TABS = ['Keyword rules', 'Raw YAML', 'Preview impact and save', 'Spot-check']
+TABS = ['Keyword rules', 'Raw YAML', 'Preview impact and save', 'Spot-check', 'Coverage']
+# What analyze() gives that Preview and Coverage read, kept per draft (_classified).
+RULE_COLUMNS = ['platform', 'theme', 'theme_basis', 'theme_rule', 'subtheme', 'tags', 'mobile_theme', 'low_info']
 
 
 def _draft() -> dict[str, str]:
@@ -197,11 +200,22 @@ def _next_version(v: str) -> str:
     return v[:m.start()] + str(int(m.group(1)) + 1) if m else f'{v}-1'
 
 
-def preview(df: pd.DataFrame, draft: dict[str, str]):
-    rules = rules_from_texts(draft)
+def classify(df: pd.DataFrame, draft: dict[str, str]) -> pd.DataFrame:
+    """The rule columns of the loaded tickets classified with the draft."""
     # analyze() overwrites every derived column, so the loaded frame can go in as it is. Nothing here reads the
     # evidence snippets, which were three quarters of the time.
-    new, _ = analyze(df, rules)
+    new, _ = analyze(df, rules_from_texts(draft))
+    return new[RULE_COLUMNS]
+
+
+def _classified(df: pd.DataFrame, rules, draft: dict[str, str]) -> pd.DataFrame:
+    # Preview and Coverage both read it; one classification per draft serves both.
+    return _memo('rt_draft_frame', (rules.source, rules.version, sorted(draft.items())), lambda: classify(df, draft))
+
+
+def preview(df: pd.DataFrame, draft: dict[str, str], new: pd.DataFrame | None = None):
+    if new is None:
+        new = classify(df, draft)
     moved = df['theme'] != new['theme']
     sub_moved = (~moved) & (df['subtheme'] != new['subtheme'])
     moves = pd.DataFrame({'from': df.loc[moved, 'theme'], 'to': new.loc[moved, 'theme']})
@@ -269,8 +283,8 @@ def render():
     # Keyed and refilled from a copy (the second way above state.VIEW_KEYS), so coming back from another screen
     # opens the same tab. Every tab is still drawn: a tab left undrawn would drop its editors' unapplied edits.
     st.session_state['rt_tab'] = st.session_state.get('rt_tab_value', TABS[0])
-    t_kw, t_raw, t_prev, t_spot = st.tabs(TABS, key='rt_tab', on_change=state.copy_back,
-                                          args=('rt_tab_value', 'rt_tab'))
+    t_kw, t_raw, t_prev, t_spot, t_cov = st.tabs(TABS, key='rt_tab', on_change=state.copy_back,
+                                                 args=('rt_tab_value', 'rt_tab'))
 
     with t_kw:
         _keyword_tab(draft, gen)
@@ -280,6 +294,8 @@ def render():
         _preview_tab(df, rules, draft, changed)
     with t_spot:
         _spot_check_tab(df, rules)
+    with t_cov:
+        _coverage_tab(df, rules, draft, changed)
     waiting = unapplied()
     if waiting:
         notice.caption(':material/edit_note: Typed and not applied to the draft yet: ' + ', '.join(waiting)
@@ -436,7 +452,8 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
         try:
             with st.spinner('Classifying the loaded tickets with the draft…'):
                 moved, sub_moved, flows, sample, tag_delta, other = _memo(
-                    'rt_preview', (rules.source, rules.version, sorted(draft.items())), lambda: preview(df, draft))
+                    'rt_preview', (rules.source, rules.version, sorted(draft.items())),
+                    lambda: preview(df, draft, _classified(df, rules, draft)))
         except RulesError as e:
             # Save stays off, but Discard and the earlier versions stay in reach: a draft no rule check accepts
             # (an earlier version with the current playbook, say) must not leave only the Raw YAML tab.
@@ -750,3 +767,181 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
         data, name = state.csv_export(res if keep else scrub_frame(res),
                                       f'spot_check_all_marks_{rules.version}{tail}.csv')
         st.download_button('Download all marks as CSV', data, name, 'text/csv')
+
+
+def _coverage_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[str]) -> None:
+    cur, cols = rules, df
+    if changed:
+        try:
+            cur, cols = rules_from_texts(draft), _classified(df, rules, draft)
+        except RulesError:
+            cur, cols = rules, df
+            st.warning('The rules check refuses the draft (Preview impact and save says why), so this is for the '
+                       'saved rules.')
+    st.caption('Where the rules give no specific answer for the loaded Mac tickets, '
+               + ('with the draft. ' if cur is not rules else 'with the saved rules. ')
+               + 'A theme\'s catch-all sub-theme is the one its tickets end in when no other sub-theme rule matches '
+                 '(a \'.*\' rule, or Unspecified when the theme has none). Mobile tickets are left out: their themes '
+                 'come from mobile.yaml and their sub-theme is the device type.')
+    un = cur.themes['unclassified_theme']
+    catch = CV.catch_all(cur.subthemes)
+    mac = cols[cols['platform'] == 'macOS']
+    if mac.empty:
+        st.info('No Mac tickets are loaded.')
+        return
+    tbl = CV.table(cols, un, catch)
+    n = len(mac)
+    counts = {'Placed by Category 3': int(tbl['by_category'].sum()),
+              'Placed by a keyword rule': int(tbl['by_keyword'].sum()),
+              'No rule matched': int((mac['theme'] == un).sum()),
+              'In a catch-all sub-theme': int(tbl['in_catch_all'].sum())}
+    helps = {'No rule matched': f'Their theme is {un}.',
+             'In a catch-all sub-theme': 'Tickets of a theme that no specific sub-theme rule of it matched.'}
+    # Two rows: five across cut the labels at laptop widths with the sidebar open.
+    c = st.columns(3) + st.columns(2)
+    c[0].metric('Mac tickets', f'{n:,}')
+    for col, (what, k) in zip(c[1:], counts.items()):
+        col.metric(what, f'{k:,}', f'{k / n:.0%} of Mac tickets', delta_color='off', delta_arrow='off',
+                   help=helps.get(what))
+    # The catch-all first: at laptop widths the columns after the theme's are scrolled out of view.
+    show = tbl.assign(share=(100 * tbl['in_catch_all'] / tbl['tickets']).round().astype(int))[
+        ['theme', 'in_catch_all', 'share', 'catch_all', 'tickets', 'by_category', 'by_keyword']].rename(columns={
+            'theme': 'Theme', 'tickets': 'Tickets', 'by_category': 'By Category 3', 'by_keyword': 'By keyword rule',
+            'catch_all': 'Catch-all sub-theme', 'in_catch_all': 'In the catch-all', 'share': 'Share in it'})
+    state.table(show, column_config={'Share in it': st.column_config.NumberColumn(format='%d%%')})
+
+    st.subheader('Phrases these tickets share')
+    n_of = {un: counts['No rule matched']} | dict(zip(tbl['theme'], tbl['in_catch_all']))
+    gaps = [t for t in [un] + tbl['theme'].tolist() if n_of[t] >= CV.MIN_TICKETS]
+    if not gaps:
+        st.info(f'No theme has {CV.MIN_TICKETS} or more tickets in its catch-all sub-theme, and fewer than '
+                f'{CV.MIN_TICKETS} matched no rule.')
+        return
+    # Keyed and refilled from a copy (the second way above state.VIEW_KEYS), so a look at the tickets keeps it.
+    kept = st.session_state.get('cov_gap_value')
+    st.session_state['cov_gap'] = kept if kept in gaps else gaps[0]
+    which = st.selectbox('Tickets', gaps, key='cov_gap', on_change=state.copy_back, args=('cov_gap_value', 'cov_gap'),
+                         format_func=lambda t: f'Matched no rule: {n_of[t]:,}' if t == un else
+                         f'{t}: {n_of[t]:,} in {catch.get(t, CV.UNSPECIFIED)}')
+    rows = CV.gap(cols, which, un, catch)
+    texts = df.loc[rows, 'Short description']
+    found = _memo('rt_phrases', (rules.source, rules.version, sorted(draft.items()) if cur is not rules else None,
+                                 which), lambda: CV.phrases(texts))
+    if not found:
+        st.info(f'No phrase is in {CV.MIN_TICKETS} or more of these {len(rows):,} tickets\' short descriptions.')
+        return
+    st.caption(f'From the short descriptions, with personal data replaced. Tickets counts those of the '
+               f'{len(rows):,} whose short description the pattern matches; a rule reads the description too, so '
+               'Preview impact and save shows every ticket it moves.')
+    state.table(pd.DataFrame({'Phrase': [p['phrase'] for p in found], 'Tickets': [len(p['rows']) for p in found],
+                              'Share': [round(100 * len(p['rows']) / len(rows)) for p in found]}),
+                column_config={'Share': st.column_config.NumberColumn('Share of these', format='%d%%')})
+    pick_row = st.container(horizontal=True, vertical_alignment='bottom')
+    if st.session_state.get('cov_phrase') not in range(len(found)):
+        st.session_state['cov_phrase'] = 0
+    pick = pick_row.selectbox('Phrase', range(len(found)), key='cov_phrase',
+                              format_func=lambda i: f'{found[i]["phrase"]} ({len(found[i]["rows"]):,} tickets)')
+    p = found[pick]
+    if pick_row.button(f'Open its {len(p["rows"]):,} tickets', key='cov_open', icon=state.OPEN_ICON,
+                       help='In the explorer, with their full text and the saved rules\' themes.'):
+        state.drill(numbers=[x for x in df.loc[p['rows'], 'Number'] if x], all_loaded=True)
+    slot = f'{which}_{pick}'
+    if which == un:
+        platform = set((cur.themes.get('platform_theme') or {}).values())
+        themes = sorted((set(cur.themes.get('category_map') or {}) | set(catch)
+                         | {r.get('theme') for r in cur.themes.get('keyword_rules') or []}) - {un} - platform)
+        with st.form('cov_kw_form', border=True):
+            st.caption('A keyword rule goes last in themes.yaml. Rules read the short description before the '
+                       'description and close notes, so it can also take tickets an earlier rule now places by '
+                       'their longer text.')
+            theme = st.selectbox('Theme', themes, key=f'cov_kw_theme_{slot}')
+            pattern = st.text_input('Pattern', value=p['pattern'], key=f'cov_kw_pattern_{slot}')
+            if st.form_submit_button('Add to the draft as a keyword rule', type='primary'):
+                _add_keyword_rule(draft, theme, pattern)
+    else:
+        with st.form('cov_sub_form', border=True):
+            st.caption(f'A sub-theme of {state.md(which)}, placed before its catch-all '
+                       f'{state.md(catch.get(which, CV.UNSPECIFIED))}, so it takes only tickets that would end '
+                       'there.')
+            name = st.text_input('Sub-theme name', value=p['phrase'][:1].upper() + p['phrase'][1:],
+                                 key=f'cov_sub_name_{slot}')
+            pattern = st.text_input('Pattern', value=p['pattern'], key=f'cov_sub_pattern_{slot}')
+            if st.form_submit_button('Add to the draft as a sub-theme', type='primary'):
+                _add_subtheme(draft, cur, which, name, pattern)
+
+
+def _pattern_problem(pattern: str) -> str:
+    try:
+        rx = re.compile(pattern)
+    except re.error as e:
+        return f'The pattern is not a regular expression Python reads: {e}.'
+    if rx.search('') is not None:
+        return 'The pattern matches any text, so it would take every ticket.'
+    return ''
+
+
+def _add_subtheme(draft: dict[str, str], cur, theme: str, name: str, pattern: str) -> None:
+    name, pattern = name.strip(), pattern.strip()
+    names = {s.get('name') for s in (cur.subthemes.get('subthemes') or {}).get(theme) or []}
+    problem = ('Give the sub-theme a name.' if not name else
+               f'{state.md(theme)} already has a sub-theme {state.md(name)}.' if name in names else
+               _pattern_problem(pattern) or
+               ('subthemes.yaml has text typed in Raw YAML and not applied; apply it or set it back there first.'
+                if 'subthemes' in st.session_state.get('raw_texts', {}) else ''))
+    if problem:
+        st.error(problem)
+        return
+    item = {'name': name, 'pattern': pattern}
+    text = insert_subtheme(draft['subthemes'], theme, item)
+    whole = text is None
+    if whole:
+        try:
+            doc = yaml.safe_load(draft['subthemes']) or {}
+            subs = doc.setdefault('subthemes', {}) or {}
+            current = list(subs.get(theme) or [])
+        except (yaml.YAMLError, AttributeError, TypeError) as e:
+            st.error(f'subthemes.yaml in the draft cannot be read ({e}); fix it in the Raw YAML tab first.')
+            return
+        pos = next((k for k, s in enumerate(current) if isinstance(s, dict) and not _specific(s)), len(current))
+        subs[theme] = current[:pos] + [item] + current[pos:]
+        doc['subthemes'] = subs
+        text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=200)
+    _apply_draft(dict(draft, subthemes=text), 'cov',
+                 f'Draft updated: sub-theme {state.md(name)} added to {state.md(theme)} in subthemes.yaml. Its impact '
+                 'is below.' + (' subthemes.yaml was written out whole, without its comments: the line could not '
+                                'be added on its own.' if whole else ''), reset_editors=True)
+
+
+def _specific(rule: dict) -> bool:
+    """False for a sub-theme rule whose pattern takes every text (a catch-all)."""
+    try:
+        return re.compile(str(rule.get('pattern'))).search('') is None
+    except re.error:
+        return True
+
+
+def _add_keyword_rule(draft: dict[str, str], theme: str, pattern: str) -> None:
+    pattern = pattern.strip()
+    problem = (_pattern_problem(pattern) or
+               ('The keyword table has edits not applied; apply them or set them back first.'
+                if st.session_state.get('kw_unapplied') else '') or
+               ('themes.yaml has text typed in Raw YAML and not applied; apply it or set it back there first.'
+                if 'themes' in st.session_state.get('raw_texts', {}) else ''))
+    if problem:
+        st.error(problem)
+        return
+    item = {'theme': theme, 'pattern': pattern}
+    text = append_to_list(draft['themes'], 'keyword_rules', item)
+    whole = text is None
+    if whole:
+        try:
+            doc = yaml.safe_load(draft['themes']) or {}
+            doc['keyword_rules'] = list(doc.get('keyword_rules') or []) + [item]
+        except (yaml.YAMLError, AttributeError, TypeError) as e:
+            st.error(f'themes.yaml in the draft cannot be read ({e}); fix it in the Raw YAML tab first.')
+            return
+        text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=200)
+    _apply_draft(dict(draft, themes=text), 'cov',
+                 f'Draft updated: a keyword rule for {state.md(theme)} added last in themes.yaml. Its impact is '
+                 'below.' + (' themes.yaml was written out whole, without its comments: the line could not be '
+                             'added on its own.' if whole else ''), reset_editors=True)

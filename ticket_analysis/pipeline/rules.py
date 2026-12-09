@@ -696,6 +696,95 @@ def append_to_list(text: str, key: str, item) -> str | None:
     return out if isinstance(current, list) and _same_but(text, out, key, current + [item]) else None
 
 
+def insert_subtheme(text: str, theme: str, item: dict) -> str | None:
+    """subthemes.yaml text with item added to theme's rules, just before its catch-all rule (one whose pattern
+    matches any text, as '.*' does) or last when it has none, and every other line kept. A theme with no rules yet
+    gets its own entry at the end of the list. None when the file is not in a form a line can be added to: the
+    caller then writes the file out whole."""
+    try:
+        doc = yaml.safe_load(text) or {}
+        subs = doc.get('subthemes')
+        current = list(subs.get(theme) or []) if isinstance(subs, dict) else None
+    except (yaml.YAMLError, AttributeError, TypeError):
+        return None
+    if current is None:
+        return None
+    lines = text.splitlines(keepends=True)
+    found = _block(lines, 'subthemes')
+    if found is None:
+        return None
+    start, end, _ = found
+
+    def catches_all(it) -> bool:
+        try:
+            return isinstance(it, dict) and re.compile(str(it.get('pattern'))).search('') is not None
+        except re.error:
+            return False
+    pos = next((k for k, it in enumerate(current) if catches_all(it)), len(current))
+    want = dict(doc, subthemes=dict(subs, **{theme: current[:pos] + [item] + current[pos:]}))
+
+    def checked(out: str) -> str | None:
+        try:
+            return out if yaml.safe_load(out) == want else None
+        except yaml.YAMLError:
+            return None
+
+    def put(at: int, new: str) -> str | None:
+        head = lines[:at]
+        if head and not head[-1].endswith('\n'):
+            head[-1] += '\n'
+        return checked(''.join(head + [new] + lines[at:]))
+
+    keys = []
+    for i in range(start + 1, end):
+        line = lines[i]
+        if not line.strip() or line.lstrip().startswith(('#', '-')):
+            continue
+        try:
+            one = yaml.safe_load(line)
+        except yaml.YAMLError:
+            continue
+        if isinstance(one, dict) and len(one) == 1:
+            keys.append((i, len(line) - len(line.lstrip()), *next(iter(one.items()))))
+    if not keys:
+        return None
+    mine = next((k for k in keys if k[2] == theme), None)
+    if mine is None:
+        # A theme with no rules yet: a new entry after the last theme's, as the others are indented.
+        if theme in subs:
+            return None
+        key_lines = yaml.safe_dump({theme: None}, sort_keys=False, width=10 ** 9, allow_unicode=True)
+        key = key_lines.split('\n')[0].removesuffix(' null')
+        pad = ' ' * keys[0][1]
+        return put(end, f'{pad}{key}\n{pad}  - {_flow(item)}\n')
+    i, pad, _, value = mine
+    if isinstance(value, list):
+        # A list written on the theme's own line ("Backup: [{name: Backup, pattern: '.*'}]") becomes one item a
+        # line, as the longer lists are written: two or more rules on one line are hard to read and to reorder.
+        m = re.match(r'(.*?:)\s*\[', lines[i])
+        if not m:
+            return None
+        new = [f'{" " * pad}  - {_flow(it)}\n' for it in want['subthemes'][theme]]
+        return checked(''.join(lines[:i] + [f'{m.group(1)}\n'] + new + lines[i + 1:]))
+    items, j = [], i + 1
+    while j < end:
+        line = lines[j]
+        if line.strip() and not line.lstrip().startswith('#'):
+            if len(line) - len(line.lstrip()) <= pad and not line.lstrip().startswith('-'):
+                break
+            if line.lstrip().startswith('-'):
+                items.append(j)
+        j += 1
+    if len(items) != len(current):
+        return None
+    if not items:
+        return put(i + 1, f'{" " * pad}  - {_flow(item)}\n')
+    indent = re.match(r'\s*', lines[items[0]]).group()
+    # Before the catch-all rule's line, or after the last item's (j stopped at the next theme's key).
+    at = items[pos] if pos < len(items) else items[-1] + 1
+    return put(at, f'{indent}- {_flow(item)}\n')
+
+
 def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: str = '',
                author: str | None = None, base_version: str | None = None) -> Rules:
     """Write a new rule version into dest.

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: new features sweep 3 (rule coverage)
+Current category / sweep: stage 3: optimization sweep 3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -268,6 +268,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | usability | 3 | 16 | 16 | 0 | no |
 | 3 | visual | 3 | 24 | 24 | 0 | no |
 | 3 | qol | 3 | 22 | 22 | 0 | no |
+| 3 | new features | 3 | 4 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -2020,6 +2021,18 @@ Reviewer walked the monthly routine in the app (AppTest and a live app at 800 an
 - Found in the browser: the scroll-back script never ran, because the HTML sanitizer drops a script whose text has "<" before a letter or digit (`n++<40`); written without one.
 - Checks: 22 of the 23 new or changed tests fail on the old code, and the 23rd was rewritten to fail there too (the marks test now uses a new session). Browser at 800 and 1100 px: the list at a glance links to its card, Back to Focus lands on card 7, a card's status box saves on change, Load data's buttons in their new order.
 - Status: 1,414 tests pass (287 s; the machine's load average was about 5, and two modules take the same time with and without this change), lint clean, rules check passes.
+
+### S3 new features #3
+New feature: rule coverage, a Coverage tab on Rule tuning (`pipeline/coverage.py`).
+- Counts for the loaded Mac tickets, with the draft when it has changes: how many their Category 3 value placed, how many a keyword rule placed, how many matched no rule, and per theme how many end in its catch-all sub-theme (the first rule whose pattern matches any text, as '.*' does, or Unspecified). On the bundled export: 5,771 Mac tickets, 87% placed by Category 3, 13% by a keyword rule, none unplaced, 2,492 (43%) in a catch-all; Other applications, Printing, Backup and Ticket follow-up have every ticket in theirs.
+- For the tickets that matched no rule, or one theme's catch-all, the phrases of one to three words that 5 or more short descriptions share: from the text with personal data replaced, never across punctuation or a placeholder, without stop words at either end, each counted by the rule pattern offered for it (so the count is what the rule catches among them), pieces of one repeated sentence joined into it ("dock not detecting monitors"), and phrases inside a longer one of nearly the same count left out. All 13 gaps of the bundled export take 0.04 s.
+- A phrase's tickets open in the explorer; a phrase goes into the draft as a sub-theme (before the theme's catch-all, so it takes only tickets that would end there) or, for unplaced tickets, as a keyword rule for a chosen theme (last in themes.yaml, with a note that it can also take tickets an earlier rule places by their longer text). The preview then shows its impact: adding "Keyboard not working" to Hardware moves 165 tickets out of Docks / monitors / peripherals and changes no theme.
+- `rules.insert_subtheme` adds the line and keeps every other line and comment; a theme's list written on one line becomes one rule a line, and a theme with no rules gets its own entry. Refused: a name the theme already has, a pattern Python cannot read or one that matches any text, and a file with Raw YAML text or keyword table edits not applied.
+- Preview and Coverage share one classification per draft (`rt_draft_frame`), so the draft is classified once.
+- Browser at 800 px: the table leads with the catch-all counts (the columns after the theme's were scrolled out of view), the phrase pick and its Open button share a row, a phrase's 232 tickets open in the explorer, and Back to Rule tuning returns to the Coverage tab.
+- README: Rule tuning row and the layout (coverage, and actions, which was missing).
+- Checks: the 8 new tests fail on the old code (no coverage module); lint clean; rules check passes.
+- Status: 1,422 tests pass (304 s).
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
