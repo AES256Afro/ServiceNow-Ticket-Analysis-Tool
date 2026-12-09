@@ -61,8 +61,7 @@ def render():
     with right:
         st.subheader('Tag rates')
         st.caption('Share of the theme\'s tickets carrying each tag. Click a bar to open its tickets.')
-        # One group (this theme), so its column says "All" on every row.
-        tr = M.tag_rates(t, None).drop(columns='group')
+        tr = M.tag_rates(t, 'theme').drop(columns='theme')
         if tr.empty:
             st.info('No tags in this theme.')
         else:

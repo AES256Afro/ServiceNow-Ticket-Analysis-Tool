@@ -98,9 +98,9 @@ def render():
     phase_rows = []
     for name, days in (('Before (baseline)', ph['baseline']), ('During (window)', ph['window']), ('After', ph['after'])):
         n = sum(int(daily.get(d, 0)) for d in days)
-        phase_rows.append({'phase': name, 'first day': days[0] if days else None, 'last day': days[-1] if days else None,
-                           'business days': len(days), 'tickets': n,
-                           'tickets per business day': round1(n / len(days)) if days else None})
+        phase_rows.append({'phase': name, 'first_day': days[0] if days else None,
+                           'last_day': days[-1] if days else None, 'business_days': len(days), 'tickets': n,
+                           'tickets_per_business_day': round1(n / len(days)) if days else None})
     state.table(pd.DataFrame(phase_rows))
     m = st.columns(3)
     # Missing values arrive as None or, once another release has a number, as NaN.

@@ -450,10 +450,17 @@ def _trial_run(r: Rules) -> list[str]:
     return []
 
 
+def folder_problem(d: Path) -> str | None:
+    """Why a path cannot be read as a rules folder, or None when it can."""
+    if d.is_dir():
+        return None
+    return f'rules folder is a file, not a folder: {d}' if d.exists() else f'rules folder not found: {d}'
+
+
 def load_rules(path: str | Path) -> Rules:
     d = Path(path)
-    if not d.is_dir():
-        raise RulesError(f'rules folder is a file, not a folder: {d}' if d.exists() else f'rules folder not found: {d}')
+    if problem := folder_problem(d):
+        raise RulesError(problem)
     return rules_from_texts(_read_folder(d), source=str(d))
 
 

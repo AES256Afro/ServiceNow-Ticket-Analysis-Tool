@@ -20,10 +20,7 @@ from ticket_analysis.export.workbook import build_workbook
 from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.rules import RulesError, rules_from_texts, set_version
 
-from .conftest import APP_TIMEOUT
-
-SYN = PROJECT_DIR / 'synthetic_data'
-BUNDLED = SYN / 'synthetic_export.xlsx'
+from .conftest import APP_TIMEOUT, EXPORT, SYN
 COMMANDS = [('snapshot', 'html'), ('workbook', 'xlsx'), ('methodology', 'md'), ('findings', 'md')]
 
 
@@ -50,7 +47,7 @@ def own_rules(tmp_path_factory):
 
 def test_applies_only_to_example_rules_on_other_files(other_export, tmp_path, monkeypatch):
     bundled, other = EX.bundled_hash(), EX.file_hash(other_export)
-    assert bundled == EX.sha256(BUNDLED.read_bytes()) != other
+    assert bundled == EX.sha256(EXPORT.read_bytes()) != other
     assert not EX.applies('example-14', [bundled])
     assert not EX.applies('example-14', [bundled, bundled])
     assert EX.applies('example-14', [other])
@@ -67,7 +64,7 @@ def test_applies_only_to_example_rules_on_other_files(other_export, tmp_path, mo
 
 def test_a_renamed_copy_of_the_bundled_export_is_still_the_bundled_export(tmp_path):
     copy = tmp_path / 'my_tickets.xlsx'
-    shutil.copy(BUNDLED, copy)
+    shutil.copy(EXPORT, copy)
     assert not EX.applies('example-1', [EX.file_hash(copy)])
 
 
@@ -96,7 +93,8 @@ def test_snapshot_is_stamped_in_its_title_heading_and_on_every_page(stamped, pla
 
 
 def test_workbook_is_stamped_on_every_sheet_and_keeps_its_tables(stamped, plain):
-    wb = openpyxl.load_workbook(io.BytesIO(build_workbook(stamped)))
+    marked_xlsx, plain_xlsx = build_workbook(stamped), build_workbook(plain)
+    wb = openpyxl.load_workbook(io.BytesIO(marked_xlsx))
     assert wb.properties.title.startswith(EX.MARK)
     assert len(wb.worksheets) >= 15
     for ws in wb.worksheets:
@@ -104,16 +102,15 @@ def test_workbook_is_stamped_on_every_sheet_and_keeps_its_tables(stamped, plain)
         assert ws.freeze_panes == 'A3' and ws.sheet_properties.tabColor is not None, ws.title
         assert EX.MARK in ws.oddHeader.center.text, ws.title
     # The tables are whole, one row down.
-    marked = pd.read_excel(io.BytesIO(build_workbook(stamped)), sheet_name='Themes', header=1)
-    usual = pd.read_excel(io.BytesIO(build_workbook(plain)), sheet_name='Themes')
+    marked = pd.read_excel(io.BytesIO(marked_xlsx), sheet_name='Themes', header=1)
+    usual = pd.read_excel(io.BytesIO(plain_xlsx), sheet_name='Themes')
     pd.testing.assert_frame_equal(marked, usual)
-    meth = pd.read_excel(io.BytesIO(build_workbook(stamped)), sheet_name='Methodology', header=1)
+    meth = pd.read_excel(io.BytesIO(marked_xlsx), sheet_name='Methodology', header=1)
     assert dict(zip(meth['item'], meth['value']))['notice'] == EX.NOTICE
-    clean = openpyxl.load_workbook(io.BytesIO(build_workbook(plain)))
+    clean = openpyxl.load_workbook(io.BytesIO(plain_xlsx))
     assert not clean.properties.title or EX.MARK not in clean.properties.title
     assert all(EX.MARK not in str(ws['A1'].value) and ws.freeze_panes == 'A2' for ws in clean.worksheets)
-    assert 'notice' not in set(pd.read_excel(io.BytesIO(build_workbook(plain)),
-                                             sheet_name='Methodology')['item'])
+    assert 'notice' not in set(pd.read_excel(io.BytesIO(plain_xlsx), sheet_name='Methodology')['item'])
 
 
 def test_methodology_and_findings_are_stamped(stamped, plain):
@@ -155,8 +152,8 @@ def test_cli_writes_stamped_files_with_the_flag(other_export, tmp_path):
 def test_cli_does_not_stamp_the_bundled_export_or_other_rules(other_export, own_rules, tmp_path):
     # The bundled export, also under another name, with example rules: the documented demonstration.
     copy = tmp_path / 'renamed.xlsx'
-    shutil.copy(BUNDLED, copy)
-    for src in (BUNDLED, copy):
+    shutil.copy(EXPORT, copy)
+    for src in (EXPORT, copy):
         target = tmp_path / f'{src.stem}.md'
         assert main(['findings', '--export', str(src), '--out', str(target)]) == 0
         assert EX.MARK not in target.read_text(encoding='utf-8')
@@ -168,7 +165,7 @@ def test_cli_does_not_stamp_the_bundled_export_or_other_rules(other_export, own_
         text = target.read_text(encoding='utf-8')
         assert EX.MARK not in text and 'Rules version: org-1' in text
     # One other file among bundled ones is refused.
-    assert main(['snapshot', '--export', str(BUNDLED), str(other_export), '--out', str(tmp_path / 'mix.html')]) == 2
+    assert main(['snapshot', '--export', str(EXPORT), str(other_export), '--out', str(tmp_path / 'mix.html')]) == 2
 
 
 # --- unclassified share

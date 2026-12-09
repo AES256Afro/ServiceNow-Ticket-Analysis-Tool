@@ -32,12 +32,14 @@ def _reset_editors() -> None:
     st.session_state['editor_gen'] = st.session_state.get('editor_gen', 0) + 1
 
 
-def _dropped_tag_filter() -> str:
-    """The sidebar drops a tag filter value no ticket carries any more; a save is when that happens."""
+def _dropped_tags_note() -> str:
+    """The sentence the save message adds when the reclassified data no longer has a tag the tag filter holds; the
+    sidebar drops it on the next run."""
     df = state.data()
-    picked = st.session_state.get(f'f_{state.TAG_FILTER[0]}') or []
-    left = {t for ts in df['tags'] for t in ts} if df is not None else set()
-    gone = [t for t in picked if t not in left]
+    if df is None:
+        return ''
+    left = state.tags_in(df)
+    gone = [t for t in st.session_state.get(f'f_{state.TAG_FILTER[0]}') or [] if t not in left]
     if not gone:
         return ''
     return (f' No ticket carries {", ".join(state.md(t) for t in gone)} now, so the tag filter no longer '
@@ -59,7 +61,7 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
     flows = moves.value_counts().rename('tickets').reset_index()
     sample = pd.DataFrame({'Number': df.loc[moved, 'Number'], 'Short description': df.loc[moved, 'Short description'],
                            'from': df.loc[moved, 'theme'], 'to': new.loc[moved, 'theme'],
-                           'new basis': new.loc[moved, 'theme_basis']})
+                           'new_basis': new.loc[moved, 'theme_basis']})
     old_tags = pd.Series([t for ts in df['tags'] for t in ts]).value_counts()
     new_tags = pd.Series([t for ts in new['tags'] for t in ts]).value_counts()
     # Per ticket, not only totals: a pattern edit can move a tag to other tickets and keep its count.
@@ -67,10 +69,10 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
     for old, new_t in zip(df['tags'], new['tags']):
         gained.update(set(new_t) - set(old))
         lost.update(set(old) - set(new_t))
-    tag_delta = pd.DataFrame({'current': old_tags, 'draft': new_tags, 'tickets gaining': pd.Series(gained, dtype=int),
-                              'tickets losing': pd.Series(lost, dtype=int)}).fillna(0).astype(int)
+    tag_delta = pd.DataFrame({'current': old_tags, 'draft': new_tags, 'tickets_gaining': pd.Series(gained, dtype=int),
+                              'tickets_losing': pd.Series(lost, dtype=int)}).fillna(0).astype(int)
     tag_delta['change'] = tag_delta['draft'] - tag_delta['current']
-    tag_delta = tag_delta[(tag_delta['tickets gaining'] > 0) | (tag_delta['tickets losing'] > 0)] \
+    tag_delta = tag_delta[(tag_delta['tickets_gaining'] > 0) | (tag_delta['tickets_losing'] > 0)] \
         .rename_axis('tag').reset_index()
     # Changes the theme/tag summary does not show: a mobile.yaml or low-information edit only moves these.
     other = {'Mobile theme': int((df['mobile_theme'] != new['mobile_theme']).sum()),
@@ -217,7 +219,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
             _reset_editors()
             state.reanalyze()
             st.session_state['rt_flash'] = (f'Saved version {state.md(new.version)}; data reclassified. '
-                                            'Previous version kept in history.' + _dropped_tag_filter())
+                                            'Previous version kept in history.' + _dropped_tags_note())
             st.rerun()
         except RulesError as e:
             st.error(str(e))

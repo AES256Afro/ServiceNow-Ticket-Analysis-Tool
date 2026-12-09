@@ -20,7 +20,8 @@ def build_workbook(ctx: ExportContext) -> bytes:
     # A matrix with group rows but no tag columns is as empty as no rows; the sheet then gets the no-data note.
     matrix = M.tag_matrix(ctx.mac)
     tables['Tag matrix'] = matrix.reset_index() if matrix.shape[1] else pd.DataFrame()
-    meth = pd.DataFrame([(k, ', '.join(v) if isinstance(v, list) else v) for k, v in ctx.methodology().items()],
+    # "; " as in the methodology note: one filter can hold several values joined by ", ".
+    meth = pd.DataFrame([(k, '; '.join(v) if isinstance(v, list) else v) for k, v in ctx.methodology().items()],
                         columns=['item', 'value'])
     buf = io.BytesIO()
     # With example rules on other data, row 1 of every sheet is the notice and the header moves to row 2: the

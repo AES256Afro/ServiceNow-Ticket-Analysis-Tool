@@ -18,7 +18,7 @@ from ticket_analysis.pipeline.run import analyze
 from .conftest import RULES_EXAMPLE
 
 
-def _swap_first_two(texts):
+def _reorder_keyword_rules(texts):
     th = yaml.safe_load(texts['themes'])
     kr = th['keyword_rules']
     kr[0], kr[1] = kr[1], kr[0]
@@ -30,13 +30,15 @@ def _swap_first_two(texts):
 def test_rule_order_matters(raw, example_rules, analyzed_example, truth):
     exp = {'android_tickets': 15, 'planted_releases': []}
     base_out, _ = analyzed_example
-    swapped = rules_from_texts(_swap_first_two(example_rules.texts))
+    swapped = rules_from_texts(_reorder_keyword_rules(example_rules.texts))
     new_out, _ = analyze(raw, swapped)
     before = score(base_out, example_rules, truth, exp, 0)['theme_accuracy']
     after = score(new_out, swapped, truth, exp, 0)['theme_accuracy']
     assert after < before
 
-    moved, _, flows, sample, _, _ = preview(add_repeat_flags(base_out), _swap_first_two(example_rules.texts))
+    # A slice is enough to see tickets move, and preview classifies all it is given.
+    moved, _, flows, sample, _, _ = preview(add_repeat_flags(base_out).head(1000),
+                                            _reorder_keyword_rules(example_rules.texts))
     assert moved > 0
     assert flows['tickets'].sum() == moved
     assert set(flows['to']) >= {'Account lockout & password reset'}
@@ -645,7 +647,7 @@ def test_preview_shows_a_tag_that_moves_with_the_same_count(analyzed, package_ru
     *_, tag_delta, _ = preview(df, package_rules.texts)
     row = tag_delta.set_index('tag').loc[tag]
     assert row['change'] == 0
-    assert row['tickets gaining'] == 1 and row['tickets losing'] == 1
+    assert row['tickets_gaining'] == 1 and row['tickets_losing'] == 1
 
 
 @pytest.mark.parametrize('value', ["Work notes", "[Work Notes, Additional Comments]", "[Resolution]"])

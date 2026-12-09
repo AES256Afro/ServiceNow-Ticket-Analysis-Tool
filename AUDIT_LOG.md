@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 94
+Current category / sweep: bugs 87
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -249,6 +249,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 85 | 3 | 3 | 0 | no |
 | 2 | code quality | 93 | 14 | 14 | 0 | no |
 | 2 | bugs | 86 | 2 | 2 | 0 | no |
+| 2 | code quality | 94 | 16 | 14 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1663,6 +1664,24 @@ Review of the bugs 61 narrowing for holes it opened.
 - Not changed: the explorer's own Theme, Sub-theme, Basis and Tag picks are dropped by Streamlit when a filter takes the value out of the options; the box shows it empty
 - Checked clean: set_data's filter reset from every caller (same-name upload, reanalyze, Use this rules folder, failed load); Clear cached data keeping a draft, then preview and save against new data; _restore with a failed changelog; suggestions and references notes with and without a playbook; Theme detail tag drill without the group column; new labels; drill counts against the explorer in 160 random windows and filters; a 2,300-step random walk over all 9 screens (only bug 1); 780 steps over loads, clears, folder switches and saves with the example notice and sidebar rules caption always right; a model filter that is an asset ID in exports; windows inside and across a gap between files
 - 1,081 tests pass; check PASS; lint clean
+
+### S2 code quality #94
+- state.set_data stores the new data, then resets the filters and window once (it reset them from the old frame and then again); its comment and reanalyze's docstring name both callers that keep filters: a rules save and a switch of rules folder
+- state.tags_in is the one set of tags in a frame, for the sidebar's tag filter, the explorer's Tag box and the save note; rule_tuning._dropped_tag_filter is _dropped_tags_note and returns '' with no data loaded (it reported every picked tag as gone)
+- metrics.tag_rates always groups by a column; Theme detail calls it by theme and drops that column, so the "All" group branch and its comment are gone
+- Workbook Methodology sheet joins list values with "; " like the methodology note: two filters read "Site: A, B; Platform: macOS", not run together. Test (fails on the old code)
+- Release impact's phase table and Rule tuning's preview tables name columns in snake_case like the rest (first_day, tickets_per_business_day, tickets_gaining, new_basis); labels.py keeps one label per name
+- rules.folder_problem is the one "rules folder not found" / "is a file" message, for load_rules and convert-rules
+- subthemes.UNSPECIFIED comment: any ticket no rule of its theme matches, not only themes without rules
+- privacy.py: the _QUALIFIER comment names every _COLON form; the "= takes any value" comments say status words are still kept
+- Scrub bug found in passing: "password := Hunter2!" and "password :: Hunter2!" came out "password :[SECRET] [SECRET]": on the second pass the separator group backtracked from ":=" to ":" and took "=" as the value. The separator is an atomic group. Nothing leaked; the text was mangled. Tests (fail on the old code)
+- privacy.SCRUB_SUMMARY is the one summary for the explorer's scrub help and the methodology note; both now name secret and API keys, tokens and cookies, and disk recovery keys
+- Tests: the Focus skip guard that could never fire is gone; the save-note test is named for what it checks; the check --json overwrite case has its own test with its message; capsys dropped where unused; the five lists of scrubbed values are named and all of them (not only the glued and quoted list) are checked against pii_spans, which retires the copied URL list
+- Slow tests: the split-files test uses the analyzed_example fixture; test_load reads the sheet once per run and uses nrows for the first rows; test_rule_order_matters previews 1,000 tickets; the unranked-release snapshot and the password-word findings tests build in process instead of through the CLI; one workbook build per variant in the example-notice workbook test
+- Test harness: app_screen takes sidebar=False, replacing test_app._load_screen_only; test_example_notice uses conftest's SYN and EXPORT
+- Not changed: the kept-text tests stay as named groups (dates and versions, web paths, next-line words, ordinary paths, IT text, status words, prose): one KEPT_CASES test would add no coverage and lose the names that say why each text must survive. The rules-folder copies in four test files stay inline: each is one copytree call and they differ in source, files dropped and history kept
+- Checked clean: rules._restore and the save error; suggestions_note and the references note; F.lead docstring; state.carries and its users; no_match(use_window); clear_cache; coverage comment; methodology steps 1 and 3 and run.py; README CLI paragraph; the bugs 86 tests; repeated AppTest sessions (0.05 to 0.1 s each after the first); workbook _tidy and _stamp; state.csv_export; explorer apply_drill, _drill_scope and BASIS_HELP; the other privacy.py comments
+- 1,155 tests pass (the pii_spans check now covers every scrubbed-value list); full run 173 s, was 190 s; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

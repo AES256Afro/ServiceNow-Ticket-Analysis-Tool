@@ -69,11 +69,12 @@ def analyzed_example(raw, example_rules):
     return analyze(raw, example_rules)
 
 
-def app_screen(name, state=None):
+def app_screen(name, state=None, sidebar=True):
     """AppTest script: load the synthetic export, apply state once, then draw one screen.
 
     AppTest runs the function's source on its own, so every import is inside it. A test can switch screens
-    within one session by setting _screen in session state.
+    within one session by setting _screen in session state. sidebar=False leaves the filters out: a reclassify
+    drops the window box, and AppTest then fails to resend it.
     """
     import importlib
 
@@ -90,7 +91,8 @@ def app_screen(name, state=None):
         st.session_state['_test_state_set'] = True
         st.session_state.update(state)
     st.session_state['pages'] = {}
-    app_state.sidebar_filters(st.session_state['data'])
+    if sidebar:
+        app_state.sidebar_filters(st.session_state['data'])
     name = st.session_state.get('_screen', name)
     importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
 

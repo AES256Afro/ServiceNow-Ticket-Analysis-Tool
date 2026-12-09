@@ -14,13 +14,12 @@ LABELS = {
     'last': 'Last ticket', 'themes': 'Themes', 'from': 'From theme', 'to': 'To theme', 'from_number': 'From ticket',
     'to_number': 'To ticket', 'gap_days': 'Gap (days)', 'tag': 'Tag', 'article': 'Article', 'title': 'Title',
     'basis': 'Basis', 'snippet': 'Snippet', 'ticket': 'Ticket', 'week': 'Week', 'current': 'Current',
-    'draft': 'Draft', 'change': 'Change', 'new basis': 'New basis', 'tickets_per_asset': 'Tickets per asset',
+    'draft': 'Draft', 'change': 'Change', 'new_basis': 'New basis', 'tickets_per_asset': 'Tickets per asset',
     'assets': 'Assets', 'partial': 'Partial period', 'pct_change': 'Change %', 'release': 'Release',
     'month': 'Month', 'device': 'Device', 'measure': 'Measure', 'value': 'Value',
     'score': 'Score', 'top_tag': 'Top tag', 'release_excess': 'Release excess',
-    'tickets gaining': 'Tickets gaining', 'tickets losing': 'Tickets losing', 'phase': 'Phase',
-    'first day': 'First day', 'last day': 'Last day', 'business days': 'Business days',
-    'tickets per business day': 'Tickets per business day',
+    'tickets_gaining': 'Tickets gaining', 'tickets_losing': 'Tickets losing', 'phase': 'Phase',
+    'first_day': 'First day', 'last_day': 'Last day', 'tickets_per_business_day': 'Tickets per business day',
 }
 PERCENT = {'share': 'Share', 'escalation_rate': 'Escalated', 'repeat_share': 'Repeat 30d', 'reopen_rate': 'Reopened',
            'low_info_share': 'Low-info', 'rate': 'Rate', 'growth': 'Change 28d', 'top_tag_rate': 'Top tag share'}

@@ -284,28 +284,13 @@ def test_remember_files_makes_an_old_file_private(tmp_path, monkeypatch):
     assert state.last_files() == [('a.xlsx', b'1')]
 
 
-def _load_screen_only():
-    # No sidebar: the harness's window box is dropped by a reclassify, and AppTest then fails to resend it.
-    import streamlit as st
-
-    from ticket_analysis.app import state
-    from ticket_analysis.app.screens import load_data
-    if 'data' not in st.session_state:
-        from ticket_analysis import PROJECT_DIR
-        p = PROJECT_DIR / 'synthetic_data' / 'synthetic_export.xlsx'
-        files = [(p.name, p.read_bytes())]
-        df, info, rep = state.load_and_analyze(files, state.current_rules())
-        state.set_data(df, info, rep, files)
-    load_data.render()
-
-
 def test_rules_folder_switch_back_takes_the_first_edit(tmp_path):
     import shutil
 
     from ticket_analysis import DEFAULT_RULES_DIR
     alt = tmp_path / 'alt'
     shutil.copytree(DEFAULT_RULES_DIR, alt)
-    at = AppTest.from_function(_load_screen_only, default_timeout=APP_TIMEOUT)
+    at = AppTest.from_function(app_screen, args=('load_data', None, False), default_timeout=APP_TIMEOUT)
     at.run()
     box = next(t for t in at.text_input if t.label == 'Rules folder')
     box.input(str(alt))
@@ -455,18 +440,18 @@ def _save(at, note):
     assert not at.exception, [e.value for e in at.exception]
 
 
-def _dropped_tag_screen():
+def _dropped_tags_note_screen():
     import pandas as pd
     import streamlit as st
 
     from ticket_analysis.app.screens import rule_tuning
     st.session_state['data'] = pd.DataFrame({'tags': [['vpn'], []]})
     st.session_state['f_tag'] = ['vpn', 'retired_tag']
-    st.write('flash:' + rule_tuning._dropped_tag_filter())
+    st.write('flash:' + rule_tuning._dropped_tags_note())
 
 
-def test_save_says_when_a_filtered_tag_is_gone():
-    at = AppTest.from_function(_dropped_tag_screen, default_timeout=APP_TIMEOUT)
+def test_dropped_tags_note_names_each_filtered_tag_no_ticket_carries():
+    at = AppTest.from_function(_dropped_tags_note_screen, default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     flash = next(m.value for m in at.markdown if m.value.startswith('flash:'))
@@ -554,7 +539,7 @@ def test_release_phase_rate_matches_the_ranking():
     at.run()
     phases, rank = at.dataframe[0].value, at.dataframe[-1].value
     pick = next(s for s in at.selectbox if s.label == 'Release').value
-    base = phases.loc[phases['phase'] == 'Before (baseline)', 'tickets per business day'].iloc[0]
+    base = phases.loc[phases['phase'] == 'Before (baseline)', 'tickets_per_business_day'].iloc[0]
     assert base == rank.loc[rank['name'] == pick, 'baseline_per_day'].iloc[0]
 
 

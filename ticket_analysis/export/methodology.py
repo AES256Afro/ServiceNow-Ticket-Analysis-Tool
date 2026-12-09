@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .. import example_notice as EX
 from ..mdtext import escape
+from ..pipeline.privacy import SCRUB_SUMMARY
 from .common import ExportContext, field_list
 
 
@@ -60,8 +61,7 @@ def methodology_note(ctx: ExportContext) -> str:
    {m['focus_suggestions']}
 
 ## Privacy
-All exports pass through a scrub of email addresses, accounts, phone numbers, ticket numbers, IP and MAC
-addresses, URL log-ins, queries and tokens, passwords, serial numbers and home-folder user names. The HTML
+All exports pass through a scrub of {SCRUB_SUMMARY}. The HTML
 snapshot holds aggregates only: no ticket text, incident numbers or asset IDs. Classification is
 rules-based and runs locally; no ticket data is sent to any service.
 {EX.markdown_notice(ctx.example_rules)}"""

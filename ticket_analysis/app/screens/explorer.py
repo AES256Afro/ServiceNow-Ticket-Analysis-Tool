@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from ...pipeline.privacy import IDENTIFIER_COLUMNS, scrub_frame
+from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
 from .. import state
 
 BASIS_HELP = ('Basis: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
@@ -82,7 +82,7 @@ def render():
     subs = c[2].multiselect('Sub-theme', sorted(df['subtheme'].unique()), key='ex_sub')
     basis = c[3].multiselect('Basis', sorted(df['theme_basis'].unique()), key='ex_basis')
     c2 = st.columns([1, 1, 2])
-    tags = c2[0].multiselect('Tag', sorted({t for ts in df['tags'] for t in ts}), key='ex_tag')
+    tags = c2[0].multiselect('Tag', sorted(state.tags_in(df)), key='ex_tag')
     low = c2[1].selectbox('Low-information', ['any', 'only low-information', 'exclude'], key='ex_low')
     if themes:
         df = df[df['theme'].isin(themes)]
@@ -139,10 +139,8 @@ def render():
     st.divider()
     st.subheader('Export these tickets')
     scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
-                           help='Replaces emails, accounts (CORP\\user), phone numbers, ticket numbers, IP and MAC addresses, URL queries, '
-                                'fragments, log-ins and tokens, passwords, '
-                                'serial numbers and user names in file paths with placeholders. Asset IDs are '
-                                'kept. Names in free text are not caught.')
+                           help=f'Replaces {SCRUB_SUMMARY} with placeholders. Asset IDs are kept. Names in free '
+                                'text are not caught.')
     full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
     out = df[full_cols].copy()
     out['tags'] = out['tags'].map(';'.join)

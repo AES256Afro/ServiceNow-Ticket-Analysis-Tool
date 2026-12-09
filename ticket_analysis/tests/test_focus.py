@@ -199,8 +199,6 @@ def test_focus_screen_reads_in_the_singular_for_one_ranked_theme(analyzed):
     at = AppTest.from_function(app_screen, args=('focus', {'f_tag': [tag]}), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    if any('nothing is ranked' in i.value or 'at least' in i.value for i in at.info):
-        pytest.skip(f'tag {tag} leaves no theme with enough tickets')
     assert any(c.value.startswith('The theme shown holds') for c in at.caption)
     assert any(e.label == 'The one ranked theme' for e in at.expander)
 
@@ -237,7 +235,6 @@ def test_exports_say_once_that_there_is_no_playbook(analyzed, package_rules):
     for doc in (build_snapshot(ctx), findings_report(ctx), methodology_note(ctx)):
         assert doc.count(F.NO_PLAYBOOK) == 1 and F.NO_PLAY not in doc and 'plays in playbook.yaml' not in doc
         assert F.REFERENCE_NOTE not in doc
-    assert '- Suggestions come from the' in findings_report(ExportContext.build(out, info, package_rules))
 
 
 def test_focus_screen_without_a_playbook_does_not_describe_plays(package_rules):
@@ -350,6 +347,7 @@ def test_findings_report_lists_evidence_actions_and_checks(analyzed, package_rul
     assert doc.startswith('# Mac helpdesk tickets: the top 5 themes to address')
     assert '2031-07-05 to 2031-12-31 (180 days)' in doc and f'Rules version: {package_rules.version}' in doc
     assert doc.count('\n## ') == 5 + 3   # five items, Summary, How this list was built, Before acting
+    assert '- Suggestions come from the' in doc
     assert '### Proposed actions' in doc and '### Our own setup to check' in doc
     assert '    - Must keep: ' in doc and '    - Reference: ' in doc
     assert 'Largest sub-themes: ' in doc
@@ -391,13 +389,12 @@ def test_findings_report_with_nothing_to_rank(analyzed, package_rules):
     assert '(1 day)' in one_day
 
 
-def test_findings_report_with_a_password_word_in_a_lead(tmp_path):
+def test_findings_report_with_a_password_word_in_a_lead(analyzed, package_rules):
     """The sub-theme "Keychain password prompts" leads a suggestion in this window. In bold, "prompts.**" read
     to the privacy check as a disclosed password and the whole report was refused."""
-    target = tmp_path / 'findings.md'
-    assert main(['findings', '--export', 'synthetic_data/synthetic_export.xlsx', '--last-days', '14', '--top', '30',
-                 '--out', str(target)]) == 0
-    doc = target.read_text(encoding='utf-8')
+    out, info = analyzed
+    doc = findings_report(ExportContext.build(out, info, package_rules, start='2031-12-18', end='2031-12-31',
+                                              focus_top=30))
     assert 'Keychain password prompts. ' in doc and '**Keychain' not in doc
 
 

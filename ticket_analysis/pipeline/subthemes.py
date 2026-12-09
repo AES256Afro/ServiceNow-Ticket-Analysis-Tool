@@ -4,7 +4,8 @@ from __future__ import annotations
 import re
 
 DESCRIPTION_CHARS = 400
-# The sub-theme of a theme with no sub-theme rules (the onsite tool leaves it blank).
+# The sub-theme of a ticket no rule of its theme matches, so of every ticket of a theme with no sub-theme rules
+# (the onsite tool leaves it blank).
 UNSPECIFIED = 'Unspecified'
 # iPad before iOS: an iPad model often names its OS ("iPad Air (iOS 17)").
 MODEL_DEVICE_HINTS = [(re.compile(r'(?i)android'), 'Android'), (re.compile(r'(?i)ipad|tablet'), 'iPad'),

@@ -118,6 +118,9 @@ def test_exports_record_filters(analyzed, package_rules):
     assert f'filters: Site: {out["Location"].iloc[0]}' in build_snapshot(ctx)
     plain = ExportContext.build(out, info, package_rules)
     assert 'Filters applied: none' in methodology_note(plain)
+    two = ExportContext.build(sub, info, package_rules, filters=['Site: A, B', 'Platform: macOS'])
+    meth = pd.read_excel(io.BytesIO(build_workbook(two)), sheet_name='Methodology')
+    assert dict(zip(meth['item'], meth['value']))['filters'] == 'Site: A, B; Platform: macOS'
 
 
 def test_wider_scrub_and_formula_cells(analyzed, package_rules):
@@ -327,17 +330,22 @@ def test_cli_refuses_to_overwrite_its_input(tmp_path, capsys, cmd):
     assert src.read_bytes() == before
 
 
-def test_cli_refuses_to_write_over_a_rules_file(tmp_path, capsys):
+def test_check_refuses_to_write_its_json_over_an_input(capsys):
+    from ticket_analysis import PROJECT_DIR
+    assert main(['check', '--json', str(PROJECT_DIR / 'synthetic_data' / 'ground_truth.csv')]) == 2
+    assert 'overwrite an input' in capsys.readouterr().err
+
+
+def test_cli_refuses_to_write_over_a_rules_file(tmp_path):
     import shutil
 
-    from ticket_analysis import DEFAULT_RULES_DIR, PROJECT_DIR
+    from ticket_analysis import DEFAULT_RULES_DIR
     rules = tmp_path / 'rules'
     shutil.copytree(DEFAULT_RULES_DIR, rules)
     before = (rules / 'themes.yaml').read_text()
     rc = main(['methodology', '--export', str(EXPORT),
                '--rules', str(rules), '--out', str(rules / 'themes.yaml')])
     assert rc == 2 and (rules / 'themes.yaml').read_text() == before
-    assert main(['check', '--json', str(PROJECT_DIR / 'synthetic_data' / 'ground_truth.csv')]) == 2
 
 
 def test_cli_refuses_a_hard_link_or_other_case_of_an_input(tmp_path, capsys):
@@ -361,7 +369,7 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     assert safe_filters(['Device model: mac-012345'], full) == ['Device model: [ASSET]']
 
 
-@pytest.mark.parametrize('text,secret', [
+_NETWORK_IDS_PATHS_SERIALS = [
     ('IP 10.20.30.40', '10.20.30.40'), ('gw 192.168.1.100.', '192.168.1.100'), ('link fe80::1 down', 'fe80::1'),
     ('mac 00:1A:2B:3C:4D:5E', '00:1A:2B:3C:4D:5E'), ('mac 00-1a-2b-3c-4d-5e', '00-1a-2b-3c-4d-5e'),
     ('https://x.example.com/reset?token=abc123SECRET', 'abc123SECRET'), ('Serial C02XK1ABJG5H', 'C02XK1ABJG5H'),
@@ -385,7 +393,10 @@ def test_lower_case_asset_id_hidden_in_filter_labels():
     ('https://x/kb_view.do?sysparm_article=KB1;jsessionid=ABCDEF123', 'ABCDEF123'),
     ('https://x/kb_view.do?sysparm_article=KB12,token=abcdef', 'abcdef'),
     (r'C:\Users\jsmith\AppData', 'jsmith'), ('user jsmith@CORP', 'jsmith'),
-])
+]
+
+
+@pytest.mark.parametrize('text,secret', _NETWORK_IDS_PATHS_SERIALS)
 def test_network_ids_paths_and_serials_scrubbed(text, secret):
     out = scrub(text)
     assert secret not in out and scrub(out) == out
@@ -440,12 +451,15 @@ def test_serial_scrub_is_idempotent_with_a_second_unlabelled_serial():
     assert scrub(once) == once
 
 
-@pytest.mark.parametrize('text,secret', [
+_QUOTED_BRACKETED_LISTED = [
     ("WHERE mail='''jsmith@corp.com'''", 'jsmith'), ('Device [S/N: 5CG1234XYZ] reimaged', '5CG1234XYZ'),
     ('[Serial number: C02XK1ABJG5H]', 'C02XK1ABJG5H'), ('Repro: https://wiki.corp/kb12\xa0/home/jsmith/app.log', 'jsmith'),
     ('logs: https://x.com/a,/Users/jsmith/Library/Logs', 'jsmith'), ('Serials:\nPF3K9X2M\nPF3K9X2N', 'PF3K9X2N'),
     ('S/N from caller (+44 7700 900123 ext 12) is C02XK1ABJG5H', 'C02XK1ABJG5H'),
-])
+]
+
+
+@pytest.mark.parametrize('text,secret', _QUOTED_BRACKETED_LISTED)
 def test_quoted_bracketed_and_listed_identifiers_scrubbed(text, secret):
     assert secret not in scrub(text)
 
@@ -584,21 +598,13 @@ def test_fmt_edge_values():
     assert [fmt(x) for x in (0.001, -0.001, 1.5, 3.0, pd.NA, float('nan'))] == ['0', '0', '1.5', '3', '', '']
 
 
-def test_snapshot_shows_an_unranked_release_with_a_blank_rank(tmp_path):
-    import shutil
-    from ticket_analysis import DEFAULT_RULES_DIR
-    rules = tmp_path / 'rules'
-    shutil.copytree(DEFAULT_RULES_DIR, rules)
-    rel = rules / 'releases.yaml'
-    text = rel.read_text()
+def test_snapshot_shows_an_unranked_release_with_a_blank_rank(analyzed, package_rules):
     last = '  - {name: Configuration Change Charlie, start: 2031-11-04, rollout_business_days: 7}\n'
-    assert last in text
-    rel.write_text(text.replace(last, last + '  - {name: Far Future, start: 2040-01-02, rollout_business_days: 5}\n'))
-    out = tmp_path / 's.html'
-    r = subprocess.run([sys.executable, '-m', 'ticket_analysis', 'snapshot', '--export', str(EXPORT), '--rules',
-                        str(rules), '--out', str(out)], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    html = out.read_text()
+    assert last in package_rules.texts['releases']
+    texts = dict(package_rules.texts, releases=package_rules.texts['releases'].replace(
+        last, last + '  - {name: Far Future, start: 2040-01-02, rollout_business_days: 5}\n'))
+    out, info = analyzed
+    html = build_snapshot(ExportContext.build(out, info, rules_from_texts(texts)))
     assert 'Far Future' in html and '&lt;NA&gt;' not in html
 
 
@@ -643,7 +649,7 @@ def test_snapshot_tables_are_not_cut():
     assert '>299<' in html
 
 
-@pytest.mark.parametrize('raw, gone', [
+_RED_TEAM_CANARIES = [
     (r'contact CORP\zqacct06 please', 'zqacct06'),
     (r'signed in as corp.example.com\jsmith', 'jsmith'),
     ('www.example.com/reset?token=zqtoken7abc', 'zqtoken7abc'),
@@ -657,7 +663,10 @@ def test_snapshot_tables_are_not_cut():
     ('SN C02ZQ5SER5 on the case', 'C02ZQ5SER5'),
     (r'"path": "C:\\Users\\zqhome5\\AppData"', 'zqhome5'),
     ('url=%2FUsers%2Fjsmith%2FDesktop', 'jsmith'),
-])
+]
+
+
+@pytest.mark.parametrize('raw, gone', _RED_TEAM_CANARIES)
 def test_red_team_canaries_are_scrubbed(raw, gone):
     out = scrub(raw)
     assert gone not in out
@@ -703,7 +712,7 @@ def test_asset_ids_joined_by_dashes_are_found(name):
         check_snapshot(f'<p>{name}</p>', ids)
 
 
-@pytest.mark.parametrize('raw, gone', [
+_NARROWED_CREDENTIALS = [
     ('password: Reset!2026', 'Reset!2026'), ('password: none#1', 'none#1'), ('Password: Same-as-before1', 'Same-as'),
     ('pwd: Summer2026', 'Summer2026'), ('Temporary password:\nWelcome2026!', 'Welcome2026'),
     ('Password:\n  Summer2026', 'Summer2026'), ('x.example.com/cb#code=abc123def', 'abc123def'),
@@ -712,7 +721,10 @@ def test_asset_ids_joined_by_dashes_are_found(name):
     ('x-api-key=abc123', 'abc123'), ('api-key: abc123def', 'abc123def'), ('secret: hunter2', 'hunter2'),
     ('token: ghp_abcdef123', 'ghp_'), ('runas /user:jsmith cmd', 'jsmith'),
     (r'net use Z: \\fs\s /user:Corp\jsmith', 'jsmith'),
-])
+]
+
+
+@pytest.mark.parametrize('raw, gone', _NARROWED_CREDENTIALS)
 def test_narrowed_patterns_still_catch_credentials(raw, gone):
     out = scrub(raw)
     assert gone not in out
@@ -766,9 +778,6 @@ _GLUED_AND_QUOTED = [
     ('<password value="Winter2025!"/>', 'Winter2025'), ("<passphrase value='Winter2025!'>", 'Winter2025'), ('curl -ujsmith:Winter2025!', 'Winter2025'),
     ('password: Windows11!', 'Windows11!'), ('password: macOS14.2+', 'macOS14.2+'), ('password: 1.2.3+', '1.2.3+'),
 ]
-# Scheme-less URL secrets, scrubbed in the red-team and narrowed lists; here only their snippet ranges are checked.
-_URL_FRAGMENT_SECRETS = [('portal.example.com/sso?code=abc123xyz', 'abc123xyz'), ('x.example.com/cb#code=abc123def', 'abc123def'),
-                         ('app.example.com/login;jsessionid=ABC123', 'ABC123')]
 
 
 @pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED)
@@ -778,8 +787,9 @@ def test_glued_quoted_and_header_credentials_are_scrubbed(raw, gone):
     assert scrub(out) == out
 
 
-@pytest.mark.parametrize('raw, gone', _GLUED_AND_QUOTED + _URL_FRAGMENT_SECRETS)
-def test_snippet_ranges_cover_every_secret_value(raw, gone):
+@pytest.mark.parametrize('raw, gone', _NETWORK_IDS_PATHS_SERIALS + _QUOTED_BRACKETED_LISTED + _RED_TEAM_CANARIES
+                         + _NARROWED_CREDENTIALS + _GLUED_AND_QUOTED)
+def test_snippet_ranges_cover_every_scrubbed_value(raw, gone):
     # An evidence snippet is cut at pii_spans; a value outside every range would show in it unscrubbed.
     from ticket_analysis.pipeline.privacy import pii_spans
     start = raw.index(gone)
@@ -787,6 +797,9 @@ def test_snippet_ranges_cover_every_secret_value(raw, gone):
 
 
 @pytest.mark.parametrize('raw, want', [('password = Hunter2!', 'password = [SECRET]'), ('token = abc123', 'token = [SECRET]'),
+                                       ('password := Hunter2!', 'password := [SECRET]'),
+                                       ('password :: Hunter2!', 'password :: [SECRET]'),
+                                       ('LAPS password for MAC-001 := x9Kd!', 'LAPS password for MAC-001 := [SECRET]'),
                                        ('$password = "Hunter2!";', '$password = "[SECRET]";')])
 def test_spaced_equals_keeps_its_sign(raw, want):
     assert scrub(raw) == want

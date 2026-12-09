@@ -1,4 +1,5 @@
 """Load validation: missing columns block analysis, split files equal one file."""
+import functools
 import io
 
 import pandas as pd
@@ -17,24 +18,33 @@ def _xlsx(df: pd.DataFrame) -> bytes:
     return buf.getvalue()
 
 
+@functools.cache
+def _whole_sheet() -> pd.DataFrame:
+    return pd.read_excel(EXPORT, dtype=str)
+
+
+def _sheet() -> pd.DataFrame:
+    # Read once per run (0.35 s a read); a copy, since tests edit it.
+    return _whole_sheet().copy()
+
+
 def test_missing_column_blocks_and_names_it():
-    raw = pd.read_excel(EXPORT, dtype=str).drop(columns=['Close notes'])
+    raw = _sheet().drop(columns=['Close notes'])
     df, rep = load_exports([('no_close_notes.xlsx', _xlsx(raw))])
     assert df is None
     assert rep.missing_columns == {'no_close_notes.xlsx': ['Close notes']}
     assert any('Close notes' in p for p in rep.problems())
 
 
-def test_split_files_give_same_counts(example_rules, truth):
-    raw = pd.read_excel(EXPORT, dtype=str)
+def test_split_files_give_same_counts(example_rules, truth, analyzed_example):
+    raw = _sheet()
     half = len(raw) // 2
     a, b = _xlsx(raw.iloc[:half]), _xlsx(raw.iloc[half:])
     df2, rep2 = load_exports([('part_a.xlsx', a), ('part_b.xlsx', b)])
-    df1, _ = load_exports([str(EXPORT)])
     assert not rep2.problems() and rep2.rows == len(raw)
     assert rep2.rows_per_file == {'part_a.xlsx': half, 'part_b.xlsx': len(raw) - half}
     assert df2['source_file'].value_counts().to_dict() == {'part_a.xlsx': half, 'part_b.xlsx': len(raw) - half}
-    out1, info1 = analyze(df1, example_rules)
+    out1, info1 = analyzed_example
     out2, info2 = analyze(df2, example_rules)
     assert info1.template_lines == info2.template_lines
     for col in ('platform', 'theme', 'subtheme'):
@@ -46,7 +56,7 @@ def test_split_files_give_same_counts(example_rules, truth):
 
 
 def test_duplicates_and_missing_assets_reported():
-    raw = pd.read_excel(EXPORT, dtype=str).head(50)
+    raw = pd.read_excel(EXPORT, dtype=str, nrows=50)
     raw.loc[3, 'Asset'] = None
     dup = pd.concat([raw, raw.head(2)], ignore_index=True)
     _, rep = load_exports([('dup.xlsx', _xlsx(dup))])
@@ -68,7 +78,7 @@ def test_unreadable_file_is_reported_not_raised():
 
 
 def test_mixed_and_offset_dates_and_blank_numbers():
-    raw = pd.read_excel(EXPORT, dtype=str).head(40)
+    raw = pd.read_excel(EXPORT, dtype=str, nrows=40)
     raw.loc[0, 'Created'] = '2031-12-31T17:45:39Z'
     raw.loc[1, 'Created'] = '2031-12-30 09:00:00+01:00'
     raw.loc[2, 'Created'] = '12/29/2031 09:00'
@@ -108,7 +118,7 @@ def test_escalation_counts_any_value():
 
 
 def test_same_name_uploads_are_kept_apart():
-    raw = pd.read_excel(EXPORT, dtype=str)
+    raw = _sheet()
     a, b = raw.head(10), raw.iloc[10:25]
     df, rep = load_exports([('a.xlsx', _xlsx(a)), ('a.xlsx', _xlsx(b))])
     assert rep.rows_per_file == {'a.xlsx': 10, 'a.xlsx (2)': 15}
@@ -116,14 +126,14 @@ def test_same_name_uploads_are_kept_apart():
 
 
 def test_fully_duplicated_file_still_listed_as_a_source(package_rules):
-    raw = pd.read_excel(EXPORT, dtype=str).head(20)
+    raw = pd.read_excel(EXPORT, dtype=str, nrows=20)
     df, rep = load_exports([('a.xlsx', _xlsx(raw)), ('b.xlsx', _xlsx(raw))])
     _, info = analyze(df, package_rules, rep.files)
     assert info.source_files == ['a.xlsx', 'b.xlsx']
 
 
 def _small(n=5):
-    return pd.read_excel(EXPORT, dtype=str).head(n)
+    return pd.read_excel(EXPORT, dtype=str, nrows=n)
 
 
 def test_unreadable_workbooks_are_reported_not_raised():
@@ -178,7 +188,7 @@ def test_tiny_file_message_is_plain():
 def test_gap_between_files_is_not_zero_tickets(example_rules):
     from ticket_analysis.export.common import ExportContext
     from ticket_analysis.pipeline.releases import release_impact
-    raw = pd.read_excel(EXPORT, dtype=str)
+    raw = _sheet()
     created = pd.to_datetime(raw['Created'], format='mixed')
     full_df, _ = load_exports([str(EXPORT)])
     full, _ = analyze(full_df, example_rules)
@@ -236,7 +246,7 @@ def _split_load(raw, before, after_from, rules):
 
 def test_overlapping_files_have_no_false_gap(example_rules):
     from ticket_analysis.pipeline.releases import release_impact
-    raw = pd.read_excel(EXPORT, dtype=str)
+    raw = _sheet()
     created = pd.to_datetime(raw['Created'], format='mixed')
     raw = raw[created.dt.date != pd.Timestamp('2031-07-04').date()]
     one, rep1 = load_exports([('all.xlsx', _xlsx(raw))])
@@ -250,7 +260,7 @@ def test_overlapping_files_have_no_false_gap(example_rules):
 
 
 def test_weekend_only_gap_is_not_a_gap(example_rules):
-    raw = pd.read_excel(EXPORT, dtype=str)
+    raw = _sheet()
     _, _, rep = _split_load(raw, '2031-06-07', '2031-06-09', example_rules)
     assert rep.gaps == [] and len(rep.coverage) == 1
     assert not any('no file covers' in w for w in rep.warnings())
@@ -262,7 +272,7 @@ def test_exports_name_the_gap(example_rules):
     from ticket_analysis.export.methodology import methodology_note
     from ticket_analysis.export.static_html import build_snapshot
     from ticket_analysis.pipeline import metrics as M
-    raw = pd.read_excel(EXPORT, dtype=str)
+    raw = _sheet()
     out, info, rep = _split_load(raw, '2031-04-01', '2031-10-01', example_rules)
     ctx = ExportContext.build(out, info, example_rules, data_range=rep.coverage)
     gap = f'{rep.gaps[0][0]} to {rep.gaps[0][1]}'
@@ -294,7 +304,7 @@ def test_bare_model_name_keeps_its_case():
 
 
 def test_header_repeated_after_strip_is_reported():
-    df = pd.read_excel(EXPORT, dtype=str)
+    df = _sheet()
     df['Description '] = 'second copy'
     out, rep = load_exports([('dupe.xlsx', _xlsx(df))])
     assert out is None
@@ -302,7 +312,7 @@ def test_header_repeated_after_strip_is_reported():
 
 
 def test_na_words_stay_text():
-    df = pd.read_excel(EXPORT, dtype=str).head(3)
+    df = pd.read_excel(EXPORT, dtype=str, nrows=3)
     df['Location'] = ['NA', 'None', '']
     df['Close notes'] = ['N/A', 'NULL', 'fixed']
     out, _ = load_exports([('na.xlsx', _xlsx(df))])
@@ -312,7 +322,7 @@ def test_na_words_stay_text():
 
 def test_null_words_are_blank_in_coded_columns(example_rules):
     from ticket_analysis.pipeline.tags import Tagger
-    df = pd.read_excel(EXPORT, dtype=str).head(4)
+    df = pd.read_excel(EXPORT, dtype=str, nrows=4)
     df['Number'] = ['N/A', 'N/A', 'INC0000001', 'INC0000002']
     df['Time to first escalation'] = ['N/A', 'None', 'NULL', '1 Day']
     df['Asset'] = ['nan', 'NaN', 'MAC-1 - MacBook', 'none']
@@ -328,7 +338,7 @@ def test_null_words_are_blank_in_coded_columns(example_rules):
 
 
 def test_repeated_optional_column_keeps_first_copy():
-    df = pd.read_excel(EXPORT, dtype=str).head(3)
+    df = pd.read_excel(EXPORT, dtype=str, nrows=3)
     df['Notes'] = 'a'
     df['Notes '] = 'b'
     out, rep = load_exports([('notes.xlsx', _xlsx(df))])
@@ -349,7 +359,7 @@ def test_full_dates_still_parse(value):
 
 
 def test_time_only_created_cell_does_not_stretch_coverage():
-    raw = pd.read_excel(EXPORT, dtype=str)
+    raw = _sheet()
     clean, _ = load_exports([('a.xlsx', _xlsx(raw))])
     raw.loc[0, 'Created'] = '14:30'
     df, rep = load_exports([('a.xlsx', _xlsx(raw))])
@@ -373,7 +383,7 @@ def _damage(xlsx: bytes, cell_xml: str) -> bytes:
 
 @pytest.mark.parametrize('cell', ['<c r="B2" t="s"><v>99999999</v></c>', '<c r="B2"><v>1e400</v></c>'])
 def test_damaged_cells_are_reported_not_raised(cell):
-    raw = pd.read_excel(EXPORT, dtype=str).head(5)
+    raw = pd.read_excel(EXPORT, dtype=str, nrows=5)
     df, rep = load_exports([('bad.xlsx', _damage(_xlsx(raw), cell))])
     assert df is None
     assert 'damaged' in rep.unreadable['bad.xlsx']
@@ -382,7 +392,7 @@ def test_damaged_cells_are_reported_not_raised(cell):
 def test_1904_workbook_serial_dates(tmp_path):
     from openpyxl import Workbook
     from openpyxl.utils.datetime import CALENDAR_MAC_1904
-    raw = pd.read_excel(EXPORT, dtype=str).head(2)
+    raw = pd.read_excel(EXPORT, dtype=str, nrows=2)
     wb = Workbook()
     wb.epoch = CALENDAR_MAC_1904
     ws = wb.active

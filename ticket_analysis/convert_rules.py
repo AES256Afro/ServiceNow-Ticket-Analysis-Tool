@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 
 from .pipeline.rules import (DEFAULT_TAG_FIELDS, OPTIONAL_FILES, REQUIRED_FILES, TEXT_FIELDS, VERSION_HELP,
-                             VERSION_RE, RulesError, _read_rule_file, load_rules)
+                             VERSION_RE, RulesError, _read_rule_file, folder_problem, load_rules)
 from .pipeline.subthemes import DESCRIPTION_CHARS
 
 # '^.*$' is not here: without a multiline flag it misses text with a line break, and the sub-theme text can have one.
@@ -121,9 +121,8 @@ def version_as_written(path: Path) -> str:
 
 
 def load(src: Path) -> dict:
-    if not src.is_dir():
-        raise ConversionError(f'rules folder is a file, not a folder: {src}' if src.exists()
-                              else f'rules folder not found: {src}')
+    if problem := folder_problem(src):
+        raise ConversionError(problem)
     docs = {}
     for name in REQUIRED_FILES:
         f = src / f'{name}.yaml'

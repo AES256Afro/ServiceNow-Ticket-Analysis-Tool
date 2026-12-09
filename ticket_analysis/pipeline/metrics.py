@@ -73,18 +73,16 @@ def theme_table(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     return t.sort_values('tickets', ascending=False).reset_index()
 
 
-def tag_rates(df: pd.DataFrame, by: str | None = 'theme') -> pd.DataFrame:
+def tag_rates(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     """Tag counts and the share of tickets in each group that carry the tag."""
-    col = by or 'group'
     rows = []
-    groups = df.groupby(by) if by else [('All', df)]
-    for key, sub in groups:
+    for key, sub in df.groupby(by):
         n = len(sub)
         c = Counter(t for tags in sub['tags'] for t in tags)
         for tag, k in c.items():
-            rows.append({col: key, 'tag': tag, 'tickets': k, 'rate': round(k / n, 3) if n else 0.0})
-    cols = [col, 'tag', 'tickets', 'rate']
-    return pd.DataFrame(rows, columns=cols).sort_values([cols[0], 'tickets'], ascending=[True, False]).reset_index(drop=True)
+            rows.append({by: key, 'tag': tag, 'tickets': k, 'rate': round(k / n, 3) if n else 0.0})
+    cols = [by, 'tag', 'tickets', 'rate']
+    return pd.DataFrame(rows, columns=cols).sort_values([by, 'tickets'], ascending=[True, False]).reset_index(drop=True)
 
 
 def tag_matrix(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:

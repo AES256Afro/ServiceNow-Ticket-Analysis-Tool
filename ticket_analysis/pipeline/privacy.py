@@ -71,18 +71,22 @@ _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:to
 # with "(", so "Password (temp):" goes to _QUALIFIER; and it is never a key=value pair, so "token expiry=3600"
 # keeps its setting. An opening quote belongs to the label, so the closing one stays balanced.
 _DASH = r'-|–|—'
-_COLON = rf'[ \t]*(?:=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
+# Atomic: given "password := x" on a second pass, a plain group backtracks from ":=" to ":" and takes "=" as the
+# value, giving "password :[SECRET] [SECRET]".
+_COLON = rf'[ \t]*(?>=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
 _LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b(?:[ \t]+now\b)?:?|{_DASH}|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
           rf'(?=[^\s,;"\'<>=:|(-])(?![\w.-]+=[^\s=]){_CREDENTIAL}{_LONG_VALUE}')
 # Between a password label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest network". After
-# one only ":", "is" or a dash separates, so "password for user jdoe123 locked" keeps the account name for its own
-# pattern, and the value must look like a credential, so "Password for Wi-Fi: see poster" stays.
+# one only a _COLON form (":", "=", "=>", ":=", "::"), "is" or a dash separates, so "password for user jdoe123
+# locked" keeps the account name for its own pattern, and the value must look like a credential, so "Password for
+# Wi-Fi: see poster" stays.
 _QUALIFIER = r'(?:[ \t]*\([^()\n]{1,30}\)|[ \t]+for[ \t]+[^:\n.]{1,40}?)'
 # A value after a space: it must look like a credential and be _LONG_VALUE.
 _SPACED_VALUE = rf'[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}'
 # Verbs that give a password a new value ("set to", "reset to", "changed to").
 _SET_VERBS = r'set|reset|change|changed|update|updated'
-# "=" takes any value: in key=value text the label is a setting name, not prose.
+# "=" takes any value but a status word or other diagnostic content (_NOT_SECRET): in key=value text the label is
+# a setting name, not prose.
 _EQUALS = r'[ \t]*=[ \t]*+["\']?'
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
@@ -136,8 +140,9 @@ SCRUB_PATTERNS = {
     # A password in an XML element's value attribute (<password value="x"/>, <passwd value='x'>).
     'password_attr': re.compile(rf'(<[\w:-]*(?:{_PASSWORD_NAMES})[\w:-]*[ \t][^<>]{{0,80}}?\bvalue=["\'])'
                                 r'(?!\[SECRET\])[^"\'<>]+', re.IGNORECASE),
-    # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value, other
-    # separators only one that looks like a credential, so "token: expired" stays.
+    # Other secret labels (secret, API key, tokens, Wi-Fi and recovery keys): "=" takes any value but a status
+    # word or other diagnostic content, other separators only one that looks like a credential, so "token: expired"
+    # stays.
     # A session ID label is also a Windows session number (SessionId=3), so its value must look like a token.
     'secret_label': re.compile(rf'({_LABEL_START}(?:(?:{_SECRET_NAMES})["\']?'
                                rf'(?:{_EQUALS}|{_COLON}{_CREDENTIAL}|{_LOOSE})'
@@ -310,6 +315,10 @@ KEEP_PREFIX = {
     'serial': _serial,
 }
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
+# For the explorer's scrub help and the methodology note; README's Privacy section lists every form.
+SCRUB_SUMMARY = ('emails, accounts, phone numbers, ticket numbers, IP and MAC addresses, URL log-ins, queries and '
+                 'fragments, passwords, secret and API keys, tokens and cookies, disk recovery '
+                 'keys, serial numbers and the user names in home-folder paths')
 
 
 def scrub(text):

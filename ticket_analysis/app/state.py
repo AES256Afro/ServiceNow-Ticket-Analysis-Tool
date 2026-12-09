@@ -178,10 +178,8 @@ def set_data(df, info, rep, files) -> None:
     # Other files start unfiltered, even where a filtered site or model is in both: a filter set for one export
     # would quietly hide tickets in the next. Compared by content: every ServiceNow incident export is called
     # incident.xlsx, so next month's file has last month's name. A reload of the same files keeps the filters and
-    # the window, which reanalyze relies on after a rules save.
+    # the window, which reanalyze relies on after a rules save or a switch of rules folder.
     same = hashes == st.session_state.get('file_hashes') and st.session_state.get('window')
-    if not same:
-        reset_filters()
     st.session_state['data'] = df
     st.session_state['info'] = info
     st.session_state['report'] = rep
@@ -189,8 +187,7 @@ def set_data(df, info, rep, files) -> None:
     # Hashed once per load: example_rules() compares them with the bundled export on every run.
     st.session_state['file_hashes'] = hashes
     if not same:
-        st.session_state['window'] = default_window(df)
-        st.session_state.pop('window_input', None)
+        reset_filters()
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
     # and the Export screen's signature cannot see a change inside the rules.
     for k in DERIVED_KEYS:
@@ -198,7 +195,8 @@ def set_data(df, info, rep, files) -> None:
 
 
 def reanalyze() -> None:
-    """Rerun classification on the loaded files with the current rules (after a rules save)."""
+    """Rerun classification on the loaded files with the current rules (after a rules save or a switch of rules
+    folder)."""
     files = st.session_state.get('files')
     if not files:
         return
@@ -316,7 +314,7 @@ def sidebar_filters(df: pd.DataFrame) -> None:
         st.session_state['window'] = tuple(picked)
     for col, label in FILTER_FIELDS:
         _filter_widget(label, sorted(df[col].unique().tolist()), col)
-    _filter_widget(TAG_FILTER[1], sorted({t for ts in df['tags'] for t in ts}), TAG_FILTER[0])
+    _filter_widget(TAG_FILTER[1], sorted(tags_in(df)), TAG_FILTER[0])
     n = len(filtered(df))
     st.sidebar.caption(f'{n:,} of {len(df):,} loaded tickets match the window and filters.')
     st.sidebar.button('Reset filters', on_click=reset_filters, disabled=not active_filters()
@@ -337,6 +335,10 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
     if tags:
         out = out[carries(out, tags)]
     return out
+
+
+def tags_in(df: pd.DataFrame) -> set[str]:
+    return {t for ts in df['tags'] for t in ts}
 
 
 def carries(df: pd.DataFrame, tags) -> pd.Series:
