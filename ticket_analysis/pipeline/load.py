@@ -41,6 +41,9 @@ class LoadReport:
     gaps: list = field(default_factory=list)       # (first, last) missing day between those ranges
     # file -> (reading, guessed) from _order_numeric_dates, for files with numeric text dates
     date_order: dict = field(default_factory=dict)
+    # file -> (first, last) Created day of its own rows, before a ticket in two files is kept once. None in a
+    # report pickled before it was added.
+    file_dates: dict | None = None
 
     def problems(self) -> list[str]:
         out = [f'{f}: cannot be read as an .xlsx workbook ({why})' for f, why in self.unreadable.items()]
@@ -64,8 +67,8 @@ class LoadReport:
         if self.duplicate_numbers:
             n = len(self.duplicate_numbers)
             out.append(f'{n:,} incident number{"s appear" if n != 1 else " appears"} more than once in one file '
-                       f'(first: {", ".join(self.duplicate_numbers[:5])}). Each is kept once: the first copy in the '
-                       'newer export (the file whose newest ticket is latest) that holds it')
+                       f'(first: {", ".join(self.duplicate_numbers[:5])}). Each is kept once: its first copy in the '
+                       'newest file that holds it (the file whose newest ticket is latest)')
         for a, b in self.gaps:
             out.append(f'No loaded file covers {a} to {b}. Trends leave those days out and release phases skip '
                        'them')
@@ -366,6 +369,8 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     df = df[df['Created'].notna()]
     rep.coverage = coverage(df)
     rep.gaps = gaps(rep.coverage)
+    span = df.groupby('source_file', sort=False)['Created'].agg(['min', 'max'])
+    rep.file_dates = {f: (lo.date(), hi.date()) for f, lo, hi in span.itertuples()}
     # Next month's export overlaps this one, and its copy of a ticket carries the later state and close notes:
     # prefer the file that reaches the latest date, then load order. Blank numbers are not one ticket repeated.
     latest = df.groupby('source_file', sort=False)['Created'].max()

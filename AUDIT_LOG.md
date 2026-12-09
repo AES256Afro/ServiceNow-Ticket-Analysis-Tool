@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: readability sweep 4 (third sweeps all found issues, so every category sweeps again until clean)
+Current category / sweep: stage 6: Close the Gaps (owner skipped the rest of Stage 3 and Stages 4 and 5)
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -270,6 +270,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | qol | 3 | 22 | 22 | 0 | no |
 | 3 | new features | 3 | 4 | 4 | 0 | no |
 | 3 | optimization | 3 | 4 | 2 | 0 | no |
+| 3 | readability | 4 | 23 | 23 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -2044,6 +2045,24 @@ Timed every screen's first run and rerun at 50,000 rows (the generated export fr
 - Measured with nothing to change: the Coverage table takes 0.07 s and each gap's phrases 0.01 to 0.09 s at 50k (all 13 gaps 0.53 s); building the four exports is 2.1 s of a CLI `all` at 50k, the rest reading the workbook (looked at in sweep 2).
 - Test: Focus keeps its ranking across a rerun that changes nothing (same objects), ranks again for a site filter (equal to F.focus on that site's tickets) and for the sub-theme level; the slots are among the derived keys new data drops. It fails on the old code.
 - Status: 1,423 tests pass (328 s, load average 3.5 to 5), check passes, lint clean.
+
+### S3 readability #4
+Reviewer read the text added since readability sweep 3 (9401c12: usability, visual, QoL, new features and optimization 3) with AppTest on Focus, Load data (one file, two overlapping monthly files), Rule tuning, the explorer and Theme detail, and ran `all` on split files. 23 findings, all fixed; rules saved as example-21 (history/example-20 holds every file, playbook.yaml included).
+- Coverage (1, 11): the metric is "Loaded Mac tickets" and the caption says every loaded Mac ticket is classified with the saved rules or the draft and that the window and sidebar filters do not apply; the sidebar on the same screen counts the window. The picker is "Tickets to look at" with "No rule matched: 120 tickets" and "Other applications: 432 tickets in its catch-all, Other apps"; "Share in catch-all"; the phrase caption says what Tickets counts and that a rule also reads the description; the catch-all help reads "Tickets with a theme but none of its specific sub-theme rules matched"; a theme whose catch-all is Unspecified says the sub-theme "takes only tickets that would otherwise be Unspecified"; "not a valid regular expression".
+- CLI comparison (2): the README said a monthly CLI run writes what Build all would, but the CLI compared only with --compare-days or a saved choice, while Focus and Build all compare with the list 30 days earlier when it can be had. The CLI now does the same when nothing was chosen on Focus (a saved "Nothing" is 0 and wins), says so on stderr, and skips it when neither the loaded files nor a kept list reach back. F.DEFAULT_COMPARE moved from the Focus screen to the pipeline for both.
+- Month windows (7): a whole calendar month is compared with the month before (or three months before for 91), but every text said "the list 30 days earlier". F.earlier_name names it "the list for the month before" in the Focus caption, the glance list, the findings report and snapshot headings, each change line and the workbook column ("Since the month before"). The Compare with help, --compare-days and the methodology note (step 9, new focus_compare line) state the rule.
+- Glance list (8): "up from rank 7", "down from rank 3", "new to the list, rank 11 before", "new, too few tickets before", "action: done", "2 actions: planned, in progress". "Up from 7" beside a ticket count read as 7 tickets and "new, was 11" contradicted itself. The kept-list line "Not in the list 30 days earlier as a findings report kept it, ... with the rules in use then".
+- Action Open (6): the explorer listed every ticket of the action's theme while the target count narrowed by its tag; the drill now carries the tag. The target shows the tag with spaces ("tag vpn reinstall").
+- README (3, 12, 13, 18, 20, 22): loading other files no longer claims to drop Spot-check marks (they persist and count again); the Coverage sentence rewritten in four sentences; "a card's Open or Theme detail button", "the filter set by a click on another screen", "a Back to Focus link above the sample and under the results", "Alt is Option on a Mac"; the 180-day default stated once; `all` folder sentence split; marks count with "the same short description, theme and sub-theme"; actions measured on "all loaded Mac tickets (the window does not apply; the sidebar filters do)" and the status can be set on the card.
+- Load data (4, 17, 19): the metric is "Tickets" with help "Rows in the files, each ticket counted once" over a per-file row caption; the success line says "incident numbers repeated inside a file" so it does not contradict the overlap note above it; the leave-out picker is "File to leave out" and each option shows the file's own rows and dates ("nov.xlsx: 5,570 rows, 2031-01-06 to 2031-12-04", from the new LoadReport.file_dates) instead of the dates of the tickets kept from it; the kept-files label says tickets; the duplicate warning reads "its first copy in the newest file that holds it".
+- Explorer (5, 15, 16): As a pattern's help says the search covers every text field and ignores case, so it can show more than a rule would take; keyword rules are named with their theme in the filter and the drill banner ("rule 3 (Keychain, SSO & certificates)") and in Rule tuning's picker ("rule 2 (saved rules): FileVault recovery & password sync, 78 tickets"); the pasted-number caption reads "loaded but not in this list (window, filters, or the filter from another screen)" and the button "Open all 2 tickets".
+- Theme detail (9, 23): the documentation gap tooltip no longer shows workbook column keys; "with the row's ticket open". Overview (14): "No usable note" (with what counts as one) and "Lacks expected tag".
+- Exported text (10): the Fix not holding play names the Repeat assets line and its Open button (example-21); the findings report says "Open N tickets on its card".
+- CLI help (18): `all` and --out-dir say "the files" (three with --no-workbook); `workbook --out` no longer offers "-".
+- Focus (21, 23): a sub-theme card's button reads "Spot-check theme", as it samples the whole theme; the status toast names the action.
+- Tests: the CLI default comparison (month before, none when unreachable, saved Nothing wins), the month name in the findings report, workbook and methodology, change words, the action Open with its tag and the tag in words, LoadReport.file_dates and the picker's file dates, the keyword rule named with its theme on the drill banner (each fails on the old code); wording assertions updated in test_focus, test_actions, test_coverage, test_load, test_settings and test_app.
+- Checks: 1,425 tests pass (full run 313 s with one wording assertion fixed after it, rerun alone), check passes, lint clean. The new tests assert output the old code does not produce (new text, LoadReport.file_dates, the tag in the drill); they were not rerun against the old tree.
+- Status: the owner moved the audit to Stage 6 during this sweep ("Skip to stage 7", then "I mean skip to Stage 6"); the usability sweep 4 review was stopped unreported.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

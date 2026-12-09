@@ -96,9 +96,10 @@ def test_coverage_finds_a_sub_theme_in_a_catch_all_and_adds_it_to_the_draft():
     df = at.session_state['data']
     mac = df[df['platform'] == 'macOS']
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics['Mac tickets'] == f'{len(mac):,}'
+    assert metrics['Loaded Mac tickets'] == f'{len(mac):,}'
     assert metrics['Placed by Category 3'] == f'{(mac["theme_basis"] == "category").sum():,}'
-    assert at.selectbox(key='cov_gap').options[0] == 'Other applications: 432 in Other apps'
+    assert at.selectbox(key='cov_gap').options[0] == ('Other applications: 432 tickets in its catch-all, '
+                                                      'Other apps')
     at.selectbox(key='cov_gap').set_value(HARDWARE).run()
     pick = at.selectbox(key='cov_phrase')
     assert pick.options[0] == 'keyboard not working (165 tickets)'
@@ -118,7 +119,8 @@ def test_coverage_finds_a_sub_theme_in_a_catch_all_and_adds_it_to_the_draft():
     metrics = {m.label: m.value for m in at.metric}
     assert metrics['Sub-theme changes only'] == '165'
     # Coverage now reads the draft: those tickets left the catch-all.
-    assert f'{HARDWARE}: 153 in Docks / monitors / peripherals' in at.selectbox(key='cov_gap').options
+    assert (f'{HARDWARE}: 153 tickets in its catch-all, Docks / monitors / peripherals'
+            in at.selectbox(key='cov_gap').options)
     # The same name again is refused, as is a pattern that takes every ticket.
     at.button(key='FormSubmitter:cov_sub_form-Add to the draft as a sub-theme').click().run()
     assert any('already has a sub-theme' in e.value for e in at.error)
@@ -142,7 +144,7 @@ def test_coverage_offers_a_keyword_rule_for_tickets_no_rule_matched():
     metrics = {m.label: m.value for m in at.metric}
     assert metrics['No rule matched'] == f'{lost:,}' and lost
     gap = at.selectbox(key='cov_gap')
-    assert gap.options[0] == f'Matched no rule: {lost:,}'
+    assert gap.options[0] == f'No rule matched: {lost:,} tickets'
     assert gap.value == unclassified
     first = at.selectbox(key='cov_phrase').options[0].split(' (')[0]
     slot = f'{unclassified}_0'

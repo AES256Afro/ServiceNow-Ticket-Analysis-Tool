@@ -39,8 +39,7 @@ def compare_days() -> int:
     return v if v in F.COMPARE_DAYS else 0
 
 
-# The monthly report's question is what changed since last month's.
-DEFAULT_COMPARE = 30
+DEFAULT_COMPARE = F.DEFAULT_COMPARE
 
 
 def _reachable(days: int) -> bool:
@@ -99,7 +98,8 @@ def render():
                 on_change=state.copy_back, args=('focus_cmp', 'w_focus_cmp'), width=300,
                 help='The list ranked on the same window moved back, from the loaded tickets with the same filters '
                      'and rules or, when they do not reach back that far, the list a findings report kept for that '
-                     'window: each item says where it stood then, and items no longer on the list are named.')
+                     'window: each item says where it stood then, and items no longer on the list are named. '
+                     + F.COMPARE_HELP)
     by = level()
     p = _kept('fo_ranked', by, None, lambda: F.focus(df, full, rules, end=e, ranges=state.coverage(), top=None,
                                                      by=by, baseline_days=release_impact.baseline_days()))
@@ -123,8 +123,9 @@ def render():
             st.info(when + ' Or build the findings report on Export each month: its list is kept for this '
                            'comparison.')
         else:
-            changes, left = F.compare(shown, p, before, days, kept=bool(kept))
-            st.caption(f'Compared with the list {days} days earlier' + (
+            name = F.earlier_name(s, e, days)
+            changes, left = F.compare(shown, p, before, days, kept=bool(kept), name=name)
+            st.caption(f'Compared with {name}' + (
                 f'. The loaded files do not reach back that far, so this is the list {state.md(kept)}.' if kept else
                 f', ranked on {when} from the loaded tickets with the same filters and rules.'))
     if rules.theme_groups:
@@ -162,7 +163,7 @@ def render():
                                'theme'])
     rows = shown.to_dict('records')
     mine = {r['rank']: [a for a in logged if A.applies_to(a, r)] for r in rows}
-    _glance(rows, changes, mine, left, days)
+    _glance(rows, changes, mine, left, F.earlier_name(s, e, days) if days else '')
     for r in rows:
         _card(r, bool(rules.playbook), changes.get((r['theme'], r['subtheme'] or '')),
               [(a, A.effect(mac_all, a, state.coverage())['text']) for a in mine[r['rank']]],
@@ -199,23 +200,25 @@ def _spot_check(theme: str) -> None:
     st.switch_page(st.session_state['pages']['rules'])
 
 
-def _glance(rows: list[dict], changes: dict, logged: dict, left: list[str], days: int) -> None:
+def _glance(rows: list[dict], changes: dict, logged: dict, left: list[str], name: str) -> None:
     """The list in a few lines above the cards, each linking to its card: ten cards run about 12,000 px, and the
-    change since the earlier list and the items that left it were at the bottom."""
+    change since the earlier list (called name) and the items that left it were at the bottom."""
     lines = []
     for r in rows:
         word = F.change_word(changes.get((r['theme'], r['subtheme'] or '')))
-        acts = ', '.join(a['status'] for a in logged.get(r['rank']) or [])
+        acts = [a['status'] for a in logged.get(r['rank']) or []]
         lines.append(f'{r["rank"]}. [{state.md(F.item(r))}](#fo-card-{r["rank"]}) · {r["tickets"]:,} tickets'
-                     + (f' · {word}' if word else '') + (f' · action {acts}' if acts else ''))
+                     + (f' · {word}' if word else '')
+                     + (f' · action: {acts[0]}' if len(acts) == 1 else
+                        f' · {len(acts)} actions: {", ".join(acts)}' if acts else ''))
     with st.expander('The list at a glance', expanded=True):
         st.markdown('\n'.join(lines))
         if left:
-            st.markdown(f'**No longer on the list** (on it {days} days earlier)\n\n'
+            st.markdown(f'**No longer on the list** (on {name})\n\n'
                         + '\n'.join(f'- {state.md(x)}' for x in left))
 
 
-def _set_status(action_id: int, key: str) -> None:
+def _set_status(action_id: int, key: str, title: str) -> None:
     try:
         A.set_status(action_id, st.session_state[key])
     except A.ActionError as e:
@@ -223,7 +226,7 @@ def _set_status(action_id: int, key: str) -> None:
         return
     # The table below shows the file as it was; a new key draws it again from the file.
     st.session_state['fo_actions_gen'] = st.session_state.get('fo_actions_gen', 0) + 1
-    st.session_state['fo_action_flash'] = f'Status set to {st.session_state[key]}.'
+    st.session_state['fo_action_flash'] = f'{state.md(title)}: status set to {st.session_state[key]}.'
 
 
 def _from_card(rank: int) -> None:
@@ -289,7 +292,7 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
                 key = f'fo_status_{r["rank"]}_{a["id"]}'
                 st.session_state[key] = a['status']
                 st.selectbox('Status', list(A.STATUSES), key=key, label_visibility='collapsed', width=140,
-                             on_change=_set_status, args=(a['id'], key),
+                             on_change=_set_status, args=(a['id'], key, a['title']),
                              help='Saved to local/actions.yaml when changed.')
         # A horizontal container sizes each button to its label; equal columns cut the labels on a narrow pane.
         # The two that go to another screen are tertiary, with a small gap: four bordered buttons needed 463 px in
@@ -301,7 +304,9 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}', type='tertiary'):
                 _from_card(r['rank'])
                 theme_detail.open_theme(r['theme'], r['subtheme'] or None)
-            if checkable and st.button('Spot-check', key=f'fo_spot_{r["rank"]}', type='tertiary',
+            # "theme" on a sub-theme's card: the sample is drawn from the whole theme.
+            if checkable and st.button('Spot-check theme' if r['subtheme'] else 'Spot-check',
+                                       key=f'fo_spot_{r["rank"]}', type='tertiary',
                                        help='Opens Rule tuning, Spot-check, with up to 30 of this theme\'s tickets '
                                             'that a keyword rule placed. Mark each right or wrong; the result shows '
                                             'here and in the findings report, snapshot and workbook.'):
@@ -400,7 +405,8 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
                        help='Save or undo the edits in the table first: opening the explorer would drop them.'
                        if changed else None) and which is not None:
             a = logged[which]
-            state.drill(theme=a['theme'], subtheme=a['subtheme'] or None, platform='macOS')
+            # The tag too, as A.targets counts them: without it the explorer listed every ticket of the theme.
+            state.drill(theme=a['theme'], subtheme=a['subtheme'] or None, tag=a['tag'] or None, platform='macOS')
 
 
 def _cut(text: str, n: int) -> str:

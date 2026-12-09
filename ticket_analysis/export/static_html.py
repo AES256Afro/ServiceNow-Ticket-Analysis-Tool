@@ -225,7 +225,7 @@ a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 def _comparison(ctx: ExportContext) -> str:
     if not ctx.changes:
         return ''
-    heading, lines = F.comparison_lines(ctx.focus(), ctx.changes, ctx.compare_days)
+    heading, lines = F.comparison_lines(ctx.focus(), ctx.changes, ctx.compare_days, ctx.compare_name)
     return f'<p><b>{esc(heading)}</b></p><ul>' + ''.join(f'<li>{esc(x)}</li>' for x in lines) + '</ul>'
 
 

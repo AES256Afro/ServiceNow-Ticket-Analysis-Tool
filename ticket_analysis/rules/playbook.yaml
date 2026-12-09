@@ -23,7 +23,7 @@
 # Placeholders in suggest and keeps: {tickets} {item} {theme} {subtheme} {tag} {tag_rate} {escalation_rate}
 #   {repeat_share} {reopen_rate} {low_info_share} {growth} {release} {release_excess} {model} {model_share}
 #   {model_fleet_share} {kb}. {item} is the sub-theme, or the theme when ranking by theme.
-version: 'example-20'
+version: 'example-21'
 plays:
   # A release in the window that added tickets comes first: it names the change to look at.
   - name: Rise during a release
@@ -353,8 +353,8 @@ plays:
     when: {min_repeat_share: 0.35}
     suggest: >-
       {repeat_share} are on a Mac that had another ticket in the 30 days before, so the first fix is not
-      holding. Click Open tickets on this item, sort the table by Asset, and read the close notes of Macs listed
-      more than once to find what the first fix missed.
+      holding. On this item's Repeat assets line on the Focus screen, click Open to list the tickets on Macs
+      with 2 or more of them, and read their close notes to find what the first fix missed.
   - name: Mostly escalated
     when: {min_escalation_rate: 0.7}
     suggest: >-

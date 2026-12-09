@@ -139,6 +139,9 @@ def _saved_view(a) -> list[str]:
     if a.compare_days is None and cmp:
         a.compare_days = cmp
         said.append(f'compared with the list {cmp} days earlier')
+    # Never chosen on Focus ("Nothing" is a choice, kept as 0): last month's list when it can be had, as Focus
+    # compares by default, decided once the window is known.
+    a.compare_default = a.compare_days is None and view.get('focus_cmp') is None
     for attr, key, lo, text in (('baseline_days', 'ri_base', 5, 'release baseline {} business days'),
                                 ('after_days', 'ri_after', 0, 'release after phase {} business days')):
         v = kept(key, lambda v, lo=lo: lo <= v <= 60)
@@ -278,8 +281,8 @@ def _main(argv=None):
                       ('snapshot', 'write the aggregates-only static HTML snapshot'),
                       ('workbook', 'write the multi-sheet xlsx of every table'),
                       ('methodology', 'write the methodology note'),
-                      ('all', 'write all four (findings report, snapshot, workbook, methodology note) into one '
-                              'folder, named like the Export screen names them')):
+                      ('all', 'write the findings report, snapshot, workbook (unless --no-workbook) and '
+                              'methodology note into one folder, named like the Export screen names them')):
         p = sub.add_parser(name, help=hlp)
         p.add_argument('--export', nargs='+', default=[],
                        help='one or more incident exports (.xlsx), or folders whose .xlsx files are all read')
@@ -289,14 +292,15 @@ def _main(argv=None):
         p.add_argument('--rules', help='rules folder (default: the folder last chosen in the app, kept in '
                                        'local/settings.json; else the shipped rules)')
         if name == 'all':
-            p.add_argument('--out-dir', help='folder for the four files (made if missing); default: the month of the '
-                                             'window end in the reports folder the app\'s Save to a folder uses, '
-                                             'such as reports/2031-12')
+            p.add_argument('--out-dir', help='folder for the files (made if missing); default: a folder named for '
+                                             'the month the window ends in (such as reports/2031-12), inside the '
+                                             'reports folder Save to a folder uses')
             p.add_argument('--no-workbook', action='store_true',
                            help='leave the workbook, which lists asset IDs, out: the other three hold aggregates only')
         else:
-            p.add_argument('--out', required=True, help='file to write; - writes the findings report, snapshot or '
-                                                        'methodology note to standard output')
+            p.add_argument('--out', required=True,
+                           help='file to write (.xlsx)' if name == 'workbook' else
+                           'file to write; - writes it to standard output')
         p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: the window last '
                                                     'set in the app, else the last 180 days as in the app')
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
@@ -311,7 +315,9 @@ def _main(argv=None):
         p.add_argument('--compare-days', type=_count(1, 3660), metavar='N',
                        help='compare the Focus list with the list ranked on the same window N days earlier, from '
                             'the loaded files or, when they do not reach back that far, the list an earlier '
-                            'findings report kept (the Focus screen offers 7, 30 and 91)')
+                            'findings report kept (the Focus screen offers 7, 30 and 91). '
+                            + F.COMPARE_HELP.replace('%', '%%') + ' Default: as chosen on Focus, else '
+                            f'{F.DEFAULT_COMPARE} when the loaded files or a kept list reach it')
         p.add_argument('--filter', type=_filter, action='append', default=[], metavar='FIELD=VALUE',
                        help='keep the tickets with this value, as the sidebar filters do; FIELD is site, group, '
                             'model, platform or tag (as the app shows it or as tags.yaml names it). Repeat it: a '
@@ -394,6 +400,7 @@ def _main(argv=None):
         return 0 if res['passed'] else 1
 
     from .export.common import ExportContext, apply_filters, filter_slug, filter_text, loaded_asset_ids, output_name
+    from .pipeline.releases import as_ranges
     from .pipeline import metrics as M
     said = _saved_view(a)
     if a.start and a.end and a.start > a.end:
@@ -440,13 +447,23 @@ def _main(argv=None):
         else:
             print(f'warning: the loaded files cover no full calendar month ({covers}), so the window is all of them',
                   file=sys.stderr)
+    kept_lists = [] if a.no_saved_view else settings.read().get('kept_lists')
     ctx = ExportContext.build(out, info, rules, start, a.end, baseline_days=a.baseline_days,
                               after_days=a.after_days, filters=filter_text(a.filters), data_range=cov,
                               asset_ids=ids, focus_by=a.focus_by, focus_top=a.top,
                               compare_days=a.compare_days or 0,
                               actions=_actions(),
                               example_rules=bool(example),
-                              kept_lists=[] if a.no_saved_view else settings.read().get('kept_lists'))
+                              kept_lists=kept_lists)
+    if getattr(a, 'compare_default', False) and ctx.start is not None and ctx.start <= ctx.end:
+        days = F.DEFAULT_COMPARE
+        s, e = F.earlier_window(ctx.start, ctx.end, days)
+        if (not F.uncovered_days(s, e, as_ranges(ctx.data_range, ctx.full)) or
+                F.from_kept(kept_lists, a.focus_by, ctx.start, ctx.end, days, filter_text(a.filters),
+                            rules.version)[0] is not None):
+            ctx.compare_days = days
+            print(f'note: compared with {F.earlier_name(ctx.start, ctx.end, days)}, as Focus does when nothing '
+                  'was chosen there; --compare-days or a choice on Focus changes it', file=sys.stderr)
     if ctx.start > ctx.end:
         print(f'error: the window {ctx.start} to {ctx.end} is reversed ({covers})', file=sys.stderr)
         return 2

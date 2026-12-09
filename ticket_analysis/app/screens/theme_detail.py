@@ -148,7 +148,8 @@ def render():
         evd['snippet'] = evd['snippet'].map(scrub)
         # Equal widths cut every snippet while the tag and ticket columns stood half empty.
         state.drill_table(evd, 'td_ev_tbl', 'tag', row_fields=('open',), show={'tag': L.tag_name},
-                          hint='Select a row to open this theme\'s tickets with that tag, its own ticket open.',
+                          hint='Select a row to open this theme\'s tickets with that tag, with the row\'s ticket '
+                               'open.',
                           # Wide enough for "INC900000518" and "account unlock" at 800 px; 'small' cut both.
                           column_config={'tag': st.column_config.TextColumn('Tag', width='medium'),
                                          'open': st.column_config.TextColumn('Ticket', width=110),
@@ -215,7 +216,9 @@ def _expected(t: pd.DataFrame, theme: str) -> None:
     n = int(M.doc_gap_mask(t, {theme: want}).sum())
     text = (f'Documentation gap: {n:,} of its {len(t):,} tickets ({n / len(t):.1%}) have no usable close note or '
             'lack an expected tag.')
-    gap_help = M.DOC_GAP_DEFINITION[0].upper() + M.DOC_GAP_DEFINITION[1:] + '.'
+    # Not M.DOC_GAP_DEFINITION, which names the workbook's columns.
+    gap_help = ('A ticket with no usable close note, or one that lacks a tag its theme expects (tags.yaml '
+                'expected_tags).')
     if not n:
         st.markdown(text, help=gap_help)
     elif state.line_with_open(text, 'td_docgap', 'Opens these tickets in the explorer.', text_help=gap_help):

@@ -1,0 +1,90 @@
+# Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
+# Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
+version: 'example-20'
+
+platform:
+  # Evaluated first, in order. A ticket matching none of these is macOS.
+  # description_pattern catches mobile tickets logged against a laptop asset.
+  - platform: mobile
+    model_pattern: '(?i)iPadOS|\biOS\b|iPhone|Android|Tablet'
+    categories: [Mobile MDM, Mobile Enrollment, Mobile Compliance]
+    description_pattern: 'Type of Device \(iPad \| iPhone \| Android\)'
+  - platform: windows
+    model_pattern: '(?i)\(Windows\)|^PC '
+    categories: [Windows Update, Windows OS]
+
+platform_theme:
+  mobile: iOS / iPadOS / Android mobile (out of scope)
+  windows: Windows / PC (out of scope)
+
+# Specific Category 3 values map straight to a theme.
+category_map:
+  Smart card login & exemptions: [Smart Card Reader, Smart Card Exemption, Smart Card Login]
+  Microsoft 365 apps on Mac: [Email Client, Chat and Meetings, Cloud File Sync, Office Apps]
+  FileVault recovery & password sync: [Disk Encryption, Disk Encryption Reset]
+  macOS updates & compliance: [macOS Update, macOS Patch, Security Compliance, MDM Client]
+  Elevated privileges & software installs: [Admin Rights, Admin Rights Request, Software Installation]
+  'Network access: Wi-Fi, NAC & VPN': [Wi-Fi, VPN Client, Network Connectivity]
+  Hardware, peripherals & refresh: [Docking Station, Hardware Damage, Peripherals]
+  Account lockout & password reset: [Account Unlock, Password Reset, Account Lockout]
+  Ticket follow-up & admin: [Status Inquiry, Request Status Inquiry]
+  Keychain, SSO & certificates: [Certificates, Keychain]
+  Other applications: [PDF Editor, Web Browser, File Transfer]
+  Printing (Mac side): [Printer Connectivity, Print Release]
+  Backup: [Backup Agent]
+
+# Generic Category 3 values carry no meaning; these tickets use keyword_rules instead.
+generic_categories: [MacOS, Other, Walk-up Visit, Request for Information, Performance Issue, '']
+
+# Ordered. Matched against the short description first; if nothing matches,
+# against description + close notes. First match wins.
+# Removed from the short description, description and close notes before the theme, sub-theme and
+# mobile rules read them: contact details say nothing about the subject. First every address (the
+# lookbehind starts a match only at the start of a run, so a long unbroken cell stays linear), then an
+# email label left empty.
+ignore_patterns:
+  - '(?<![\w.+''%-])[\w.+''%-]+@[\w-]+(?:\.[\w-]+)+'
+  - '(?im)\be-?mail(?:[ \t]*+(?:address|id)\b[ \t]*+[:=-]?|(?:[ \t]*+\([^)\n]*+\))?[ \t]*+[:=-])[ \t]*+(?:"[^"\n]*+"[ \t]*+|[^\n<>]{0,60}<[ \t]*+>[ \t]*+|(?:n/?a|none|tbd|-)[ \t]*+)?(?=\r?\n|$)'
+# Keyword patterns: a stem is bounded on the left only, so its forms count (\b(?:re|e)?print: printer, reprint, ePrint;
+# \bpatch; \bupgrad); a short word is bounded on both sides with its forms listed (\bscreens?\b, \b(?:un|re)?dock...,
+# \blog(?:ged|ging)? ?in(?:to|s)?\b, \b(?:hard)?wired\b, \bloginwindow\b).
+# Phrases that hold a keyword but mean something else are excluded next to it: SD card reader, notification badge,
+# pin to the dock or taskbar, update display or user name, accounts payable, screen sharing or recording,
+# refresh token, Activity Monitor, wired headphones or earbuds, status of the (or my) battery, FileVault or disk,
+# a status bar, light, icon, menu or indicator, SD, memory, camera and CF card readers (Hardware takes them),
+# patch cables, panels and cords (Network takes them), office the place (in, at the or home office; office
+# printer, desk, network, Wi-Fi, monitor, dock or move), login and lock screens, an updated password or phone number.
+# Order matters: Printing stays above Network so a network printer is a printing ticket.
+# A text that starts with "Status" asks for one ("Status?", "Status of INC..."); "Status: ..." is a form field.
+# The Rule tuning keyword table rewrites only this list, one rule a line; comments above it and elsewhere stay.
+keyword_rules:
+  - {theme: Ticket follow-up & admin,            pattern: '(?i)\bstatus (?:of(?! (?:the |my )?(?:battery|filevault|disk))|on|for|update|check)\b|(?:ticket|request|case|incident|replacement|order) status|\b(?:for|checking|get|need) (?:a |the )?status\b(?! of (?:the |my )?(?:battery|filevault|disk))|^\s*status\b(?!\s*:| (?:bar|light|icon|menu|indicator)| of (?:the |my )?(?:battery|filevault|disk))|^\s*any (?:status|updates?)\b|\bany (?:status|updates?)(?: on| for|\s*\?)'}
+  - {theme: FileVault recovery & password sync, pattern: '(?i)file ?vault|recovery key'}
+  - {theme: 'Keychain, SSO & certificates',      pattern: '(?i)keychain|kerberos|\bsso\b|certificate'}
+  - {theme: Smart card login & exemptions,       pattern: '(?i)smart ?card|(?<!sd )(?<!memory )(?<!camera )(?<!cf )card ?reader|(?<!notification )badge|\bpin\b(?! (?:\w+ )?to (?:the |my )?(?:dock|taskbar|menu bar|sidebar))|exemption'}
+  - {theme: Microsoft 365 apps on Mac,           pattern: '(?i)outlook|\be-?mail|teams|onedrive|sharepoint|\bword\b|\bexcel\b|(?<!in )(?<!in the )(?<!at the )(?<!home )\boffice(?: ?365)?\b(?! (?:printer|desk|network|wi-?fi|monitor|dock|move))|chat message|\bbot\b'}
+  - {theme: macOS updates & compliance,          pattern: '(?i)(?<!password )(?<!name )\bupdat(?:e[ds]?|ing)\b(?! (?:my |the |your )?(?:display |user ?)?(?:name|password|phone))|\bupgrad|compliant|compliance|macos version|\bpatch(?![ -]?(?:cable|panel|cord))'}
+  - {theme: Elevated privileges & software installs, pattern: '(?i)elevat|admin rights|install(ing)? software'}
+  - {theme: Printing (Mac side),                 pattern: '(?i)\b(?:re|e)?print'}
+  - {theme: 'Network access: Wi-Fi, NAC & VPN',  pattern: '(?i)\bvpn\b|wi-?fi|\bpatch[ -]?(?:cable|panel|cord)|\b(?:hard)?wired\b(?![ -](?:head|ear))|network'}
+  - {theme: Backup,                              pattern: '(?i)backup'}
+  - {theme: 'Hardware, peripherals & refresh',     pattern: '(?i)\b(?:un|re)?dock(?:s|ed|ing)?\b|(?:sd|memory|camera|cf) card ?reader|keyboard|(?<!login )(?<!lock )\bscreens?\b(?![ -](?:shar|record))|battery|\brefresh(?:e[ds])?\b(?![ -]token)|(?<!activity )\bmonitors?\b'}
+  - {theme: Other applications,                  pattern: '(?i)pdf|browser|software'}
+  - {theme: Account lockout & password reset,    pattern: '(?i)\baccounts?\b(?! payable)|password reset|\bloginwindow\b|\block(?: ?screen|out\b|ed out\b)|\blog(?:ged|ging)? ?(?:in|on)(?:to|s)?\b|\bsign(?:ed|ing)? ?in(?:to|s)?\b'}
+
+unclassified_theme: Other / unclassified
+
+# Themes counted together as well as one by one (optional). Overview, Focus and the exports give each group's
+# total; a theme belongs to one group at most. These four are one sign-in problem seen from different screens.
+theme_groups:
+  Identity and sign-in: [FileVault recovery & password sync, Smart card login & exemptions,
+                         'Keychain, SSO & certificates', Account lockout & password reset]
+
+# Template-line removal before tagging, in the text fields applies_to names.
+template_cleaning:
+  applies_to: [Work notes, Additional comments]   # Close notes may be listed too; these rules leave them whole
+  min_repeat_tickets: 25     # a line seen in this many tickets or more...
+  min_length: 40             # ...and at least this long is treated as template text
+  # Anchored to lines that are only a KB reference: a bare KB\d{7} dropped whole resolution sentences that
+  # mentioned an article ("Followed KB0012345 and reset keychain"), losing their tags.
+  always_drop_patterns: ['DO NOT DELETE', '^[^.!?]{0,40}\bKB\d{7}\b:?\s*$', '^\s*Knowledge article\b[^.!?]{0,60}$']

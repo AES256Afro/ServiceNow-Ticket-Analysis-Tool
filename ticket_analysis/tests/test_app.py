@@ -84,13 +84,15 @@ def test_rule_preview_shows_moves():
 
 def test_a_keyword_rule_opens_the_tickets_it_decides_and_the_explorer_filters_and_searches_by_pattern():
     import pandas as pd
+
+    from ticket_analysis.app.state import md
     at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.run()
     pick = at.selectbox(key='kw_open_pick')
     df = at.session_state['data']
     # Only rules that decide a ticket are offered, by their number in the saved rules.
-    first = int(pick.options[0].split('.')[0])
-    assert pick.options[0] == (f'{first}. {df.loc[df["theme_rule"] == first, "theme"].iloc[0]}: '
+    first = int(pick.options[0].split()[1])
+    assert pick.options[0] == (f'rule {first} (saved rules): {df.loc[df["theme_rule"] == first, "theme"].iloc[0]}, '
                                f'{(df["theme_rule"] == first).sum():,} tickets')
     assert len(pick.options) == df.loc[df['theme_rule'] > 0, 'theme_rule'].nunique()
     at.button(key='kw_open').click().run()
@@ -99,6 +101,10 @@ def test_a_keyword_rule_opens_the_tickets_it_decides_and_the_explorer_filters_an
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert f'**{(df["theme_rule"] == first).sum():,}** tickets' in ' '.join(m.value for m in at.markdown)
+    # Named with its theme: a number alone read as a row of the Rule tuning table, which a draft renumbers.
+    shown = ' '.join(str(x.value) for x in [*at.markdown, *at.caption, *at.info, *at.success])
+    theme = df.loc[df['theme_rule'] == first, 'theme'].iloc[0]
+    assert f'Keyword rule: rule {first} {md("(" + theme + ")")}' in shown, shown[-300:]
     # The same tickets from the explorer's own filter, and a rule's pattern tried before it is applied.
     at.button(key='ex_clear_drill').click().run()
     win = df[df['Created'] >= pd.Timestamp(at.session_state['window'][0])]
@@ -1155,7 +1161,7 @@ def test_reopen_button_describes_the_files_and_an_old_cache_file_still_opens(tmp
     assert any(b.label == 'Reopen last files' for b in fresh.button)
     # The files in a caption: in the label the dates were cut at 800 px.
     label = next(c.value for c in fresh.caption if c.value.startswith('Last files: '))
-    assert '6,000 rows, 2031' in label and 'loaded 20' in label
+    assert '6,000 tickets, 2031' in label and 'loaded 20' in label
     state._write_private(state.CACHE_DIR / state.LAST_FILES, [('a.xlsx', b'1')])
     assert state.last_load() == {'files': [('a.xlsx', b'1')]}
 
@@ -1766,8 +1772,8 @@ def test_a_pasted_list_of_ticket_numbers_finds_those_tickets_and_names_the_missi
     s, _ = at.session_state['window']
     old = df.loc[df['Created'] < pd.Timestamp(s), 'Number'].iloc[0]
     at.text_input(key='ex_q').input(f'{want[0]} {old}').run()
-    assert any(c.value == f'1 of 2 ticket numbers found; outside the window, sidebar filters or the filters here: '
-                          f'{old}.' for c in at.caption)
+    assert any(c.value == f'1 of 2 ticket numbers found; loaded but not in this list (window, filters, or the '
+                          f'filter from another screen): {old}.' for c in at.caption)
     at.button(key='ex_numbers_all').click().run()
     assert at.session_state['drill'] == {'numbers': [n for n in df['Number'] if n in (want[0], old)],
                                          'all_loaded': True}

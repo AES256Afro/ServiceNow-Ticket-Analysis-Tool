@@ -72,8 +72,8 @@ def test_an_added_month_overlaps_as_a_note_and_a_loaded_file_can_be_left_out(lat
     at.button(key='ld_add').click().run()
     assert not at.exception, [e.value for e in at.exception]
     pick = at.selectbox(key='ld_drop_pick')
-    assert pick.options[0].startswith('synthetic_export.xlsx (2031-01-06 to ')
-    assert pick.options[1].startswith('incident.xlsx (')
+    assert pick.options[0].startswith('synthetic_export.xlsx: 6,000 rows, 2031-01-06 to ')
+    assert pick.options[1].startswith('incident.xlsx: 3,500 rows, ')
     pick.select(0).run()
     at.button(key='ld_drop').click().run()
     assert not at.exception, [e.value for e in at.exception]

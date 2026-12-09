@@ -294,7 +294,13 @@ class ExportContext:
             if before is None:
                 return when, {}, []
             when = kept
-        return (when, *F.compare(self.focus(), self.ranked, before, self.compare_days, kept=bool(kept)))
+        return (when, *F.compare(self.focus(), self.ranked, before, self.compare_days, kept=bool(kept),
+                                 name=self.compare_name))
+
+    @property
+    def compare_name(self) -> str:
+        """What the earlier list is called: the month before for a whole calendar month (F.earlier_name)."""
+        return F.earlier_name(self.start, self.end, self.compare_days)
 
     @cached_property
     def ranked(self) -> pd.DataFrame:
@@ -355,7 +361,7 @@ class ExportContext:
             more_evidence=[('\n'.join(self.more_evidence(r))) for r in focus.to_dict('records')],
             largest_subthemes=focus['drivers'].map(F.drivers_text), actions=lines(0), checks=lines(1))
         if self.changes:
-            focus.insert(6, f'Since {self.compare_days} days earlier',
+            focus.insert(6, 'Since ' + self.compare_name.removeprefix('the list ').removeprefix('for '),
                          [self.change_of(r) for r in focus.to_dict('records')])
         if self.focus_by == 'theme':
             focus = focus.drop(columns='subtheme')
@@ -419,6 +425,10 @@ class ExportContext:
             'focus_level': F.LEVEL_NOUNS[self.focus_by][1],
             'focus_score': F.SCORE_NOTE,
             'focus_suggestions': F.suggestions_note(self.rules.playbook),
+            'focus_compare': (f'Compared with {self.compare_name}: the list ranked the same way on that window '
+                              'from the loaded tickets, or the list a findings report kept for it when the loaded '
+                              'files do not reach back. ' + F.COMPARE_HELP if self.compare_days and self.start
+                              else 'Not compared with an earlier list.'),
             'filters': self.filters or ['none'],
             'generated': self.generated,
         }

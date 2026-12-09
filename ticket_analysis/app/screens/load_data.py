@@ -23,7 +23,7 @@ def _show_report(rep, info=None):
             st.warning(state.md(w) + '.')
         return
     c = st.columns(2)
-    c[0].metric('Rows', f'{rep.rows:,}')
+    c[0].metric('Tickets', f'{rep.rows:,}', help='Rows in the files, each ticket counted once.')
     c[1].metric('Files', len(rep.files))
     st.write(f'Date range: **{rep.date_min:%Y-%m-%d %H:%M}** to **{rep.date_max:%Y-%m-%d %H:%M}**')
     st.caption('Rows per file: ' + state.md(', '.join(f'{f} ({n:,})' for f, n in rep.rows_per_file.items())))
@@ -32,7 +32,7 @@ def _show_report(rep, info=None):
     for n in rep.notes():
         st.info(state.md(n) + '.', icon=':material/merge:')
     if not rep.warnings():
-        st.success('No missing columns, duplicate incident numbers or rows without an asset.')
+        st.success('No missing columns, incident numbers repeated inside a file, or rows without an asset.')
     if info:
         st.caption(f'Classified with rules {state.md(info.rules_version)} in {info.seconds}s. Found '
                    f'{info.template_lines:,} template lines (form text repeated across many tickets) and removed '
@@ -157,12 +157,17 @@ def _leave_out_row() -> int | None:
 
     def label(i: int) -> str:
         name = rep.files[i]
+        rows = f'{rep.rows_per_file.get(name, 0):,} rows'
+        # The file's own dates: the tickets kept from it stop where a newer file's copies take over.
+        if (rep.file_dates or {}).get(name):
+            lo, hi = rep.file_dates[name]
+            return f'{name}: {rows}, {lo:%Y-%m-%d} to {hi:%Y-%m-%d}'
         if name not in created.index:
-            return f'{name} (no ticket kept from it)'
+            return f'{name}: {rows}, no ticket kept from it'
         lo, hi = created.loc[name]
-        return f'{name} ({lo:%Y-%m-%d} to {hi:%Y-%m-%d}, {rep.rows_per_file.get(name, 0):,} rows)'
+        return f'{name}: {rows}; tickets kept from it {lo:%Y-%m-%d} to {hi:%Y-%m-%d}'
     row = st.container(horizontal=True, vertical_alignment='bottom')
-    which = row.selectbox('Loaded files', range(len(files)), format_func=label, key='ld_drop_pick',
+    which = row.selectbox('File to leave out', range(len(files)), format_func=label, key='ld_drop_pick',
                           help='Every Add keeps the files loaded before. Leave out one that is no longer needed, '
                                'such as the oldest month.')
     # A replace like any other load: Go back undoes it.

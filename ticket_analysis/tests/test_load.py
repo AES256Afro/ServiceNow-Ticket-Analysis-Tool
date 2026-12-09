@@ -483,7 +483,7 @@ def test_load_warnings_count_in_words_and_say_what_follows():
     raw.loc[3, 'Number'] = raw.loc[2, 'Number']
     _, rep = load_exports([('one.xlsx', _xlsx(raw))])
     w = rep.warnings()
-    assert any(x.startswith('1 incident number appears more than once in one file') and 'the newer export' in x
+    assert any(x.startswith('1 incident number appears more than once in one file') and 'the newest file' in x
                for x in w)
     assert '1 row has no asset. Such rows count as tickets, but never as repeats or on Repeat devices' in w
     assert any(x.startswith('1 row has an unreadable Created date and was left out') for x in w)
@@ -509,6 +509,9 @@ def test_overlapping_exports_keep_the_copy_from_the_newer_export_in_any_order():
         kept = df.set_index('Number').loc[raw['Number'].iloc[2:4], 'source_file']
         assert kept.eq('new.xlsx').all(), kept
         assert set(df.loc[df['Number'].isin(raw['Number'].iloc[:2]), 'source_file']) == {'old.xlsx'}
+        # Each file's own dates, for the Leave it out picker: the tickets kept from old.xlsx stop at its second.
+        day = raw['Created'].map(lambda v: pd.Timestamp(v).date())
+        assert rep.file_dates == {'old.xlsx': (day.iloc[0], day.iloc[3]), 'new.xlsx': (day.iloc[2], day.iloc[5])}
     # Same last date: load order decides, and within one file the first copy is kept.
     df, _ = load_exports([('a.xlsx', _xlsx(raw)), ('b.xlsx', _xlsx(raw))])
     assert set(df['source_file']) == {'a.xlsx'} and len(df) == 6

@@ -346,7 +346,8 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
         if offer:
             pick = st.container(horizontal=True, vertical_alignment='bottom')
             which = pick.selectbox('Open the tickets a rule decides', range(len(offer)), key='kw_open_pick',
-                                   format_func=lambda i: f'{offer[i][0]}. {offer[i][1]}: {offer[i][3]:,} tickets')
+                                   format_func=lambda i: f'rule {offer[i][0]} (saved rules): {offer[i][1]}, '
+                                                         f'{offer[i][3]:,} tickets')
             if pick.button('Open', key='kw_open', icon=state.OPEN_ICON) and which is not None:
                 # All loaded tickets, as the count beside the rule is: the window would show fewer.
                 state.drill(rule=offer[which][0], all_loaded=True)
@@ -781,9 +782,9 @@ def _coverage_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[
             cur, cols = rules, df
             st.warning('The rules check refuses the draft (Preview impact and save says why), so this is for the '
                        'saved rules.')
-    st.caption('Where the rules give no specific answer for the loaded Mac tickets, '
-               + ('with the draft. ' if cur is not rules else 'with the saved rules. ')
-               + 'A theme\'s catch-all sub-theme is the one its tickets end in when no other sub-theme rule matches '
+    st.caption('Every loaded Mac ticket, classified with '
+               + ('the draft' if cur is not rules else 'the saved rules')
+               + '; the window and sidebar filters do not apply here. A theme\'s catch-all sub-theme is the one its tickets end in when no other sub-theme rule matches '
                  '(a \'.*\' rule, or Unspecified when the theme has none). Mobile tickets are left out: their themes '
                  'come from mobile.yaml and their sub-theme is the device type.')
     un = cur.themes['unclassified_theme']
@@ -799,19 +800,19 @@ def _coverage_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[
               'No rule matched': int((mac['theme'] == un).sum()),
               'In a catch-all sub-theme': int(tbl['in_catch_all'].sum())}
     helps = {'No rule matched': f'Their theme is {un}.',
-             'In a catch-all sub-theme': 'Tickets of a theme that no specific sub-theme rule of it matched.'}
+             'In a catch-all sub-theme': 'Tickets with a theme but none of its specific sub-theme rules matched.'}
     # Two rows: five across cut the labels at laptop widths with the sidebar open.
     c = st.columns(3) + st.columns(2)
-    c[0].metric('Mac tickets', f'{n:,}')
+    c[0].metric('Loaded Mac tickets', f'{n:,}')
     for col, (what, k) in zip(c[1:], counts.items()):
-        col.metric(what, f'{k:,}', f'{k / n:.0%} of Mac tickets', delta_color='off', delta_arrow='off',
+        col.metric(what, f'{k:,}', f'{k / n:.0%} of loaded Mac tickets', delta_color='off', delta_arrow='off',
                    help=helps.get(what))
     # The catch-all first: at laptop widths the columns after the theme's are scrolled out of view.
     show = tbl.assign(share=(100 * tbl['in_catch_all'] / tbl['tickets']).round().astype(int))[
         ['theme', 'in_catch_all', 'share', 'catch_all', 'tickets', 'by_category', 'by_keyword']].rename(columns={
             'theme': 'Theme', 'tickets': 'Tickets', 'by_category': 'By Category 3', 'by_keyword': 'By keyword rule',
-            'catch_all': 'Catch-all sub-theme', 'in_catch_all': 'In the catch-all', 'share': 'Share in it'})
-    state.table(show, column_config={'Share in it': st.column_config.NumberColumn(format='%d%%')})
+            'catch_all': 'Catch-all sub-theme', 'in_catch_all': 'In the catch-all', 'share': 'Share in catch-all'})
+    state.table(show, column_config={'Share in catch-all': st.column_config.NumberColumn(format='%d%%')})
 
     st.subheader('Phrases these tickets share')
     n_of = {un: counts['No rule matched']} | dict(zip(tbl['theme'], tbl['in_catch_all']))
@@ -823,9 +824,10 @@ def _coverage_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[
     # Keyed and refilled from a copy (the second way above state.VIEW_KEYS), so a look at the tickets keeps it.
     kept = st.session_state.get('cov_gap_value')
     st.session_state['cov_gap'] = kept if kept in gaps else gaps[0]
-    which = st.selectbox('Tickets', gaps, key='cov_gap', on_change=state.copy_back, args=('cov_gap_value', 'cov_gap'),
-                         format_func=lambda t: f'Matched no rule: {n_of[t]:,}' if t == un else
-                         f'{t}: {n_of[t]:,} in {catch.get(t, CV.UNSPECIFIED)}')
+    which = st.selectbox('Tickets to look at', gaps, key='cov_gap', on_change=state.copy_back,
+                         args=('cov_gap_value', 'cov_gap'),
+                         format_func=lambda t: f'No rule matched: {n_of[t]:,} tickets' if t == un else
+                         f'{t}: {n_of[t]:,} tickets in its catch-all, {catch.get(t, CV.UNSPECIFIED)}')
     rows = CV.gap(cols, which, un, catch)
     texts = df.loc[rows, 'Short description']
     found = _memo('rt_phrases', (rules.source, rules.version, sorted(draft.items()) if cur is not rules else None,
@@ -833,9 +835,9 @@ def _coverage_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[
     if not found:
         st.info(f'No phrase is in {CV.MIN_TICKETS} or more of these {len(rows):,} tickets\' short descriptions.')
         return
-    st.caption(f'From the short descriptions, with personal data replaced. Tickets counts those of the '
-               f'{len(rows):,} whose short description the pattern matches; a rule reads the description too, so '
-               'Preview impact and save shows every ticket it moves.')
+    st.caption(f'From the short descriptions, with personal data replaced. Tickets: how many of these '
+               f'{len(rows):,} have a short description the phrase\'s pattern matches. A rule also reads the '
+               'description, so it can take more; Preview impact and save shows every ticket it moves.')
     state.table(pd.DataFrame({'Phrase': [p['phrase'] for p in found], 'Tickets': [len(p['rows']) for p in found],
                               'Share': [round(100 * len(p['rows']) / len(rows)) for p in found]}),
                 column_config={'Share': st.column_config.NumberColumn('Share of these', format='%d%%')})
@@ -864,8 +866,10 @@ def _coverage_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[
     else:
         with st.form('cov_sub_form', border=True):
             st.caption(f'A sub-theme of {state.md(which)}, placed before its catch-all '
-                       f'{state.md(catch.get(which, CV.UNSPECIFIED))}, so it takes only tickets that would end '
-                       'there.')
+                       f'{state.md(catch[which])}, so it takes only tickets that would end there.'
+                       if catch.get(which, CV.UNSPECIFIED) != CV.UNSPECIFIED else
+                       f'A sub-theme of {state.md(which)}, added to its rules, so it takes only tickets that would '
+                       f'otherwise be {CV.UNSPECIFIED}.')
             name = st.text_input('Sub-theme name', value=p['phrase'][:1].upper() + p['phrase'][1:],
                                  key=f'cov_sub_name_{slot}')
             pattern = st.text_input('Pattern', value=p['pattern'], key=f'cov_sub_pattern_{slot}')
@@ -877,7 +881,7 @@ def _pattern_problem(pattern: str) -> str:
     try:
         rx = re.compile(pattern)
     except re.error as e:
-        return f'The pattern is not a regular expression Python reads: {e}.'
+        return f'The pattern is not a valid regular expression: {e}.'
     if rx.search('') is not None:
         return 'The pattern matches any text, so it would take every ticket.'
     return ''

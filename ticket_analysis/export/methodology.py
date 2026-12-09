@@ -65,6 +65,7 @@ def methodology_note(ctx: ExportContext) -> str:
    {m['concentration']}. {m['spot_check']}.
 9. Focus (what to work on first): Mac {m['focus_level']} ranked by score. {m['focus_score']}
    {m['focus_suggestions']}
+   {m['focus_compare']}
 
 ## Privacy
 The workbook's text cells, and the explorer CSV unless its scrub box is cleared, are scrubbed of

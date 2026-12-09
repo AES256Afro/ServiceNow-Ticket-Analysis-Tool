@@ -9,6 +9,7 @@ import yaml
 from ticket_analysis.__main__ import main
 from ticket_analysis.export.common import ExportContext
 from ticket_analysis.export.findings import findings_report
+from ticket_analysis.export.methodology import methodology_note
 from ticket_analysis.export.static_html import SnapshotPrivacyError, build_snapshot
 from ticket_analysis.export.workbook import build_workbook
 from ticket_analysis.pipeline import focus as F
@@ -547,10 +548,15 @@ def test_change_words_follow_the_comparison_lines(analyzed, package_rules):
     before['rank'] = before['rank'].iloc[::-1].values
     lines, _ = F.compare(listed, listed, before, 30)
     words = {F.change_word(x) for x in lines.values()}
-    assert words <= {'same rank'} | {f'up from {n}' for n in range(1, 50)} | {f'down from {n}' for n in range(1, 50)} \
-        | {f'new, was {n}' for n in range(1, 50)}
+    # "rank" beside each number: next to a ticket count, "up from 7" read as 7 tickets.
+    assert words <= ({'same rank'} | {f'up from rank {n}' for n in range(1, 50)}
+                     | {f'down from rank {n}' for n in range(1, 50)}
+                     | {f'new to the list, rank {n} before' for n in range(1, 50)})
     assert '' not in words
-    assert F.change_word('New: fewer than 5 tickets 30 days earlier, so not ranked then.') == 'new'
+    assert F.change_word('New: fewer than 5 tickets then, so not ranked in the list 30 days earlier.') == \
+        'new, too few tickets before'
+    kept, _ = F.compare(listed.head(1), listed, before.iloc[0:0], 30, kept=True)
+    assert {F.change_word(x) for x in kept.values()} == {'not in the kept list'}
     assert F.change_word(None) == ''
 
 
@@ -694,7 +700,7 @@ def test_each_item_says_where_it_stood_and_the_items_that_left_are_named(ranked_
     small = before[before['theme'] == 'Printing (Mac side)'].index
     lines, left = F.compare(p.head(10), p.head(9), before.drop(index=small), 30)
     assert by_theme.keys() == {k[0] for k in lines}
-    assert lines[('Printing (Mac side)', '')] == 'New: fewer than 5 tickets 30 days earlier, so not ranked then.'
+    assert lines[('Printing (Mac side)', '')] == 'New: fewer than 5 tickets then, so not ranked in the list 30 days earlier.'
     assert left == ['Account lockout & password reset: rank 8 in the list 30 days earlier, fewer than 5 tickets '
                     'now, so not ranked.']
 
@@ -725,6 +731,27 @@ def test_cli_compares_with_an_earlier_list(tmp_path):
     assert 'Compared with the list 30 days earlier (2031-06-05 to 2031-12-01):' in target.read_text(encoding='utf-8')
 
 
+def test_cli_compares_with_last_months_list_unless_nothing_was_chosen(tmp_path, monkeypatch, capsys):
+    from ticket_analysis import settings
+    target = tmp_path / 'findings.md'
+    # Never chosen on Focus: the month before, as Focus compares by default.
+    assert main(['findings', '--export', 'synthetic_data/synthetic_export.xlsx', '--out', str(target),
+                 '--start', '2031-11-01', '--end', '2031-11-30']) == 0
+    assert 'Compared with the list for the month before (2031-10-01 to 2031-10-31):' in target.read_text(
+        encoding='utf-8')
+    assert 'note: compared with the list for the month before, as Focus does' in capsys.readouterr().err
+    # Files that do not reach back: no comparison, and no note.
+    assert main(['findings', '--export', 'synthetic_data/synthetic_export.xlsx', '--out', str(target),
+                 '--start', '2031-01-06', '--end', '2031-01-31']) == 0
+    assert 'ompared with' not in target.read_text(encoding='utf-8')
+    assert 'note: compared' not in capsys.readouterr().err
+    # "Nothing" chosen on Focus is kept as 0 and wins.
+    settings.update(view={'focus_cmp': 0})
+    assert main(['findings', '--export', 'synthetic_data/synthetic_export.xlsx', '--out', str(target),
+                 '--start', '2031-11-01', '--end', '2031-11-30']) == 0
+    assert 'ompared with' not in target.read_text(encoding='utf-8')
+
+
 def test_focus_screen_compares_with_the_chosen_earlier_list():
     from streamlit.testing.v1 import AppTest
 
@@ -737,7 +764,7 @@ def test_focus_screen_compares_with_the_chosen_earlier_list():
                for c in at.caption)
     shown = [m.value for m in at.markdown]
     assert any(m.startswith(':material/history: Down from rank 2 in the list 30 days earlier') for m in shown)
-    assert any(m.startswith('**No longer on the list** (on it 30 days earlier)') and
+    assert any(m.startswith('**No longer on the list** (on the list 30 days earlier)') and
                md('Account lockout & password reset') in m for m in shown)
     at.selectbox(key='w_focus_cmp').set_value(91).run()
     assert at.session_state['focus_cmp'] == 91
@@ -763,14 +790,14 @@ def test_findings_define_escalated_and_the_release_link(analyzed, package_rules)
     assert M.ESCALATION_DEFINITION + '.' in doc
     assert F.release_note(ctx.baseline_days) in doc
     assert '- Analysis window: ' in findings_report(ctx) and 'Data window' not in doc
-    assert 'On the Focus screen, open each item\'s tickets (the Open button under it)' in doc
+    assert 'On the Focus screen, open each item\'s tickets (Open N tickets on its card)' in doc
 
 
 def test_the_shipped_plays_name_the_step_to_take(package_rules):
     plays = {p['name']: p['suggest'] for p in package_rules.playbook['plays']}
     assert any('{escalation_rate} of {item} tickets were escalated' in s and 'desk runbook' in s
                for s in plays.values())
-    assert any('sort the table by Asset' in s for s in plays.values())
+    assert any('Repeat assets line on the Focus screen, click Open' in s for s in plays.values())
     assert any('search this item\'s tickets for PRB' in s for s in plays.values())
     assert any(s.startswith('Trend, last 28 days: {growth}') for s in plays.values())
     assert any('push notification service (APNs)' in s and s.startswith('{tag_rate}') for s in plays.values())
@@ -785,13 +812,18 @@ def test_a_report_keeps_its_list_so_a_month_without_the_earlier_export_can_still
     # December alone: the loaded files do not reach back to November.
     dec = out[out['Created'] >= pd.Timestamp('2031-12-01')]
     ctx = ExportContext.build(dec, info, package_rules, '2031-12-01', '2031-12-31', compare_days=30)
-    assert ctx.changes[0].startswith('The list 30 days earlier ranks 2031-11-01 to 2031-11-30, but')
+    # A whole month is compared with the month before, and says so.
+    assert ctx.changes[0].startswith('The list for the month before ranks 2031-11-01 to 2031-11-30, but')
     ctx = ExportContext.build(dec, info, package_rules, '2031-12-01', '2031-12-31', compare_days=30,
                               kept_lists=F.keep_list([], entry))
     when, lines, _ = ctx.changes
     assert when.startswith('kept from the findings report built on ') and when.endswith(
         ': window 2031-11-01 to 2031-11-30')
-    assert len(lines) == len(ctx.focus()) and 'Compared with the list 30 days earlier' in findings_report(ctx)
+    doc = findings_report(ctx)
+    assert len(lines) == len(ctx.focus()) and 'Compared with the list for the month before' in doc
+    assert 'in the list for the month before' in doc and '30 days earlier' not in doc
+    assert 'Since the month before' in pd.read_excel(io.BytesIO(build_workbook(ctx)), sheet_name='Focus')
+    assert 'Compared with the list for the month before: ' in methodology_note(ctx)
     # Another level, other filters or a window more than a week off find nothing.
     for by, filters, days in (('subtheme', [], 30), ('theme', ['Site: Site A'], 30), ('theme', [], 7)):
         assert F.from_kept([entry], by, dt.date(2031, 12, 1), dt.date(2031, 12, 31), days, filters, 'x')[0] is None
@@ -825,7 +857,8 @@ def test_a_short_comparison_never_finds_this_windows_own_kept_list(analyzed, pac
     listed = pd.DataFrame(entry['rows']).head(3)
     lines, _ = F.compare(listed, listed, before, 30, kept=True)
     first = (listed.iloc[0]['theme'], listed.iloc[0]['subtheme'])
-    assert lines[first].startswith('Not in the list kept from 30 days earlier, which holds the first 100')
+    assert lines[first].startswith('Not in the list 30 days earlier as a findings report kept it, which holds the '
+                                   'first 100')
     assert F.compare(listed, listed, before, 30)[0][first].startswith('New: fewer than')
 
 

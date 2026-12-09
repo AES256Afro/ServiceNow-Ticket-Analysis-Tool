@@ -20,6 +20,7 @@ import pandas as pd
 import yaml
 
 from .. import PROJECT_DIR
+from ..labels import tag_name
 
 ACTIONS_FILE = Path(os.environ.get('TICKET_ANALYSIS_ACTIONS') or PROJECT_DIR / 'local' / 'actions.yaml')
 STATUSES = ('planned', 'in progress', 'done', 'dropped')
@@ -136,7 +137,7 @@ def set_status(action_id: int, status: str) -> list[dict]:
 
 
 def target(a: dict) -> str:
-    return ' / '.join(x for x in (a['theme'], a['subtheme']) if x) + (f' (tag {a["tag"]})' if a['tag'] else '')
+    return ' / '.join(x for x in (a['theme'], a['subtheme']) if x) + (f' (tag {tag_name(a["tag"])})' if a['tag'] else '')
 
 
 def targets(mac: pd.DataFrame, a: dict) -> pd.Series:

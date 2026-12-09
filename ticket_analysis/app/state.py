@@ -514,7 +514,7 @@ def last_label(last: dict) -> str:
     names = ', '.join(n for n, _ in last['files'])
     if 'rows' not in last:
         return names
-    return f'{names} ({last["rows"]:,} rows, {last["first"]} to {last["last"]}, loaded {last["loaded"]})'
+    return f'{names} ({last["rows"]:,} tickets, {last["first"]} to {last["last"]}, loaded {last["loaded"]})'
 
 
 def require_data() -> pd.DataFrame:

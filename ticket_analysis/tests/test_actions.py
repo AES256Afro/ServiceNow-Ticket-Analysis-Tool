@@ -83,6 +83,8 @@ def test_an_action_is_not_measured_without_the_days_to_measure_it(mac, kw, verdi
 
 def test_targets_and_the_share_of_tickets_actions_cover(mac):
     a = _action(subtheme='Recovery key', tag='filevault_recovery')
+    # The tag as the app shows tags, not as tags.yaml stores it.
+    assert A.target(a) == f'{FILEVAULT} / Recovery key (tag filevault recovery)'
     hit = A.targets(mac, a)
     assert hit.sum() == ((mac['theme'] == FILEVAULT) & (mac['subtheme'] == 'Recovery key')
                          & mac['tags'].map(lambda t: 'filevault_recovery' in t)).sum()
@@ -162,6 +164,18 @@ def test_an_action_logged_on_a_focus_card_shows_on_the_card_and_in_the_log():
     assert not at.exception, [e.value for e in at.exception]
     assert A.read()[0]['status'] == 'in progress'
     assert next(s for s in at.selectbox if s.key and s.key.startswith('fo_status_')).value == 'in progress'
-    assert any(t.value == 'Status set to in progress.' for t in at.toast)
+    assert any(t.value == md('Self Service item linked from the FileVault notice') + ': status set to in progress.'
+               for t in at.toast)
     at.button(key='fo_act_open').click().run()
     assert at.session_state['drill'] == {'theme': FILEVAULT, 'platform': 'macOS'}
+
+
+def test_an_actions_open_takes_its_tag_as_its_target_count_does(mac):
+    from streamlit.testing.v1 import AppTest
+    A.write([_action(tag='filevault_recovery')])
+    at = AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    at.button(key='fo_act_open').click().run()
+    # The explorer lists what A.targets counts: the theme's tickets with the tag, not all of the theme's.
+    assert at.session_state['drill'] == {'theme': FILEVAULT, 'tag': 'filevault_recovery', 'platform': 'macOS'}

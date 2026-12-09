@@ -436,6 +436,11 @@ def _ranked(df, full, rules, end, ranges, baseline_days, window_days, top, by):
 # run compares with last month's.
 COMPARE_DAYS = {0: 'Nothing', 7: 'The list 7 days earlier', 30: 'The list 30 days earlier (last month)',
                 91: 'The list 91 days earlier (last quarter)'}
+# What Focus and the CLI compare with when nothing was chosen, if the loaded files or a kept list reach it: the
+# monthly report's question is what changed since last month's.
+DEFAULT_COMPARE = 30
+COMPARE_HELP = ('A window that is one whole calendar month is compared with the month before (30) or the month '
+                'three months before (91).')
 
 
 # A calendar month is compared with the month before (30) or the same month a quarter back (91): moved back 30
@@ -443,12 +448,24 @@ COMPARE_DAYS = {0: 'Nothing', 7: 'The list 7 days earlier', 30: 'The list 30 day
 MONTHS_BACK = {30: 1, 91: 3}
 
 
+def _whole_month(start: dt.date, end: dt.date) -> bool:
+    return (start.day == 1 and (end + dt.timedelta(days=1)).day == 1
+            and (start.year, start.month) == (end.year, end.month))
+
+
+def earlier_name(start: dt.date, end: dt.date, days: int) -> str:
+    """What the earlier list is called in the text: for a whole calendar month the month it ranks, else the
+    days moved back."""
+    if _whole_month(start, end) and days in MONTHS_BACK:
+        return ('the list for the month before' if MONTHS_BACK[days] == 1 else
+                f'the list for the month {MONTHS_BACK[days]} months before')
+    return f'the list {days} days earlier'
+
+
 def earlier_window(start: dt.date, end: dt.date, days: int) -> tuple[dt.date, dt.date]:
     """The window the list `days` earlier ranked: this one moved back, or for a whole calendar month the month
     MONTHS_BACK before it."""
-    whole = (start.day == 1 and (end + dt.timedelta(days=1)).day == 1
-             and (start.year, start.month) == (end.year, end.month))
-    if whole and days in MONTHS_BACK:
+    if _whole_month(start, end) and days in MONTHS_BACK:
         k = start.year * 12 + start.month - 1 - MONTHS_BACK[days]
         s = dt.date(k // 12, k % 12 + 1, 1)
         return s, dt.date((k + 1) // 12, (k + 1) % 12 + 1, 1) - dt.timedelta(days=1)
@@ -478,7 +495,8 @@ def earlier(full: pd.DataFrame, rules, start: dt.date, end: dt.date, days: int, 
     missing = uncovered_days(s, e, ranges)
     if missing:
         # Fewer days of tickets would rank every item lower and read as an improvement.
-        return None, (f'The list {days} days earlier ranks {s} to {e}, but the loaded files do not cover '
+        name = earlier_name(start, end, days)
+        return None, (f'{name[0].upper()}{name[1:]} ranks {s} to {e}, but the loaded files do not cover '
                       f'{missing:,} of those days. Load an export that reaches back to {s} along with this one to '
                       'compare.')
     cut = full[full['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1)]
@@ -539,33 +557,37 @@ def from_kept(lists, by: str, start: dt.date, end: dt.date, days: int, filters: 
             f'kept from the findings report built on {x["built"]}: window {x["start"]} to {x["end"]}{other}')
 
 
-def comparison_lines(listed: pd.DataFrame, changes: tuple[str, dict, list[str]], days: int) -> tuple[str, list[str]]:
-    """A heading and its lines for the exports: each item's change, then the items no longer on the list."""
+def comparison_lines(listed: pd.DataFrame, changes: tuple[str, dict, list[str]], days: int,
+                     name: str | None = None) -> tuple[str, list[str]]:
+    """A heading and its lines for the exports: each item's change, then the items no longer on the list. name:
+    what the earlier list is called (earlier_name)."""
     when, lines, left = changes
+    name = name or f'the list {days} days earlier'
     if not lines:
-        return f'Not compared with the list {days} days earlier', [when]
+        return f'Not compared with {name}', [when]
     out = [f'{r["rank"]}. {item(r)}: {lines[(r["theme"], r["subtheme"] or "")]}' for r in listed.to_dict('records')]
-    return (f'Compared with the list {days} days earlier ({when})',
-            out + [f'No longer on the list: {x}' for x in left])
+    return f'Compared with {name} ({when})', out + [f'No longer on the list: {x}' for x in left]
 
 
 def compare(listed: pd.DataFrame, ranked_now: pd.DataFrame, before: pd.DataFrame,
-            days: int, kept: bool = False) -> tuple[dict, list[str]]:
+            days: int, kept: bool = False, name: str | None = None) -> tuple[dict, list[str]]:
     """Each listed item's place in the earlier ranking, keyed by (theme, subtheme), and the items of the earlier
     list (as long as this one) that are no longer on it, with where they rank now. kept: before is a list kept from
-    a findings report, which holds the first KEPT_ROWS items ranked with the rules of its day."""
+    a findings report, which holds the first KEPT_ROWS items ranked with the rules in use then. name: what the
+    earlier list is called (earlier_name)."""
     def key(r):
         return r['theme'], r['subtheme'] or ''
-    top, when = len(listed), f'in the list {days} days earlier'
+    name = name or f'the list {days} days earlier'
+    top, when = len(listed), f'in {name}'
     old = {key(r): r for r in before.to_dict('records')}
     lines = {}
     for r in listed.to_dict('records'):
         o = old.get(key(r))
         if o is None:
             # A kept list stops at KEPT_ROWS items and may come from other rules, so absence there is not a count.
-            lines[key(r)] = (f'Not in the list kept from {days} days earlier, which holds the first {KEPT_ROWS} '
-                             'items ranked with the rules of its day.' if kept else
-                             f'New: fewer than {MIN_TICKETS} tickets {days} days earlier, so not ranked then.')
+            lines[key(r)] = (f'Not in {name} as a findings report kept it, which holds the first {KEPT_ROWS} items '
+                             'ranked with the rules in use then.' if kept else
+                             f'New: fewer than {MIN_TICKETS} tickets then, so not ranked in {name}.')
             continue
         was = f'(score {o["score"]:,.0f}, {o["tickets"]:,} tickets then)'
         lines[key(r)] = (f'New on the list: rank {o["rank"]} {when} {was}.' if o['rank'] > top else
@@ -580,13 +602,15 @@ def compare(listed: pd.DataFrame, ranked_now: pd.DataFrame, before: pd.DataFrame
 
 
 def change_word(line: str | None) -> str:
-    """A compare() line in a few words, for the list at the top of Focus: 'new', 'up from 4', 'down from 2',
-    'same rank', 'not in the kept list', or '' with no comparison."""
+    """A compare() line in a few words, for the list at the top of Focus: 'up from rank 4', 'new to the list,
+    rank 12 before', 'new, too few tickets before', 'same rank', 'not in the kept list', or '' with no
+    comparison."""
     if not line:
         return ''
-    for pattern, word in ((r'New on the list: rank (\d+)', 'new, was {}'), (r'New:', 'new'),
-                          (r'Up from rank (\d+)', 'up from {}'), (r'Down from rank (\d+)', 'down from {}'),
-                          (r'Same rank', 'same rank'), (r'Not in the list kept', 'not in the kept list')):
+    for pattern, word in ((r'New on the list: rank (\d+)', 'new to the list, rank {} before'),
+                          (r'New:', 'new, too few tickets before'),
+                          (r'Up from rank (\d+)', 'up from rank {}'), (r'Down from rank (\d+)', 'down from rank {}'),
+                          (r'Same rank', 'same rank'), (r'Not in .* kept it', 'not in the kept list')):
         m = re.match(pattern, line)
         if m:
             return word.format(*m.groups())

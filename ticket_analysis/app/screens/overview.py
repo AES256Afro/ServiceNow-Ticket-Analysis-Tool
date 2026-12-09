@@ -99,9 +99,11 @@ def _doc_gaps(mac):
     ev = state.table(shown, ('theme',), on_select='rerun', selection_mode='single-row', key='ov_gap_tbl',
                      column_config={
                          'low_info_share': st.column_config.NumberColumn(
-                             'No close note', format='percent', help='Share with no usable close note.'),
+                             'No usable note', format='percent',
+                             help='Share with no usable close note: empty, or only a word such as "Resolved." '
+                                  '(low_information_pattern in tags.yaml), and no tag found.'),
                          'lacking_expected': st.column_config.TextColumn(
-                             'Lacks a tag', alignment='right',
+                             'Lacks expected tag', alignment='right',
                              help='Share lacking at least one expected tag; blank when the theme expects none.'),
                          'most_missed': st.column_config.TextColumn(
                              'Most missed tag', help='The expected tag lacked most, with the share lacking it.')})

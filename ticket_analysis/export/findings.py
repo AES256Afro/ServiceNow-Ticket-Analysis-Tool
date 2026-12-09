@@ -114,7 +114,7 @@ def findings_report(ctx: ExportContext) -> str:
     groups = ''.join(f'- {_md(x)}\n' for x in F.group_lines(f, ctx.mac, ctx.rules.theme_groups))
     groups = f'\nTheme groups:\n\n{groups}' if groups else ''
     if ctx.changes:
-        heading, lines = F.comparison_lines(f, ctx.changes, ctx.compare_days)
+        heading, lines = F.comparison_lines(f, ctx.changes, ctx.compare_days, ctx.compare_name)
         groups += f'\n{heading}:\n\n' + ''.join(f'- {_md(x)}\n' for x in lines)
     # No playbook, no suggestions, so nothing for the references note to qualify.
     refs = f'- {F.REFERENCE_NOTE}\n' if ctx.rules.playbook else ''
@@ -143,8 +143,8 @@ that may be producing the tickets. It is not a finding until someone has looked.
 
 ## Before acting
 
-- On the Focus screen, open each item's tickets (the Open button under it) and read a sample: a rule can match for the wrong
-  reason.
+- On the Focus screen, open each item's tickets (Open N tickets on its card) and read a sample: a rule can match for the
+  wrong reason.
 - Treat every proposal as a starting point. Whoever owns the control decides whether the change is acceptable.
 - This report holds aggregates only: no ticket text, incident numbers or asset IDs.
 """

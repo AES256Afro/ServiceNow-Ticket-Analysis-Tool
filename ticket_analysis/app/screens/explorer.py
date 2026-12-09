@@ -133,10 +133,18 @@ def _go(label) -> None:
     st.session_state['ex_nav'] = st.session_state.get('ex_nav', 0) + 1
 
 
+def rule_text(n) -> str:
+    """A keyword rule as the explorer names it: its number in the saved rules and the theme it gives. A number
+    alone read as a row of the Rule tuning table, which a draft renumbers."""
+    saved = state.current_rules().themes.get('keyword_rules') or []
+    n = int(n)
+    return f'rule {n} ({saved[n - 1].get("theme")})' if 0 < n <= len(saved) else f'rule {n}'
+
+
 def drill_text(drill: dict) -> str:
     """What a drill narrows to, in words: "Theme: Backup; Tag: self service fix; created 2031-02-11 to
     2031-02-20, weekdays only"."""
-    show = {'tag': L.tag_name, 'lacks': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v),
+    show = {'tag': L.tag_name, 'lacks': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v), 'rule': rule_text,
             'numbers': _numbers_text, 'repeat': lambda v: f'assets with {v} or more of these tickets',
             'doc_gap': lambda v: 'no usable close note, or lacking a tag its theme expects'}
     parts = [f'{DRILL_NAMES.get(k, k)}: {show.get(k, str)(v)}' for k, v in drill.items()
@@ -200,7 +208,10 @@ def render():
     # A keyword rule's pattern pasted here shows the tickets it would match before it is applied to the draft.
     as_pattern = srow.checkbox('As a pattern', **_kept('ex_regex', False), width='content',
                                help='Read the search as a regular expression, as keyword rules are written, such as '
-                                    r'\bpdf (?:editor|viewer)\b.')
+                                    r'\bpdf (?:editor|viewer)\b. It searches every text field, work notes '
+                                    'included, and ignores case, so it can show more tickets than a keyword rule '
+                                    'with this pattern would take; Preview impact and save in Rule tuning shows '
+                                    'those.')
     c = st.columns(3)
     opts = sorted(df['theme'].unique(), key=str.casefold)
     themes = c[0].multiselect('Theme', opts, **_kept('ex_theme', [], opts))
@@ -214,7 +225,7 @@ def render():
     low = c2[1].selectbox('No usable close note', list(LOW_LABELS), format_func=LOW_LABELS.get,
                           **_kept('ex_low', 'any', list(LOW_LABELS)))
     opts = sorted(int(n) for n in df['theme_rule'].unique() if n)
-    by_rule = c2[2].multiselect('Keyword rule', opts, format_func=lambda n: f'rule {n}',
+    by_rule = c2[2].multiselect('Keyword rule', opts, format_func=rule_text,
                                 help='The keyword rule that decided the theme, numbered as in the saved rules '
                                      '(Rule tuning, Keyword rules).', **_kept('ex_rule', [], opts))
     if themes:
@@ -264,7 +275,8 @@ def render():
         absent = [n for n in not_found if n not in elsewhere]
         text = (f'{len(set(n.upper() for n in numbers)) - len(not_found)} of {len(set(n.upper() for n in numbers))} '
                 'ticket numbers found'
-                + (f'; outside the window, sidebar filters or the filters here: {state.md(", ".join(elsewhere))}'
+                + (f'; loaded but not in this list (window, filters, or the filter from another screen): '
+                   f'{state.md(", ".join(elsewhere))}'
                    if elsewhere else '')
                 + (f'; not in the loaded files: {state.md(", ".join(absent))}' if absent else '') + '.')
         if not elsewhere:
@@ -274,7 +286,7 @@ def render():
             loaded = [n for n in state.require_data()['Number'] if n.upper() in want]
             if state.line_with_open(text, 'ex_numbers_all', 'Opens every pasted number the loaded files hold, '
                                     'whatever the window and filters.', caption=True,
-                                    label=f'Open all {len(loaded):,}'):
+                                    label=f'Open all {len(loaded):,} tickets'):
                 state.drill(numbers=loaded, all_loaded=True)
     with st.expander(f'Ticket numbers ({len(df):,}), to copy'):
         listed = [n for n in df['Number'].head(NUMBERS_SHOWN) if n]
