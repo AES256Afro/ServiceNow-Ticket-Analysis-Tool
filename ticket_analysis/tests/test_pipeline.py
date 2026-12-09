@@ -43,7 +43,8 @@ def test_template_cleaning_on_synthetic(analyzed, raw, package_rules):
     assert not out['clean_work_notes'].str.contains('Knowledge article').any()
     # Short checklist lines stay (under min_length) but must never produce a re-pair tag.
     pairing = out[out['tags'].map(lambda t: 'smartcard_pairing' in t)]
-    assert not pairing['tag_evidence'].map(lambda e: 'Repair the problem' in e['smartcard_pairing']).any()
+    from ticket_analysis.pipeline.run import tag_evidence
+    assert not any('Repair the problem' in e['smartcard_pairing'] for e in tag_evidence(pairing, package_rules))
 
 
 def test_low_information_not_guessed(analyzed):
@@ -77,11 +78,13 @@ def test_knowledge_articles():
     assert knowledge_articles(notes) == (('KB9100003', 'Smart Card Support: Exemptions'),)
 
 
-def test_tag_evidence_snippet(analyzed):
+def test_tag_evidence_snippet(analyzed, package_rules):
+    from ticket_analysis.pipeline.run import tag_evidence
     out, _ = analyzed
-    row = out[out['tags'].map(lambda t: 'filevault_recovery' in t)].iloc[0]
-    assert 'filevault_recovery' in row['tag_evidence']
-    assert len(row['tag_evidence']['filevault_recovery']) < 200
+    rows = out[out['tags'].map(lambda t: 'filevault_recovery' in t)].head(1)
+    ev, = tag_evidence(rows, package_rules)
+    assert 'filevault_recovery' in ev
+    assert len(ev['filevault_recovery']) < 200
 
 
 def test_business_days_and_baseline_skip_other_windows():
@@ -556,10 +559,49 @@ def test_tag_matrix_keeps_a_theme_without_tags():
 def test_analyze_without_evidence_tags_the_same(raw, package_rules):
     from ticket_analysis.pipeline.run import analyze
     head = raw.head(1500)
-    full, _ = analyze(head, package_rules)
-    fast, _ = analyze(head, package_rules, evidence=False)
+    full, _ = analyze(head, package_rules, evidence=True)
+    fast, _ = analyze(head, package_rules)
     assert fast['tags'].equals(full['tags']) and fast['low_info'].equals(full['low_info'])
-    assert full['tag_evidence'].map(bool).any() and not fast['tag_evidence'].map(bool).any()
+    assert full['tag_evidence'].map(bool).any() and 'tag_evidence' not in fast
+
+
+def _with_cleaning(rules, fields):
+    from ticket_analysis.pipeline.rules import rules_from_texts
+    old = 'applies_to: [Work notes, Additional comments]'
+    assert old in rules.texts['themes']
+    return rules_from_texts(dict(rules.texts, themes=rules.texts['themes'].replace(old, f'applies_to: {fields}')))
+
+
+@pytest.mark.parametrize('fields', ['[Work notes, Additional comments]', '[Work notes, Additional comments, Close notes]',
+                                    '[Close notes]'])
+def test_snippets_built_later_are_the_ones_analyze_builds(raw, package_rules, fields):
+    """tag_evidence rebuilds the text tagged, cleaned fields included, from the columns analyze keeps."""
+    from ticket_analysis.pipeline.run import analyze, tag_evidence
+    rules = _with_cleaning(package_rules, fields)
+    head = raw.head(1500)
+    full, _ = analyze(head, rules, evidence=True)
+    fast, _ = analyze(head, rules)
+    assert tag_evidence(fast, rules) == full['tag_evidence'].tolist()
+    # One row on its own, as the explorer asks for it.
+    i = fast.index[fast['tags'].map(len) > 1][0]
+    assert tag_evidence(fast.loc[i].to_frame().T, rules) == [full.loc[i, 'tag_evidence']]
+
+
+def test_reanalysis_drops_what_other_rules_left(raw, package_rules):
+    from ticket_analysis.pipeline.run import analyze
+    wide = _with_cleaning(package_rules, '[Work notes, Additional comments, Close notes]')
+    head = raw.head(300)
+    first, _ = analyze(head, wide, evidence=True)
+    assert 'clean_close_notes' in first
+    again, _ = analyze(first, package_rules)
+    assert 'clean_close_notes' not in again and 'tag_evidence' not in again
+    # Either way round, the frame equals a fresh analysis, column order included.
+    for before, after, ev in ((wide, package_rules, False), (package_rules, wide, True), (wide, wide, True)):
+        old, _ = analyze(head, before, evidence=not ev)
+        got, _ = analyze(M.add_repeat_flags(old), after, evidence=ev)
+        fresh, _ = analyze(head, after, evidence=ev)
+        assert got.drop(columns='repeat_30d').equals(fresh)
+        assert [c for c in got.columns if c != 'repeat_30d'] == list(fresh.columns)
 
 
 def test_top_assets_lists_themes_for_the_assets_it_keeps(analyzed):

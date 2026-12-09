@@ -14,6 +14,14 @@ from .subthemes import SubthemeClassifier
 from .tags import Tagger, knowledge_articles
 
 
+# The cleaned text analyze keeps, by field. Work notes and comments always (the explorer shows them); another
+# field only when template_cleaning cleans it and a tag rule reads it, so tag_evidence can rebuild the text
+# tagged without the template lines.
+CLEAN_COLUMNS = {'Work notes': 'clean_work_notes', 'Additional comments': 'clean_comments',
+                 'Description': 'clean_description', 'Close notes': 'clean_close_notes',
+                 'Short description': 'clean_short_description'}
+
+
 @dataclass
 class RunInfo:
     rules_version: str
@@ -79,15 +87,19 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
 
 
 def analyze(df: pd.DataFrame, rules: Rules,
-            source_files: list[str] | None = None, evidence: bool = True) -> tuple[pd.DataFrame, RunInfo]:
+            source_files: list[str] | None = None, evidence: bool = False) -> tuple[pd.DataFrame, RunInfo]:
     """Classify, clean and tag every ticket.
 
     source_files is every loaded file (the load report's list). Without it the list comes from the
-    surviving rows, which leaves out a file whose rows were all duplicates of another's. evidence=False leaves
-    tag_evidence empty, for a run whose snippets nobody reads (the Rule tuning preview).
+    surviving rows, which leaves out a file whose rows were all duplicates of another's. evidence=True adds
+    tag_evidence, every ticket's snippets; the app builds them for the tickets it shows (tag_evidence below),
+    which took 60% off analyze on a 50,000-row export.
     """
     t0 = time.perf_counter()
-    out = df.copy()
+    # A frame analyzed before (a rules change re-analyzes the loaded one) may hold a cleaned field these rules
+    # leave raw, or snippets of other rules; tag_texts would read the first and the explorer the second. They are
+    # dropped and put back below where a fresh load puts them, so the columns come in the same order.
+    out = df.drop(columns=[c for c in [*list(CLEAN_COLUMNS.values())[2:], 'tag_evidence'] if c in df])
     cls = classify_themes(out, rules)
     out[list(cls)] = cls
     tc = rules.themes['template_cleaning']
@@ -97,16 +109,20 @@ def analyze(df: pd.DataFrame, rules: Rules,
     def text(col: str) -> list[str]:
         clean = cleaner if col in tc['applies_to'] else (lambda v: str(v or ''))
         return [clean(v) for v in out[col]]
-    wn, ac = text('Work notes'), text('Additional comments')
-    done = {'Work notes': wn, 'Additional comments': ac}
+    kept = dict.fromkeys(['Work notes', 'Additional comments']
+                         + [c for c in rules.tag_fields if c in tc['applies_to'] and c in CLEAN_COLUMNS])
+    done = {c: text(c) for c in kept}
     # In the order tags.yaml lists the fields: a tag's evidence is its first match, and the default order
     # puts the close note first.
     tag_text = ['\n'.join(parts) for parts in zip(*(done[c] if c in done else text(c) for c in rules.tag_fields))]
     tagged = [tagger(t) for t in tag_text]
-    out['clean_work_notes'] = wn
-    out['clean_comments'] = ac
+    out['clean_work_notes'] = done.pop('Work notes')
+    out['clean_comments'] = done.pop('Additional comments')
+    for i, (c, values) in enumerate(done.items(), start=out.columns.get_loc('clean_comments') + 1):
+        out.insert(i, CLEAN_COLUMNS[c], values)
     out['tags'] = [t for t, _ in tagged]
-    out['tag_evidence'] = [e for _, e in tagged]
+    if evidence:
+        out.insert(out.columns.get_loc('tags') + 1, 'tag_evidence', [e for _, e in tagged])
     out['low_info'] = [(not t) and tagger.is_low_information(c) for (t, _), c in zip(tagged, out['Close notes'])]
     out['kb_articles'] = [knowledge_articles(w, a) for w, a in zip(out['Work notes'], out['Additional comments'])]
     out['week'] = out['Created'].dt.to_period('W-SUN').dt.start_time
@@ -121,3 +137,19 @@ def analyze(df: pd.DataFrame, rules: Rules,
                    template_lines_removed=cleaner.lines_removed, seconds=round(time.perf_counter() - t0, 2),
                    source_files=files)
     return out, info
+
+
+def tag_texts(rows: pd.DataFrame, rules: Rules) -> list[str]:
+    """The text analyze tagged for each row: the tag fields in order, cleaned where it kept the cleaned text."""
+    cols = []
+    for c in rules.tag_fields:
+        kept = CLEAN_COLUMNS.get(c)
+        cols.append(rows[kept].tolist() if kept in rows else [str(v or '') for v in rows[c]])
+    return ['\n'.join(parts) for parts in zip(*cols)] if cols else [''] * len(rows)
+
+
+def tag_evidence(rows: pd.DataFrame, rules: Rules) -> list[dict[str, str]]:
+    """Each row's evidence snippets: the text around each of its tags' first match, personal data scrubbed, as
+    analyze(evidence=True) gives them. rules are those the rows were analyzed with."""
+    tagger = Tagger(rules.tags)
+    return [tagger.evidence(t, set(tags)) for t, tags in zip(tag_texts(rows, rules), rows['tags'])]

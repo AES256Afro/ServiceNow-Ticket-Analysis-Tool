@@ -234,11 +234,14 @@ def test_focus_cards_show_the_repeat_line():
 def test_evidence_lines_say_nothing_when_there_is_nothing_to_say():
     r = {'theme': 'Kit', 'subtheme': 'a2'}
     ra = M.repeat_assets(KNOWN)
-    assert F.evidence({'theme': 'Other', 'subtheme': ''}, KNOWN, ra, {}) == []
-    assert F.evidence(r, KNOWN, ra, {}) == ['Repeat assets: 1 asset had 2 or more of its tickets (2 tickets), 0 had '
-                                            '3 or more']
-    tagged = KNOWN.assign(tags=[['reimage']] * len(KNOWN))
-    assert F.evidence({'theme': 'Other', 'subtheme': ''}, tagged, M.repeat_assets(tagged), {'Other': ['reimage']}) == []
+    other = KNOWN[KNOWN['theme'] == 'Other']
+    assert F.evidence({'theme': 'Other', 'subtheme': ''}, other, ra, {}, {}) == []
+    a2 = KNOWN[KNOWN['subtheme'] == 'a2']
+    assert F.evidence(r, a2, ra, {}, {}) == ['Repeat assets: 1 asset had 2 or more of its tickets (2 tickets), 0 had '
+                                             '3 or more']
+    tagged = other.assign(tags=[['reimage']] * len(other))
+    assert F.evidence({'theme': 'Other', 'subtheme': ''}, tagged, M.repeat_assets(tagged), {'Other': ['reimage']},
+                      {}) == []
 
 
 def _sited(n, site, group, theme='Kit', sub='a1'):
@@ -251,16 +254,17 @@ def test_a_site_holding_most_of_an_item_is_named_and_the_fleet_majority_is_not()
     mac = pd.concat([_sited(12, 'Site C', 'Desk'), _sited(8, 'Site A', 'Desk'),
                      _sited(80, 'Site A', 'Desk', theme='Other', sub='b1')], ignore_index=True)
     kit = mac[mac['theme'] == 'Kit']
-    assert F.concentration(kit, mac) == [
+    assert F.concentration(kit, F.shares(mac)) == [
         'Concentrated at one site: Site C has 60% of its tickets (12), against 12% of all Mac tickets']
     # The service desk takes every ticket: a group that is the whole fleet says nothing about the item.
-    assert not any('assignment group' in x for x in F.concentration(kit, mac))
+    assert not any('assignment group' in x for x in F.concentration(kit, F.shares(mac)))
     # Under the ticket floor nothing is said, however lopsided.
     small = pd.concat([_sited(9, 'Site C', 'Desk'), _sited(91, 'Site A', 'Desk', theme='Other', sub='b1')],
                       ignore_index=True)
-    assert F.concentration(small[small['theme'] == 'Kit'], small) == []
+    assert F.concentration(small[small['theme'] == 'Kit'], F.shares(small)) == []
     r = {'theme': 'Kit', 'subtheme': ''}
-    assert F.evidence(r, mac, M.repeat_assets(mac), {})[-1].startswith('Concentrated at one site: Site C')
+    assert F.evidence(r, kit, M.repeat_assets(mac), {}, F.shares(mac))[-1].startswith(
+        'Concentrated at one site: Site C')
 
 
 def test_spot_check_marks_count_only_tickets_that_kept_their_theme(analyzed):

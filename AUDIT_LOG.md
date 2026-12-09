@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: optimization sweep 2
+Current category / sweep: stage 3: readability sweep 3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -263,6 +263,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | visual | 2 | 29 | 29 | 0 | no |
 | 3 | QoL | 2 | 20 | 20 | 0 | no |
 | 3 | new features | 2 | 7 | 7 | 0 | no |
+| 3 | optimization | 2 | 4 | 3 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1918,6 +1919,18 @@ Built 5 features: onsite 3.7 and 3.8 and proposals 5, 7 and 9 from new features 
 - Seen in the browser at 800 px: the repeat table's five columns ran out of the 390 px a table gets (the per-sub-theme asset total dropped, short headers with help, small widths); the Documentation gaps caption read "tickets with a ticket with" and its seven columns ran off the pane (reworded; the gap now sits next to the pinned theme name).
 - Tests: test_repeats_and_evidence.py, 21 tests, all failing on the old code (known repeats per sub-theme, known missing share, drills, rule check refusals, exports with and without expected tags, concentration, spot-check marks that moved, Theme detail, Overview and Focus under AppTest); test_focus stubs gain expected_tags.
 - Status: 1,387 tests pass, check passes, lint clean. Browser at 800 px: Theme detail repeat table and button (29 tickets opened, as counted), Expected evidence, Overview Documentation gaps row to Theme detail, Focus repeat line, Spot-check its theme to Rule tuning and back with the result on the card and in the findings preview; the browser check's local/settings.json and marks removed.
+
+### S3 optimization #2
+Profiled load, analyze, Focus and the screens at 12k and 50k rows (the generated exports in the perf folder), with every change compared against the old output. 4 findings, 3 fixed; the fourth was considered and rejected with the reason below. Load and classify from scratch, before and after: 12,000 rows 2.55 s to 1.43 s, 50,000 rows 10.4 s to 6.0 s.
+- analyze built an evidence snippet for every tag of every ticket (each tagged text's scrub ranges, then the text around the match): 7.60 s of analyze at 50k became 3.17 s without it (12k: 1.86 s to 0.74 s), and the cache pickle drops from 73.0 MB to 68.8 MB. The app shows a handful: five per tag on Theme detail and the open ticket in the explorer. analyze(evidence=False) is now the default and leaves out tag_evidence; run.tag_evidence(rows, rules) builds the snippets for the rows asked for, from run.tag_texts, which rebuilds the text tagged (tag fields in tags.yaml order, cleaned where template_cleaning cleans them: analyze keeps clean_description, clean_close_notes and clean_short_description when the rules clean and tag that field). Tagger.evidence gives the snippets of named tags in tags.yaml order. Compared with the old snippets on the 6k and 12k exports, with the shipped rules and with close notes and descriptions cleaned too: 0 tickets differ, and every theme's Theme detail table (rows and order) is the same.
+- Re-analysis takes an analyzed frame (a rules save passes the loaded one): analyze now drops the optional cleaned columns and any tag_evidence first, so rules that stop cleaning a field cannot leave a cleaned copy for tag_texts to read, nor old snippets for the explorer. It puts them back where a fresh load does (after the cleaned comments, after tags), which the first full run caught: re-analysis must equal a fresh load column for column.
+- Focus evidence lines filtered every Mac ticket once per item and recounted each site and group's share of all Mac tickets per item: the items' tickets are grouped once and the shares counted once (focus.shares; concentration takes them). Focus by sub-theme, 40 items at 50k: 0.13 s to 0.08 s, the same lines for every item at both levels.
+- Reading the Excel file is now half of a 50k load (2.8 s, openpyxl parsing 779,000 inline-string cells). python-calamine would read it faster, but it is a compiled package outside the core set kept for restricted machines (requirements.txt), and load's date handling is built on openpyxl's own date conversion. Not done.
+- Measured with nothing to change: the 19 tag patterns take 0.56 s together at 12k with none above 0.1 s; the analyzed frame is 73 MB at 50k and its pickle loads in 0.01 s; every screen reruns in 0.02 to 0.19 s at 50k (Theme detail 0.06 s and the explorer 0.04 s with snippets built on demand).
+- README: the timing line (6,000 rows in 0.8 s, "most of it scrubbing the text around each tag match") now gives 12,000 rows in about 1.4 s and 50,000 in about 6 s, and says snippets are built when a screen shows them.
+- Seen in the browser: Theme detail's Evidence snippets table and the explorer's Tag evidence block on the bundled export, opened from a snippet row; no server errors.
+- Tests: snippets built later equal analyze(evidence=True)'s for 1,500 tickets under three template_cleaning settings, for the whole frame and for one row as the explorer asks; re-analysis drops what other rules left and equals a fresh analysis, column order included, from wider to narrower cleaning and back; analyze without evidence has no tag_evidence column (each fails on the old code). Tests that read tag_evidence build it with run.tag_evidence; the concentration and evidence tests pass the problem's tickets and shares().
+- Status: 1,391 tests pass (full run 122 s), check passes, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -1,6 +1,8 @@
 """Screen 3: one theme in depth."""
 from __future__ import annotations
 
+from collections import Counter
+
 import pandas as pd
 import streamlit as st
 
@@ -8,6 +10,7 @@ from ... import labels as L
 from ...pipeline import focus as F
 from ...pipeline import metrics as M
 from ...pipeline.privacy import scrub
+from ...pipeline.run import tag_evidence
 from .. import charts, state
 
 
@@ -65,7 +68,7 @@ def render():
     c[3].metric('No usable close note', f'{low / len(t):.1%}',
                 help=f'{low:,} of the {len(t):,} tickets: their close notes say nothing ("Resolved.") and they carry '
                      'no tag. Their cause is not guessed.')
-    for line in F.concentration(t, df[df['platform'] == 'macOS'] if mac else df):
+    for line in F.concentration(t, F.shares(base)):
         st.markdown(':material/location_on: ' + state.md(line) + '.', help=F.CONCENTRATION_NOTE + '.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):
         state.drill(theme=theme)
@@ -116,8 +119,17 @@ def render():
 
     st.subheader('Evidence snippets')
     st.caption('Text around each tag match, personal data scrubbed. Up to 5 per tag.')
+    # Snippets only for the first five tickets of each tag, built here rather than for every ticket on load;
+    # the rows and their order are those every ticket's snippets gave.
+    seen: Counter = Counter()
+    pick = []
+    for i, tags in zip(t.index, t['tags']):
+        seen.update(tags)
+        if any(seen[x] <= 5 for x in tags):
+            pick.append(i)
+    few = t.loc[pick]
     rows = []
-    for num, ev in zip(t['Number'], t['tag_evidence']):
+    for num, ev in zip(few['Number'], tag_evidence(few, state.current_rules())):
         for tag, snip in ev.items():
             rows.append({'tag': tag, 'ticket': num, 'snippet': snip})
     if rows:

@@ -10,6 +10,7 @@ import streamlit as st
 from ... import example_notice as EX
 from ... import labels as L
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
+from ...pipeline.run import tag_evidence
 from .. import state
 from ...export import common as C
 
@@ -308,8 +309,9 @@ def _ticket(r, labels: pd.Index, pos: int) -> None:
              f'**Sub-theme** {state.md(r["subtheme"])} · **Tags** '
              f'{state.md(", ".join(map(L.tag_name, r["tags"]))) or "none"}'
              + (' · **no usable close note**' if r['low_info'] else ''))
-    if r['tag_evidence']:
-        lines = [f'- **{state.md(L.tag_name(k))}**: {state.md(v)}' for k, v in r['tag_evidence'].items()]
+    ev = tag_evidence(r.to_frame().T, state.current_rules())[0] if r['tags'] else {}
+    if ev:
+        lines = [f'- **{state.md(L.tag_name(k))}**: {state.md(v)}' for k, v in ev.items()]
         st.markdown('**Tag evidence**\n' + '\n'.join(lines))
     for col in ('Description', 'Close notes', 'Work notes', 'Additional comments'):
         with st.expander(col, expanded=col in ('Description', 'Close notes')):

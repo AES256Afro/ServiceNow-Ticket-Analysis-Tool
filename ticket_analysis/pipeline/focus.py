@@ -592,7 +592,12 @@ def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, ba
     p['suggestions'] = [suggestions(r, rules.playbook, ds) for r, ds in zip(rows, lists)]
     mac = df[df['platform'] == 'macOS'] if 'platform' in df else df
     ra = M.repeat_assets(mac)
-    p['evidence'] = [evidence(r, mac, ra, rules.expected_tags) for r in rows]
+    # Grouped once: filtering every Mac ticket for each of 40 sub-theme items took most of focus() at 50,000 rows.
+    keys = _keys(by)
+    groups = {(k if isinstance(k, tuple) else (k,)): g for k, g in mac.groupby(keys, sort=False)}
+    base, none = shares(mac), mac.iloc[:0]
+    p['evidence'] = [evidence(r, groups.get(tuple(r[k] for k in keys), none), ra, rules.expected_tags, base)
+                     for r in rows]
     return p.drop(columns=['tag_rates'], errors='ignore')[COLUMNS]
 
 
@@ -611,21 +616,27 @@ CONCENTRATION_NOTE = (f'Concentration: one site or assignment group with {CONCEN
                       f'{CONCENTRATION_LIFT:g} times its share of all Mac tickets')
 
 
-def concentration(t: pd.DataFrame, mac: pd.DataFrame) -> list[str]:
-    """Lines naming a site or assignment group that holds far more of t's tickets than of all Mac tickets."""
+def shares(mac: pd.DataFrame) -> dict[str, pd.Series]:
+    """Each concentration field's values as shares of all Mac tickets, for concentration()."""
+    return {c: mac[c].value_counts(dropna=False) / len(mac) for c in CONCENTRATION_FIELDS if c in mac and len(mac)}
+
+
+def concentration(t: pd.DataFrame, base: dict[str, pd.Series]) -> list[str]:
+    """Lines naming a site or assignment group that holds far more of t's tickets than of all Mac tickets
+    (base, from shares())."""
     out = []
     for col, where in CONCENTRATION_FIELDS.items():
-        if col not in t or t.empty:
+        if col not in t or col not in base or t.empty:
             continue
         vc = t.loc[t[col] != '', col].value_counts()
         if vc.empty:
             continue
         v, n = vc.index[0], int(vc.iloc[0])
-        share, base = n / len(t), float((mac[col] == v).mean())
-        if n >= CONCENTRATION_MIN_TICKETS and share >= CONCENTRATION_SHARE and base and \
-                share >= CONCENTRATION_LIFT * base:
-            out.append(f'Concentrated {where}: {v} has {pct(share)} of its tickets ({n:,}), against {pct(base)} '
-                       'of all Mac tickets')
+        share, base_share = n / len(t), float(base[col].get(v, 0.0))
+        if n >= CONCENTRATION_MIN_TICKETS and share >= CONCENTRATION_SHARE and base_share and \
+                share >= CONCENTRATION_LIFT * base_share:
+            out.append(f'Concentrated {where}: {v} has {pct(share)} of its tickets ({n:,}), against '
+                       f'{pct(base_share)} of all Mac tickets')
     return out
 
 
@@ -658,10 +669,11 @@ def spot_line(theme: str, spot: dict) -> str:
     return f'Spot-check of its theme: {right:,} of {_n(n, "ticket")} marked right ({pct(right / n)})' if n else ''
 
 
-def evidence(r: dict, mac: pd.DataFrame, ra: pd.DataFrame, expected: dict) -> list[str]:
+def evidence(r: dict, t: pd.DataFrame, ra: pd.DataFrame, expected: dict, base: dict) -> list[str]:
     """More evidence for problem r: assets that came back with the same fault (M.repeat_assets), the expected
     tags its notes lack (tags.yaml expected_tags) and a site or group holding most of it (concentration). Each is
-    left out when there is nothing to say."""
+    left out when there is nothing to say. t is the problem's tickets, ra repeat_assets and base shares() of all
+    Mac tickets."""
     out = []
     sub = r['subtheme'] or M.WHOLE_THEME
     hit = ra[(ra['theme'] == r['theme']) & (ra['subtheme'] == sub)]
@@ -669,14 +681,11 @@ def evidence(r: dict, mac: pd.DataFrame, ra: pd.DataFrame, expected: dict) -> li
         w = hit.iloc[0]
         out.append(f'Repeat assets: {_n(int(w["assets_2plus"]), "asset")} had 2 or more of its tickets '
                    f'({_n(int(w["repeat_tickets"]), "ticket")}), {int(w["assets_3plus"]):,} had 3 or more')
-    t = mac[mac['theme'] == r['theme']]
-    if r['subtheme']:
-        t = t[t['subtheme'] == r['subtheme']]
     tags = expected.get(r['theme'])
     if tags:
-        gaps = M.expected_gaps(t.assign(theme=r['theme']), {r['theme']: tags})
+        gaps = M.expected_gaps(t, {r['theme']: tags})
         miss = [f'{g["tag"].replace("_", " ")} in {pct(g["missing_share"])}' for g in gaps.to_dict('records')
                 if g['missing']]
         if miss:
             out.append('Notes lack an expected tag: ' + ', '.join(miss) + ' of its tickets')
-    return out + concentration(t, mac)
+    return out + concentration(t, base)

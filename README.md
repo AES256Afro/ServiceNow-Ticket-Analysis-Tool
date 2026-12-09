@@ -305,8 +305,9 @@ files, scrubbing and the snapshot PII test, plus a headless render of every scre
 never uses most real keywords. It encodes what the example rules promise and skips itself when the active rules
 version does not start with `example`.
 
-Measured on the synthetic data: 6,000 rows classify in about 0.8 s (most of it scrubbing the text around each tag
-match for the evidence snippets); 12,000 rows load and classify in about 2.5 s.
+Measured on the synthetic data: 12,000 rows load and classify in about 1.4 s, 50,000 in about 6 s (reading the
+Excel file is half of it). Evidence snippets are built when a screen shows them (five per tag on Theme detail, the
+open ticket in the explorer), not for every ticket on load, where they took more time than the rest of tagging.
 
 ## Layout
 

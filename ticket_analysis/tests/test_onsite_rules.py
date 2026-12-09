@@ -526,7 +526,9 @@ def test_tag_fields_decide_what_the_tag_rules_read(example_rules):
         'tags:\n', f'tag_fields: {value}\ntags:\n', 1))
     both, _ = analyze(df, fields('[Close notes, Description]'))
     assert both.loc[0, 'tags'] == ('badge_update', 'exemption_granted', 'reader_replaced')
-    assert 'Desk replaced the card reader' in both.loc[0, 'tag_evidence']['reader_replaced']
+    from ticket_analysis.pipeline.run import tag_evidence
+    assert 'Desk replaced the card reader' in tag_evidence(both, fields('[Close notes, Description]'))[0][
+        'reader_replaced']
     only_desc, _ = analyze(df, fields('[Description]'))
     assert only_desc.loc[0, 'tags'] == ('reader_replaced',)
 

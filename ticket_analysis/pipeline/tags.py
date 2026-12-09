@@ -93,9 +93,9 @@ class Tagger:
     def __init__(self, tags_doc: dict, evidence: bool = True):
         self.tags = [(name, re.compile(pat)) for name, pat in (tags_doc.get('tags') or {}).items()]
         self.low_info = re.compile(tags_doc.get('low_information_pattern') or DEFAULT_LOW_INFO)
-        # Evidence snippets cost most of the tagging (the scrub ranges of every tagged text); the rules preview
-        # compares tags only.
-        self.evidence = evidence
+        # Evidence snippets cost more than the rest of the tagging (the scrub ranges of every tagged text), and
+        # the app shows a handful; analyze leaves them to run.tag_evidence unless asked.
+        self.with_evidence = evidence
 
     def __call__(self, text: str) -> tuple[tuple[str, ...], dict[str, str]]:
         found, evidence, spans = [], {}, None
@@ -103,12 +103,25 @@ class Tagger:
             m = pat.search(text)
             if m:
                 found.append(name)
-                if not self.evidence:
+                if not self.with_evidence:
                     continue
                 if spans is None:
                     spans = pii_spans(text)
                 evidence[name] = _snippet(text, m.start(), m.end(), spans)
         return tuple(sorted(found)), evidence
+
+    def evidence(self, text: str, names) -> dict[str, str]:
+        """The snippets __call__ gives for the tags in names, in tags.yaml order, for text tagged earlier."""
+        out, spans = {}, None
+        for name, pat in self.tags:
+            if name not in names:
+                continue
+            m = pat.search(text)
+            if m:
+                if spans is None:
+                    spans = pii_spans(text)
+                out[name] = _snippet(text, m.start(), m.end(), spans)
+        return out
 
     def is_low_information(self, close_notes: str) -> bool:
         note = close_notes.strip()
