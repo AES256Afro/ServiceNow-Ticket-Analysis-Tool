@@ -533,7 +533,8 @@ def require_data() -> pd.DataFrame:
             with st.spinner('Loading and classifying…'):
                 df, info, rep = load_and_analyze(last['files'], current_rules())
             if df is None:
-                st.session_state['ld_failed_report'] = rep
+                # (report, files kept) as Load data stores it: no data is loaded on this path.
+                st.session_state['ld_failed_report'] = (rep, False)
                 if page is not None:
                     st.switch_page(page)
                 st.error('The last files could not be analyzed: ' + md('; '.join(rep.problems())))

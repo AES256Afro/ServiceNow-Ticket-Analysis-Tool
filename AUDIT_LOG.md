@@ -1,6 +1,6 @@
 # Audit Log
-Current stage: 3
-Current category / sweep: stage 6: Close the Gaps (owner skipped the rest of Stage 3 and Stages 4 and 5)
+Current stage: 6
+Current category / sweep: stage 7: final mural
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -12,12 +12,12 @@ time. `main` was pushed once at 9170e45 on owner instruction (aa094cf..9170e45);
 Sweep commits, merges into the local `main` and log updates go on as before.
 
 ## Stage checklist
-- [x] Stage 1 Design and usability: 36 sweeps. Design and function ran 10 each; quality of life retired at #9, usability at #9 (3 clean in a row).
-- [x] Stage 2 Code, bug and security audit: stopped after code quality 95 on owner instruction ("Skip this stage", 2026-12-08). Not converged: bugs 81 to 87 and code quality 88 to 95 each found issues, so neither category had 3 clean sweeps in a row. Security retired earlier. Milestones M1, M2, M4 to M8 are planned under "Plan and milestones", not carried out.
-- [ ] Stage 3 Polish sweeps
-- [ ] Stage 4 Midpoint review
-- [ ] Stage 5 Re-audit
-- [ ] Stage 6 Close the Gaps
+- [x] Stage 1 Design and usability: 38 sweeps. Design and function ran 10 each; quality of life retired at #9, usability at #9 (3 clean in a row).
+- [x] Stage 2 Code, bug and security audit: stopped after code quality 95 on owner instruction ("Skip this stage", 2026-12-08). Not converged: bugs 81 to 87 and code quality 88 to 95 each found issues, so neither category had 3 clean sweeps in a row. Security retired earlier. Milestones M1, M2 and M5 to M8 are planned under "Plan and milestones", not carried out; M4 proved to be built already (Stage 6 found it and added its test).
+- [x] Stage 3 Polish sweeps: stopped after readability sweep 4 on owner instruction ("Skip to stage 7", corrected to "I mean skip to Stage 6", 2026-12-09). Not converged: every category's third sweep found issues, so none retired; readability ran 4 sweeps, the others 3. Usability sweep 4 was under review and stopped unreported.
+- [x] Stage 4 Midpoint review: skipped on owner instruction (same message). No "What you might be missing" section and no audit-mural-midpoint.html.
+- [x] Stage 5 Re-audit: skipped on owner instruction (same message). The Stage 2 categories were not rerun and the milestones below were not carried out; each is marked BLOCKED on that decision, except M3 and M4, which earlier sweeps had built.
+- [x] Stage 6 Close the Gaps: 13 gaps found by reviewing the log and the code, all fixed with tests that fail on the old code (see Close the Gaps); M4 found built and its test added. 1,440 tests pass, check passes, lint clean.
 - [ ] Stage 7 Final mural
 
 ## Sweep history
@@ -271,6 +271,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | new features | 3 | 4 | 4 | 0 | no |
 | 3 | optimization | 3 | 4 | 2 | 0 | no |
 | 3 | readability | 4 | 23 | 23 | 0 | no |
+| 6 | close the gaps | 1 | 13 | 13 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -2064,45 +2065,145 @@ Reviewer read the text added since readability sweep 3 (9401c12: usability, visu
 - Checks: 1,425 tests pass (full run 313 s with one wording assertion fixed after it, rerun alone), check passes, lint clean. The new tests assert output the old code does not produce (new text, LoadReport.file_dates, the tag in the drill); they were not rerun against the old tree.
 - Status: the owner moved the audit to Stage 6 during this sweep ("Skip to stage 7", then "I mean skip to Stage 6"); the usability sweep 4 review was stopped unreported.
 
+### S6 close the gaps #1
+Reviewer read this log and the code after readability sweep 4 for gaps in tests, docs, error handling, accessibility, empty states, logging and onboarding: 13 found, all 13 fixed and tested. Each gap's what, why, fix and verification is under "Close the Gaps" below. Milestone M4 turned out to be built already (bugs sweep 54); its done-when test was added and M4 is checked off.
+- Error handling (G1, G3, G4, G5, G12, G13): sub-theme reports refused by the privacy gate over "Forgot password: New on the list"; Load data crashed after a failed Reopen elsewhere; settings write failures were silent; `--last-files` on a core install gave a traceback; a broken app-chosen rules folder was not named; `check --export` refused a folder.
+- Consistency (G2): the CLI window started before the first loaded day; it now starts there, as the app does.
+- Logging (G7): the action log keeps a history file (added, changed with old and new values, deleted; time and account), IDs are never reused, and an action whose target no loaded ticket has says "No target".
+- Accessibility (G8, G9): Theme detail's trend and Release impact's daily line have table views; Focus status boxes and Spot-check marks have names of their own.
+- Onboarding and docs (G6, G10, G11): required columns in the README, Load data guide and uploader help; run.sh before setup.sh says what to run; CLI help gives exit statuses, kept files and their variables, and `--version`.
+- Checks: compileall and the AST lint clean; full suite 1,440 tests pass (156 s); check passes; each new test was run against the code before its fix and failed there.
+- Status: Stage 6 done; Stage 7 (final mural) next. main not pushed (push hold).
+
 ## Plan and milestones
-Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
+Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row. Stage 2 stopped and Stage 5 was skipped on owner instruction, so every milestone but M3 is BLOCKED on that decision.
 
 - [ ] M1 Regex time limits for user rules
   - Goal: a rule pattern with catastrophic backtracking cannot hang the app or the CLI.
   - Tasks: probe each compiled pattern on long adversarial strings at load time; cap the length of the text each rule reads; report a slow pattern as a rules problem with its file and name.
   - Done when: a `(a+)+$` style rule is rejected with a clear message within a second, and acceptance numbers are unchanged.
+  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
 - [ ] M2 Person-name scrubbing in exports
   - Goal: names in descriptions and close notes ("Thanks, Jane Smith") do not reach exports.
   - Tasks: scrub signature and greeting lines and "Caller:"/"Contact:" fields in evidence text; tests on synthetic rows.
     Also the account forms bugs 62 left: lower- or mixed-case NetBIOS domains (contoso\jsmith), deny-listed words used
     as a domain (SAM\jsmith), dotted internal domains without a public suffix (corp.contoso\jsmith).
   - Done when: the privacy export test covers names, and `check` still equals the reference.
+  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
 - [x] M3 Day-first date detection per file (done in bugs sweep 67: load.order_numeric_dates, LoadReport.date_order)
   - Goal: a file written dd/mm/yyyy loads with the right dates.
   - Tasks: per file, test day-first against month-first on the unambiguous rows; pick the order with no failures; warn when the file gives no evidence either way.
   - Done when: a dd/mm fixture loads to the right days, mixed evidence raises a warning, the example data is unchanged.
-- [ ] M4 Cache pickle ownership checks
+- [x] M4 Cache pickle ownership checks (done in bugs sweep 54, f68f07e; ignore-and-rebuild test added in Stage 6)
   - Goal: the app only unpickles cache files it wrote.
   - Tasks: create the cache folder 0700, refuse files not owned by the current user or writable by others.
   - Done when: a test with a foreign-mode cache file shows it ignored and rebuilt.
+  - Status: complete. state._read_private refuses a file or folder not owned by this account or writable by others, and _write_private makes the folder 0700 and each file 0600 (bugs sweep 54). Stage 6 added test_app test_a_foreign_analysis_cache_entry_is_ignored_and_rebuilt: a 0666 entry is not unpickled, the load recomputes, and a private 0600 entry replaces it.
 - [ ] M5 Phone numbers glued to words and en-dash separators
   - Goal: "call07700900123", "0161–496–0000" and a phone glued to a time ("555-0123:30") are scrubbed.
   - Tasks: widen the phone pattern boundaries and separator class; let a phone end before ":HH" when what precedes is a full number; tests.
   - Done when: all three forms are scrubbed and no date, time, clock range or ticket number is.
+  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
 - [ ] M6 Linter
   - Goal: a real linter in the verify step.
   - Tasks: retry ruff from the local venv; if refused again, keep the AST lint script.
   - Done when: ruff runs clean, or the item stays BLOCKED with the reason.
+  - Status: BLOCKED: ruff through uvx was refused by the session's permission classifier (see Blocked), and Stage 5 was skipped on owner instruction. Lint stays at compileall, the AST lint script and the tests.
 - [ ] M7 Last data day cut mid-day
   - Goal: a partial last day is not counted as a full business day in rates.
   - Tasks: mark the last day partial when the latest ticket time is well before close of business; show it in coverage and trend captions.
   - Done when: a test with a noon cutoff marks the day partial and rates exclude it.
+  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
 - [ ] M8 Serial numbers in tables
   - Goal: a serial in a multi-column table is scrubbed: PowerShell Format-Table ("SerialNumber Manufacturer" over a dashed rule per column), markdown pipe tables, HTML rows (</tr><tr>).
   - Tasks: a small column-aware pass in privacy.scrub: find a header cell naming a serial, take the same column from the rows below (fixed-width by the dash rule, pipes, or td order); tests with each layout and with tables that have no serial column.
   - Done when: the three layouts from bugs #42 are scrubbed, other columns and non-serial tables are untouched, scrub stays linear and idempotent.
+  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
 
 ## Close the Gaps
+
+Found by reading this log and the code after readability sweep 4 (2026-12-09): 13 gaps in tests, docs, error
+handling, accessibility, empty states, logging and onboarding. All 13 are fixed. Each fix has a test, and each
+test was run against the code before the fix and failed there. Milestone M4 turned out to be built already (Stage 2, bugs sweep 54);
+the test its done-when asks for was added here, so M4 is checked off above.
+
+### G1 Sub-theme reports refused by the export check
+- What: with Focus comparing against last month (the default), a sub-theme findings report or snapshot held lines such as "Forgot password: New on the list", which the privacy gate reads as a disclosed password, so the whole document was refused.
+- Why: every sub-theme report built with the default comparison failed, in the app and from the CLI; the user saw a privacy refusal for text the tool wrote itself.
+- Fix: comparison lines separate the item from its change with " · " and the "no longer on the list" lines use ", rank N"; neither reads as "label: value" (pipeline/focus.py).
+- Verified: test_focus test_a_sub_theme_report_compared_with_last_month_passes_the_export_check; fails on the old code.
+
+### G2 CLI window started before the data
+- What: `--last-days 180` (and the default window) on an export holding one month gave a window starting months before its first ticket, while the app's window starts at the first loaded day.
+- Why: the report header, the day counts and the per-day rates then differed between the CLI and the app for the same files.
+- Fix: the CLI window starts no earlier than the first loaded day, as state.set_window_days does (__main__.py).
+- Verified: test_settings test_cli_window_starts_no_earlier_than_the_loaded_data_as_in_the_app (a December-only export gives 2031-12-01 to 2031-12-31 in both); fails on the old code.
+
+### G3 Load data crashed after a failed Reopen on another screen
+- What: Reopen last files on a screen without data stored the failed load report bare, and Load data, which unpacks (report, files kept), stopped with a TypeError.
+- Why: the user lost the validation summary that says why the files no longer load (a missing column, say) and saw a traceback instead.
+- Fix: the reopen path stores (report, False), the shape Load data reads (app/state.py).
+- Verified: test_settings test_kept_files_that_no_longer_load_are_reported_on_load_data; fails on the old code.
+
+### G4 Settings that could not be written were dropped silently
+- What: settings.update swallowed every write error, so a read-only `local/` lost next month's comparison list, the rule draft, the rules folder and the reports folder without a word.
+- Why: the failure surfaced a month later as a comparison that could not be made, with nothing pointing at the cause.
+- Fix: update and keep_list return False on failure; the CLI prints a warning line and Export, Rule tuning and Load data show a warning naming the file (settings.py and the three screens).
+- Verified: test_settings test_a_settings_file_that_cannot_be_written_is_reported (read-only folder); fails on the old code.
+
+### G5 `--last-files` on a core install gave a traceback
+- What: `--last-files` imports the app's state module, which imports Streamlit, so on a `setup.sh --core` install it ended in ModuleNotFoundError.
+- Why: the core install exists for machines where Streamlit cannot be installed; a traceback there reads as a broken tool.
+- Fix: the import is caught and the CLI exits 2 saying the install has no app, so there are no kept files, and to give `--export` instead (__main__.py).
+- Verified: test_settings test_last_files_on_a_core_install_is_an_error_not_a_traceback (Streamlit hidden from the import system); fails on the old code.
+
+### G6 Required columns not named where a first-time user looks
+- What: the 17 columns an export must have were listed only in docs/HANDOFF.md and the code.
+- Why: a new user learned them from a refused upload, one round trip per missing column.
+- Fix: the README quick start, the Load data guide and the uploader's help list them from REQUIRED_COLUMNS, with the Asset "ID - model" format.
+- Verified: test_load test_the_required_columns_are_named_where_a_first_time_user_looks; fails on the old code.
+
+### G7 Action log kept no history; renamed targets read as quiet themes
+- What: actions.yaml held only the latest state of each action, so a status change or a deletion left no trace, and a deleted action's ID could be given to the next one. An action whose theme was renamed in the rules was measured on no tickets and read "0 tickets before go-live".
+- Why: the log is the record of what the team did and when; without history it cannot answer who marked an action done, and a stale target looked like a real result.
+- Fix: each write appends added, changed (with old and new values) and deleted lines, with time and account, to `local/actions_history.log`; entries carry logged and changed times; an ID is never reused. An action whose theme, sub-theme or tag no loaded Mac ticket has reports "No target" and says to log it again under the new name (pipeline/actions.py, README).
+- Verified: test_actions test_every_change_to_the_log_is_kept_with_who_and_when and test_an_action_whose_target_no_ticket_has_says_so; both fail on the old code.
+
+### G8 Two charts without a table
+- What: Theme detail's trend and Release impact's daily line had no table of their numbers; every other chart had one.
+- Why: a screen reader gets nothing from a plot, and the exact counts could not be read or copied.
+- Fix: a Weekly/Monthly data expander under the trend and a Daily data expander (with the rollout days marked) under the release line.
+- Verified: test_app test_every_app_chart_has_its_numbers_in_a_table_too; fails on the old code.
+
+### G9 Repeated controls shared one screen-reader name
+- What: every Focus card's Status box was named "Status" and every Spot-check mark "Mark" (a collapsed label is still the accessible name).
+- Why: a screen-reader user heard a list of identical controls and could not tell which action or ticket each changes.
+- Fix: "Status of <action>" and "Mark for <ticket number>". Streamlit gives a button no name but its label, so the repeated card buttons stay as they are; the README says the card heading above them names the item.
+- Verified: test_actions test_an_action_logged_on_a_focus_card_shows_on_the_card_and_in_the_log (the status box name) and test_app test_spot_check_marks_survive_a_seed_change_and_another_screen (every mark name distinct); both fail on the old code.
+
+### G10 run.sh before setup.sh
+- What: `./run.sh` on a fresh clone, or after `setup.sh --core`, stopped on ".venv/bin/streamlit: No such file or directory".
+- Why: it is the first command a new user runs, and the message did not say what to do.
+- Fix: run.sh checks for Streamlit first and says to run ./setup.sh (or that --core left the app out).
+- Verified: test_settings test_run_sh_before_setup_says_what_to_run (both cases); fails on the old script.
+
+### G11 CLI help without exit statuses, files or version
+- What: `--help` had no description, did not say what exit statuses 0, 1 and 2 mean or which files the tool keeps, there was no `--version`, and the README did not name TICKET_ANALYSIS_SETTINGS or TICKET_ANALYSIS_CACHE.
+- Why: a scheduled monthly run needs the exit statuses, and a shared or restricted machine needs to know where ticket text and settings are kept and how to move them.
+- Fix: a description and an epilog with the exit statuses and the three files and their variables, `--version`, and a README paragraph on both.
+- Verified: test_settings test_cli_help_names_the_exit_statuses_files_and_version; fails on the old code.
+
+### G12 Rules error from the app's folder did not name it
+- What: when the rules folder last chosen in the app no longer loads, the CLI printed the rules error alone; nothing on the command line named that folder.
+- Why: the user could not tell which folder was read or that `--rules` picks another.
+- Fix: the error starts "rules folder <path> (last chosen in the app; --rules picks another):"; a folder given with `--rules` keeps the plain error.
+- Verified: test_settings test_the_cli_names_the_app_chosen_rules_folder_that_no_longer_loads; fails on the old code.
+
+### G13 `check --export` refused a folder
+- What: the export commands take a folder of exports, but `check --export <folder>` failed with "Is a directory".
+- Why: the onsite swap runs check on the month's folder, and the two commands disagreed on what `--export` takes.
+- Fix: check expands folders the same way (and refuses a folder with no .xlsx file); the README says so.
+- Verified: test_settings test_check_takes_a_folder_of_exports_as_the_export_commands_do; fails on the old code.
 
 ## Held for approval
 

@@ -26,8 +26,9 @@ def read() -> dict:
     return got if isinstance(got, dict) else {}
 
 
-def update(**values) -> None:
-    """Merge values into the file. A failed write loses only the convenience, so it is not an error."""
+def update(**values) -> bool:
+    """Merge values into the file. False when it cannot be written: not an error, but a caller that promised to
+    keep something (next month's comparison list, a draft, a folder) says it was not kept."""
     merged = read() | values
     tmp = None
     try:
@@ -39,6 +40,13 @@ def update(**values) -> None:
     except OSError:
         if tmp:
             Path(tmp).unlink(missing_ok=True)
+        return False
+    return True
+
+
+def not_kept(what: str) -> str:
+    """The warning when update() fails."""
+    return f'{what} could not be kept: {SETTINGS_FILE} cannot be written (check the folder\'s permissions).'
 
 
 def folder(text) -> Path:
@@ -56,11 +64,13 @@ def reports_dir() -> Path:
     return folder(p) if isinstance(p, str) and p.strip() else REPORTS_DIR
 
 
-def keep_list(entry: dict | None) -> None:
-    """Add a findings report's ranked list (pipeline.focus.kept_entry) for next month's comparison."""
+def keep_list(entry: dict | None) -> bool:
+    """Add a findings report's ranked list (pipeline.focus.kept_entry) for next month's comparison. False when it
+    could not be written; True when written or when there is nothing to keep (example rules on real data)."""
     if entry:
         from .pipeline.focus import keep_list as add
-        update(kept_lists=add(read().get('kept_lists'), entry))
+        return update(kept_lists=add(read().get('kept_lists'), entry))
+    return True
 
 
 def rules_dir() -> Path | None:

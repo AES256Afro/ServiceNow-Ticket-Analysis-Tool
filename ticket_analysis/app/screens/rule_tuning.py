@@ -73,8 +73,10 @@ def _keep_draft(rules, draft: dict[str, str], changed: list[str]) -> None:
         entry = {'dir': str(Path(rules.source).resolve()), 'base': _base(rules), 'version': rules.version,
                  'texts': draft, 'changed': changed}
         if st.session_state.get('rt_draft_kept') != entry:
-            settings.update(draft=entry | {'saved': f'{dt.datetime.now():%Y-%m-%d %H:%M}'})
-            st.session_state['rt_draft_kept'] = entry
+            if settings.update(draft=entry | {'saved': f'{dt.datetime.now():%Y-%m-%d %H:%M}'}):
+                st.session_state['rt_draft_kept'] = entry
+            else:
+                st.warning(state.md(settings.not_kept('The draft, for a refresh or the next session,')))
     elif st.session_state.pop('rt_draft_kept', None):
         settings.update(draft=None)
 
@@ -700,7 +702,9 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                 judged = (r['Number'], r['Short description'], r['theme'], r['subtheme'])
                 key = f'spot_{rules.version}_{seed}_{idx}'
                 cards.append((key, judged))
-                marks[idx] = kept[judged] = b.radio('Mark', MARKS, key=key, label_visibility='collapsed',
+                # A collapsed label is still the screen reader's name: "Mark" alone did not say which ticket.
+                marks[idx] = kept[judged] = b.radio(f'Mark for {r["Number"] or "the ticket above"}', MARKS, key=key,
+                                                    label_visibility='collapsed',
                                                     index=MARKS.index(kept.get(judged, 'unmarked')))
         # Most cards are right: mark the wrong ones, then the rest in one click.
         row = st.container(horizontal=True)

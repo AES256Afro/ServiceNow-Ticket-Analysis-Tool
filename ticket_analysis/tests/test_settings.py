@@ -25,12 +25,12 @@ def _load_screen():
 
 
 def _bare(screen):
-    """One screen in a session with no data loaded."""
+    """One screen in a session with no data loaded; _screen in session state switches it."""
     import importlib
 
     import streamlit as st
     st.session_state['pages'] = {}
-    importlib.import_module(f'ticket_analysis.app.screens.{screen}').render()
+    importlib.import_module(f'ticket_analysis.app.screens.{st.session_state.get("_screen", screen)}').render()
 
 
 def _session(screen, extra=None):
@@ -125,6 +125,18 @@ def test_a_remembered_folder_that_no_longer_loads_gives_the_shipped_rules_and_sa
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert any('could not be loaded' in w.value and 'shipped rules are used' in w.value for w in at.warning)
+
+
+def test_the_cli_names_the_app_chosen_rules_folder_that_no_longer_loads(tmp_path, capsys):
+    own = _own_rules(tmp_path)
+    (own / 'themes.yaml').write_text('keyword_rules: [\n')
+    settings.update(rules_dir=str(own))
+    assert main(['methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md')]) == 2
+    err = capsys.readouterr().err
+    assert f'error: rules folder {own} (last chosen in the app; --rules picks another): ' in err
+    # Named on the command line, the folder is the user's own words: the error stays as it was.
+    assert main(['methodology', '--export', str(EXPORT), '--out', str(tmp_path / 'm.md'), '--rules', str(own)]) == 2
+    assert 'last chosen in the app' not in capsys.readouterr().err
 
 
 def test_switching_rules_folders_asks_before_dropping_a_draft(tmp_path):
@@ -252,6 +264,28 @@ def test_a_screen_without_data_reopens_the_last_files_in_place():
     assert not at.exception, [e.value for e in at.exception]
     assert at.title[0].value == 'Overview' and len(at.session_state['data']) == 6000
     assert not any(b.label.startswith('Reopen last files') for b in at.button)
+
+
+def test_kept_files_that_no_longer_load_are_reported_on_load_data(tmp_path):
+    # Reopened from another screen, the failed report was stored bare and Load data, which unpacks
+    # (report, files kept), stopped with a TypeError.
+    import io
+
+    import pandas as pd
+
+    from ticket_analysis.app import state
+    buf = io.BytesIO()
+    pd.read_excel(EXPORT).drop(columns='Assignment Group').to_excel(buf, index=False)
+    state.remember_files([('incident.xlsx', buf.getvalue())])
+    at = AppTest.from_function(_bare, args=('overview',), default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label.startswith('Reopen last files')).click()
+    at.run()
+    assert any('could not be analyzed' in e.value for e in at.error)
+    at.session_state['_screen'] = 'load_data'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any('Assignment Group' in e.value for e in at.error)
 
 
 def test_load_guide_starts_closed_once_files_were_loaded_before():
@@ -423,6 +457,71 @@ def test_cli_default_window_is_the_last_180_days(tmp_path, capsys):
     assert 'window 2031-07-05 to 2031-12-31' in capsys.readouterr().err
 
 
+def test_cli_window_starts_no_earlier_than_the_loaded_data_as_in_the_app(tmp_path, capsys):
+    import pandas as pd
+    raw = pd.read_excel(EXPORT)
+    dec = tmp_path / 'incident.xlsx'
+    raw[pd.to_datetime(raw['Created']) >= '2031-12-01'].to_excel(dec, index=False)
+    assert main(['findings', '--export', str(dec), '--out', str(tmp_path / 'f.md'), '--no-saved-view',
+                 '--allow-example-rules']) == 0
+    # state.set_window_days gives the app 2031-12-01 to 2031-12-31 for this file.
+    assert 'window 2031-12-01 to 2031-12-31' in capsys.readouterr().err
+    assert '- Analysis window: 2031-12-01 to 2031-12-31 (31 days)' in (tmp_path / 'f.md').read_text(encoding='utf-8')
+
+
+def test_a_settings_file_that_cannot_be_written_is_reported(tmp_path, monkeypatch, capsys):
+    # The kept list is what next month's comparison reads; a silent failure left the user to find out then.
+    ro = tmp_path / 'ro'
+    ro.mkdir()
+    monkeypatch.setattr(settings, 'SETTINGS_FILE', ro / 'settings.json')
+    ro.chmod(0o500)
+    try:
+        assert settings.update(view={}) is False
+        assert main(['findings', '--export', str(EXPORT), '--out', str(tmp_path / 'f.md')]) == 0
+        err = capsys.readouterr().err
+        assert "warning: The ranked list for next month's comparison could not be kept: " in err
+        assert 'cannot be written' in err
+    finally:
+        ro.chmod(0o700)
+    assert settings.update(view={}) is True
+
+
+def test_last_files_on_a_core_install_is_an_error_not_a_traceback(monkeypatch, capsys):
+    import sys
+
+    import ticket_analysis.app as app
+    monkeypatch.setitem(sys.modules, 'streamlit', None)
+    monkeypatch.delitem(sys.modules, 'ticket_analysis.app.state', raising=False)
+    monkeypatch.delattr(app, 'state', raising=False)
+    assert main(['findings', '--last-files', '--out', '-']) == 2
+    assert 'this install has no app (Streamlit is not installed)' in capsys.readouterr().err
+
+
+def test_cli_help_names_the_exit_statuses_files_and_version(capsys):
+    from ticket_analysis import PROJECT_DIR, __version__
+    with pytest.raises(SystemExit) as done:
+        main(['--version'])
+    assert done.value.code == 0 and capsys.readouterr().out.strip().endswith(__version__)
+    with pytest.raises(SystemExit):
+        main(['--help'])
+    shown = ' '.join(capsys.readouterr().out.split())
+    assert 'Exit status: 0 done' in shown and '2 the command could not run' in shown
+    readme = (PROJECT_DIR / 'README.md').read_text(encoding='utf-8')
+    for name in ('TICKET_ANALYSIS_SETTINGS', 'TICKET_ANALYSIS_ACTIONS', 'TICKET_ANALYSIS_CACHE'):
+        assert name in shown and name in readme
+
+
+def test_check_takes_a_folder_of_exports_as_the_export_commands_do(tmp_path, capsys):
+    # It stopped on "cannot be read as an .xlsx workbook ([Errno 21] Is a directory)".
+    shutil.copy(EXPORT, tmp_path / EXPORT.name)
+    assert main(['check', '--export', str(tmp_path)]) == 0
+    assert '"passed": true' in capsys.readouterr().out
+    empty = tmp_path / 'empty'
+    empty.mkdir()
+    assert main(['check', '--export', str(empty)]) == 2
+    assert 'is a folder with no .xlsx file in it' in capsys.readouterr().err
+
+
 def test_cli_refuses_an_output_it_cannot_write_before_loading(tmp_path, capsys):
     assert main(['findings', '--export', str(EXPORT), '--out', str(tmp_path)]) == 2
     assert 'must name a file in a folder that exists' in capsys.readouterr().err
@@ -538,12 +637,12 @@ def test_a_kept_draft_is_not_offered_against_other_rules(tmp_path):
 def test_spot_check_marks_come_back_for_the_same_files():
     first = _rules_screen()
     first.run()
-    for r, mark in zip([r for r in first.radio if r.label == 'Mark'], ('right', 'wrong')):
+    for r, mark in zip([r for r in first.radio if r.label.startswith('Mark for ')], ('right', 'wrong')):
         r.set_value(mark)
     first.run()
     second = _rules_screen()
     second.run()
-    assert [r.value for r in second.radio if r.label == 'Mark'][:2] == ['right', 'wrong']
+    assert [r.value for r in second.radio if r.label.startswith('Mark for ')][:2] == ['right', 'wrong']
     assert {m.label: m.value for m in second.metric}['This sample'] == '50%'
 
 
@@ -567,7 +666,7 @@ def test_a_look_at_spot_check_writes_no_marks_file():
     at = _rules_screen()
     at.run()
     assert not list(state.CACHE_DIR.glob('*.marks'))
-    next(r for r in at.radio if r.label == 'Mark').set_value('right').run()
+    next(r for r in at.radio if r.label.startswith('Mark for ')).set_value('right').run()
     assert len(list(state.CACHE_DIR.glob('*.marks'))) == 1
 
 
@@ -696,3 +795,18 @@ def test_a_load_that_replaced_the_files_can_be_undone(monkeypatch, tmp_path, lat
     # No way "back" to the mistake, and no offer to apply the filters it reset.
     assert state.last_load(state.PREVIOUS_FILES) is None and not any(b.key == 'ld_prev' for b in at.button)
     assert 'ld_reset_note' not in s
+
+
+@pytest.mark.parametrize('core', [False, True])
+def test_run_sh_before_setup_says_what_to_run(tmp_path, core):
+    # It stopped on ".venv/bin/streamlit: No such file or directory".
+    import subprocess
+
+    from ticket_analysis import PROJECT_DIR
+    shutil.copy(PROJECT_DIR / 'run.sh', tmp_path / 'run.sh')
+    if core:
+        (tmp_path / '.venv' / 'bin').mkdir(parents=True)
+        (tmp_path / '.venv' / 'bin' / 'python').symlink_to(shutil.which('python3') or '/usr/bin/python3')
+    got = subprocess.run(['bash', str(tmp_path / 'run.sh')], capture_output=True, text=True, timeout=30)
+    assert got.returncode == 1
+    assert ('setup.sh --core leaves it out' if core else 'No .venv here yet: run ./setup.sh first') in got.stderr

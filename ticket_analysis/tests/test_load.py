@@ -515,3 +515,12 @@ def test_overlapping_exports_keep_the_copy_from_the_newer_export_in_any_order():
     # Same last date: load order decides, and within one file the first copy is kept.
     df, _ = load_exports([('a.xlsx', _xlsx(raw)), ('b.xlsx', _xlsx(raw))])
     assert set(df['source_file']) == {'a.xlsx'} and len(df) == 6
+
+
+def test_the_required_columns_are_named_where_a_first_time_user_looks():
+    # Before, only docs/HANDOFF.md and the code listed them, so the columns were learned from a refused upload.
+    from ticket_analysis import PROJECT_DIR
+    from ticket_analysis.app.screens import load_data
+    listed = ', '.join(REQUIRED_COLUMNS)
+    assert listed in ' '.join((PROJECT_DIR / 'README.md').read_text(encoding='utf-8').split())
+    assert listed in load_data.GUIDE

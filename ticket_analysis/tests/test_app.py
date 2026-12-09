@@ -545,14 +545,16 @@ def test_dropped_tags_note_names_each_filtered_tag_no_ticket_carries():
 
 
 def _spot_marks(at):
-    return [r.value for r in at.radio if r.label == 'Mark'][:3]
+    return [r.value for r in at.radio if r.label.startswith('Mark for ')][:3]
 
 
 def test_spot_check_marks_survive_a_seed_change_and_another_screen():
     """Streamlit drops a radio's state on a run that does not draw it."""
     at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.run()
-    radios = [r for r in at.radio if r.label == 'Mark']
+    radios = [r for r in at.radio if r.label.startswith('Mark for ')]
+    # Each mark's screen-reader name is its own ticket's; "Mark" alone was the same for all of them.
+    assert len({r.label for r in radios}) == len(radios) > 1
     for r, mark in zip(radios, ('right', 'right', 'wrong')):
         r.set_value(mark)
     at.run()
@@ -576,7 +578,7 @@ def test_spot_check_marks_are_kept_when_other_files_are_loaded():
     # Next month's export added to this one is another set of files; the marks judged tickets it still holds.
     at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.run()
-    radios = [r for r in at.radio if r.label == 'Mark']
+    radios = [r for r in at.radio if r.label.startswith('Mark for ')]
     radios[0].set_value('wrong')
     radios[1].set_value('right')
     at.run()
@@ -616,7 +618,7 @@ def test_an_older_version_the_playbook_does_not_fit_can_be_discarded(tmp_path):
     assert any("'vpn_reinstall' is not a tag" in e.value.replace('\\', '') for e in at.error)
     assert next(b for b in at.button if b.label == 'Save rules').disabled
     assert any(s.label == 'Earlier version' for s in at.selectbox)
-    assert any(r.label == 'Mark' for r in at.radio)   # the Spot-check tab is still drawn
+    assert any(r.label.startswith('Mark for ') for r in at.radio)   # the Spot-check tab is still drawn
     next(b for b in at.button if b.label == 'Yes, discard the draft').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
@@ -759,6 +761,29 @@ def test_cache_pickles_are_read_only_when_private(tmp_path, monkeypatch, how):
     assert state.last_files() is None
     assert not mark.exists()
     cache.chmod(0o700)
+
+
+def test_a_foreign_analysis_cache_entry_is_ignored_and_rebuilt(tmp_path, monkeypatch):
+    # Milestone M4: the folder is made 0700, a file others can write is never unpickled, and the load computes
+    # the analysis again and writes its own private entry in its place.
+    import os
+    import pickle
+    from ticket_analysis.app import state
+    cache, mark = tmp_path / 'cache', tmp_path / 'PWNED'
+    monkeypatch.setattr(state, 'CACHE_DIR', cache)
+    monkeypatch.setenv('PLANT_MARK', str(mark))
+    from ticket_analysis.example_notice import BUNDLED_EXPORT as export
+    files = [(export.name, export.read_bytes())]
+    rules = state.current_rules()
+    df, _, _ = state.load_and_analyze(files, rules)
+    assert oct(cache.stat().st_mode & 0o777) == '0o700'
+    entry = cache / f'{state._cache_key(files, rules)}.pkl'
+    entry.write_bytes(pickle.dumps(_Plant()))
+    entry.chmod(0o666)
+    again, _, _ = state.load_and_analyze(files, rules)
+    assert not mark.exists() and len(again) == len(df) == 6000
+    assert oct(entry.stat().st_mode & 0o777) == '0o600' and os.stat(entry).st_uid == os.geteuid()
+    assert state._read_private(entry) is not None
 
 
 def test_private_cache_pickle_still_reads(tmp_path, monkeypatch):
@@ -1089,11 +1114,11 @@ def test_rule_tuning_opens_on_the_tab_last_used():
 
 def test_spot_check_counts_the_marks_on_every_sample():
     at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
-    for r, mark in zip([r for r in at.radio if r.label == 'Mark'], ('right', 'right')):
+    for r, mark in zip([r for r in at.radio if r.label.startswith('Mark for ')], ('right', 'right')):
         r.set_value(mark)
     at.run()
     next(n for n in at.number_input if n.label == 'Sample number').set_value(2).run()
-    next(r for r in at.radio if r.label == 'Mark').set_value('wrong').run()
+    next(r for r in at.radio if r.label.startswith('Mark for ')).set_value('wrong').run()
     metrics = {m.label: m.value for m in at.metric}
     assert metrics['This sample'] == '0%' and metrics['All samples'] == '67%'
     assert any(b.label == 'Download all marks as CSV' for b in at.get('download_button'))
@@ -1880,3 +1905,14 @@ def test_a_logged_action_can_be_deleted_and_the_owner_is_offered_again():
     assert not at.exception, [e.value for e in at.exception]
     at.button(key='fo_actions_del').click().run()
     assert [a['title'] for a in A.read()] == ['First']
+
+
+def test_every_app_chart_has_its_numbers_in_a_table_too():
+    # Theme detail's trend and Release impact's daily line had none; a screen reader gets nothing from a plot.
+    for screen, label, col in (('theme_detail', 'Weekly data', 'week'), ('release_impact', 'Daily data', 'day')):
+        at = AppTest.from_function(app_screen, args=(screen,), default_timeout=APP_TIMEOUT)
+        at.run()
+        assert not at.exception, [e.value for e in at.exception]
+        box = next(e for e in at.expander if e.label == label)
+        shown = box.dataframe[0].value
+        assert col in shown and len(shown) and shown['tickets'].sum() > 0

@@ -52,6 +52,38 @@ def test_the_log_round_trips_numbers_new_entries_and_refuses_what_an_export_woul
         A.read()
 
 
+def test_every_change_to_the_log_is_kept_with_who_and_when():
+    # The log keeps only the latest state; a status change or a deletion left no trace.
+    import getpass
+    A.add(_action(status='planned'))
+    A.add(_action(title='Recovery key escrow checked', subtheme='Key escrow'))
+    A.set_status(1, 'done')
+    A.write([a for a in A.read() if a['id'] != 2])
+    A.add(_action(title='Printer driver package refreshed', theme='Printing (Mac side)'))
+    lines = A.history_file().read_text(encoding='utf-8').splitlines()
+    events = [x.split(': ', 1)[1] for x in lines]
+    assert events == ['added 1 (Self Service item linked from the FileVault notice)',
+                      'added 2 (Recovery key escrow checked)',
+                      'changed 1 (Self Service item linked from the FileVault notice): status planned to done',
+                      'deleted 2 (Recovery key escrow checked)',
+                      'added 3 (Printer driver package refreshed)']
+    assert all(f' {getpass.getuser()}' in x.split(': ', 1)[0] for x in lines)
+    # A deleted ID is not given out again, so the history names one action per ID.
+    first, new = A.read()
+    assert new['id'] == 3 and first['logged'] and first['changed'] >= first['logged']
+
+
+def test_an_action_whose_target_no_ticket_has_says_so(mac):
+    ranges = coverage(mac)
+    renamed = A.effect(mac, _action(theme='FileVault & passwords'), ranges)
+    assert renamed['verdict'] == 'no target' and renamed['text'].startswith(
+        'No target: none of the Mac tickets it is measured on has the theme FileVault & passwords.')
+    assert A.effect(mac, _action(subtheme='Gone'), ranges)['text'].startswith(
+        f'No target: none of the Mac tickets it is measured on has the sub-theme Gone under {FILEVAULT}.')
+    assert 'has the tag no such tag' in A.effect(mac, _action(tag='no_such_tag'), ranges)['text']
+    assert A.effect(mac, _action(), ranges)['verdict'] != 'no target'
+
+
 def test_an_action_after_which_tickets_fell_is_measured_as_fewer(mac):
     ranges = coverage(mac)
     a = _action()
@@ -159,6 +191,8 @@ def test_an_action_logged_on_a_focus_card_shows_on_the_card_and_in_the_log():
     assert [t for t in at.text_input if t.label == 'What was done'][i].value == ''
     # The status beside the line is saved when changed, without the table at the bottom.
     status = next(s for s in at.selectbox if s.key and s.key.startswith('fo_status_'))
+    # Its screen-reader name says whose status it is.
+    assert status.label == 'Status of Self Service item linked from the FileVault notice'
     assert status.value == 'done'
     status.select('in progress').run()
     assert not at.exception, [e.value for e in at.exception]

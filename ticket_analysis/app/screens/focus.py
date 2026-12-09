@@ -291,7 +291,9 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
                             + (f' ({state.md(who)})' if who else '') + '. ' + state.md(effect), width='stretch')
                 key = f'fo_status_{r["rank"]}_{a["id"]}'
                 st.session_state[key] = a['status']
-                st.selectbox('Status', list(A.STATUSES), key=key, label_visibility='collapsed', width=140,
+                # A collapsed label is still the screen reader's name: "Status" alone did not say whose.
+                st.selectbox(f'Status of {a["title"]}', list(A.STATUSES), key=key, label_visibility='collapsed',
+                             width=140,
                              on_change=_set_status, args=(a['id'], key, a['title']),
                              help='Saved to local/actions.yaml when changed.')
         # A horizontal container sizes each button to its label; equal columns cut the labels on a narrow pane.

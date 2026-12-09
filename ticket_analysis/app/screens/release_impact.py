@@ -160,6 +160,11 @@ def render():
         st.plotly_chart(fig, width='stretch')
         st.caption('The line breaks where days are left out: another release\'s rollout (marked) or days no '
                    'loaded file covers.')
+        # The chart's numbers as text: a screen reader gets nothing from the plot.
+        with st.expander('Daily data'):
+            in_window = set(ph['window'])
+            state.table(dd.assign(day=dd['day'].dt.date,
+                                  phase=[('rollout' if d.date() in in_window else '') for d in dd['day']]), ('day',))
 
     st.subheader('Change by theme')
     if not ph['window'] or not ph['baseline']:

@@ -11,8 +11,10 @@ Mac tickets moved over the same days, so a quiet holiday month does not read as 
 from __future__ import annotations
 
 import datetime as dt
+import getpass
 import math
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -23,6 +25,8 @@ from .. import PROJECT_DIR
 from ..labels import tag_name
 
 ACTIONS_FILE = Path(os.environ.get('TICKET_ANALYSIS_ACTIONS') or PROJECT_DIR / 'local' / 'actions.yaml')
+# Fields whose old and new values the history names; the free-text ones are named as changed, not quoted.
+TRACKED = ('theme', 'subtheme', 'tag', 'date', 'status', 'owner')
 STATUSES = ('planned', 'in progress', 'done', 'dropped')
 TEXT_FIELDS = ('title', 'owner', 'note')
 # Days right after go-live are left out: tickets already open, and Macs that have not picked the change up yet.
@@ -76,6 +80,40 @@ def normal(a: dict) -> dict:
             d = None
     out['date'] = d if isinstance(d, dt.date) else None
     out['id'] = a['id'] if isinstance(a.get('id'), int) else None
+    for k in ('logged', 'changed'):
+        out[k] = '' if a.get(k) is None else str(a.get(k))
+    return out
+
+
+def history_file() -> Path:
+    """Who changed what in the log and when, one line each, appended: the log itself keeps only the latest state,
+    so a status change or a deletion left no trace."""
+    return ACTIONS_FILE.with_name(ACTIONS_FILE.stem + '_history.log')
+
+
+def _ids_in_history() -> list[int]:
+    try:
+        text = history_file().read_text(encoding='utf-8')
+    except OSError:
+        return []
+    return [int(x) for x in re.findall(r': (?:added|changed|deleted) (\d+) \(', text)]
+
+
+def _changes(before: dict[int, dict], after: list[dict]) -> list[str]:
+    def name(a):
+        return f'{a["id"]} ({a["title"]})'
+    out = []
+    for a in after:
+        old = before.get(a['id'])
+        if old is None:
+            out.append(f'added {name(a)}')
+            continue
+        diff = [f'{k} {old[k] or "none"} to {a[k] or "none"}' for k in TRACKED if old[k] != a[k]]
+        diff += [f'{k} edited' for k in ('title', 'note') if old[k] != a[k]]
+        if diff:
+            out.append(f'changed {name(a)}: ' + ', '.join(str(x) for x in diff))
+    kept = {a['id'] for a in after}
+    out += [f'deleted {name(old)}' for i, old in before.items() if i not in kept]
     return out
 
 
@@ -104,14 +142,26 @@ def write(actions: list[dict]) -> list[dict]:
     for i, a in enumerate(actions, 1):
         if found := problems(a):
             raise ActionError(f'action {i} ({a["title"] or "untitled"}): ' + '; '.join(found))
-    top = max([a['id'] for a in actions if a['id']] or [0])
+    try:
+        before = {a['id']: a for a in read() if a['id']}
+    except ActionError:
+        before = {}
+    # Past every ID the history names too, so a deleted action's ID is not given to another.
+    top = max([a['id'] for a in actions if a['id']] + list(before) + _ids_in_history() or [0])
     for a in actions:
         if not a['id']:
             top += 1
             a['id'] = top
+    events = _changes(before, actions)
+    now = dt.datetime.now().isoformat(timespec='seconds')
+    for a in actions:
+        old = before.get(a['id'])
+        a['logged'] = (old or {}).get('logged') or a['logged'] or now
+        a['changed'] = now if old is None or any(f'changed {a["id"]} (' in e for e in events) else (
+            old.get('changed') or a['changed'] or a['logged'])
     rows = [{'id': a['id'], 'title': a['title'], 'theme': a['theme'], 'subtheme': a['subtheme'], 'tag': a['tag'],
-             'date': a['date'].isoformat(), 'status': a['status'], 'owner': a['owner'], 'note': a['note']}
-            for a in actions]
+             'date': a['date'].isoformat(), 'status': a['status'], 'owner': a['owner'], 'note': a['note'],
+             'logged': a['logged'], 'changed': a['changed']} for a in actions]
     ACTIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=ACTIONS_FILE.parent, prefix='.actions.', suffix='.tmp')
     try:
@@ -121,6 +171,16 @@ def write(actions: list[dict]) -> list[dict]:
     except OSError as e:
         Path(tmp).unlink(missing_ok=True)
         raise ActionError(f'{ACTIONS_FILE} cannot be written ({e})') from None
+    if events:
+        try:
+            user = getpass.getuser()
+        except (KeyError, OSError):
+            user = 'unknown user'
+        try:
+            with history_file().open('a', encoding='utf-8') as fh:
+                fh.writelines(f'{now} {user}: {e}\n' for e in events)
+        except OSError:
+            pass  # the log is written; its history is a record, not something the app reads back
     return actions
 
 
@@ -150,6 +210,19 @@ def targets(mac: pd.DataFrame, a: dict) -> pd.Series:
     return hit
 
 
+def missing_target(mac: pd.DataFrame, a: dict) -> str:
+    """The part of the action's target that no ticket in mac has, as text; '' when every part is found."""
+    if mac.empty:
+        return ''
+    if not (mac['theme'] == a['theme']).any():
+        return f'the theme {a["theme"]}'
+    if a['subtheme'] and not ((mac['theme'] == a['theme']) & (mac['subtheme'] == a['subtheme'])).any():
+        return f'the sub-theme {a["subtheme"]} under {a["theme"]}'
+    if a['tag'] and not mac['tags'].map(lambda ts: a['tag'] in ts).any():
+        return f'the tag {tag_name(a["tag"])}'
+    return ''
+
+
 def applies_to(a: dict, r: dict) -> bool:
     """The action concerns a Focus item: same theme, and its sub-theme when both name one."""
     return a['theme'] == r['theme'] and (not a['subtheme'] or not r['subtheme'] or a['subtheme'] == r['subtheme'])
@@ -162,9 +235,13 @@ def _covered(days: list[dt.date], ranges) -> list[dt.date]:
 def effect(mac_all: pd.DataFrame, a: dict, ranges) -> dict:
     """The action's measured effect on all loaded Mac tickets (sidebar filters applied, no window).
 
-    Keys: verdict ('not measured', 'too early', 'no data', 'fewer', 'more' or 'no clear change'), text (one
-    sentence for a reader), and for a measured action expected, observed, change and the days counted.
+    Keys: verdict ('no target', 'not measured', 'too early', 'no data', 'fewer', 'more' or 'no clear change'),
+    text (one sentence for a reader), and for a measured action expected, observed, change and the days counted.
     """
+    if gone := missing_target(mac_all, a):
+        # Otherwise a theme renamed in the rules read as a theme that went quiet: "0 tickets before go-live".
+        return {'verdict': 'no target', 'text': f'No target: none of the Mac tickets it is measured on has {gone}. '
+                                                'If the rules renamed it, log the action again under the new name.'}
     if a['status'] != 'done' or a['date'] is None:
         return {'verdict': 'not measured', 'text': 'Not measured: the effect is measured once the status is done.'}
     live = a['date']

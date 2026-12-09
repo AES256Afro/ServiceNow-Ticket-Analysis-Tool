@@ -695,13 +695,13 @@ def test_each_item_says_where_it_stood_and_the_items_that_left_are_named(ranked_
     assert by_theme['macOS updates & compliance'].startswith('Up from rank 7 in the list 30 days earlier')
     assert by_theme['Microsoft 365 apps on Mac'].startswith('Same rank in the list 30 days earlier')
     assert by_theme['Printing (Mac side)'].startswith('New on the list: rank 11 in the list 30 days earlier')
-    assert left == ['Account lockout & password reset: rank 8 in the list 30 days earlier, rank 11 now.']
+    assert left == ['Account lockout & password reset, rank 8 in the list 30 days earlier, rank 11 now.']
     # An item too small to rank then, and one too small to rank now.
     small = before[before['theme'] == 'Printing (Mac side)'].index
     lines, left = F.compare(p.head(10), p.head(9), before.drop(index=small), 30)
     assert by_theme.keys() == {k[0] for k in lines}
     assert lines[('Printing (Mac side)', '')] == 'New: fewer than 5 tickets then, so not ranked in the list 30 days earlier.'
-    assert left == ['Account lockout & password reset: rank 8 in the list 30 days earlier, fewer than 5 tickets '
+    assert left == ['Account lockout & password reset, rank 8 in the list 30 days earlier, fewer than 5 tickets '
                     'now, so not ranked.']
 
 
@@ -710,8 +710,8 @@ def test_every_export_carries_the_comparison(analyzed, package_rules):
     ctx = ExportContext.build(out, info, package_rules, *WINDOW, compare_days=30)
     doc = findings_report(ctx)
     assert ('Compared with the list 30 days earlier (2031-06-05 to 2031-12-01):\n\n'
-            '- 1. Microsoft 365 apps on Mac: Same rank in the list 30 days earlier') in doc
-    assert ('- No longer on the list: Account lockout & password reset: rank 8 in the list 30 days earlier, '
+            '- 1. Microsoft 365 apps on Mac · Same rank in the list 30 days earlier') in doc
+    assert ('- No longer on the list: Account lockout & password reset, rank 8 in the list 30 days earlier, '
             'rank 11 now.\n') in doc
     html = build_snapshot(ctx)
     assert '<p><b>Compared with the list 30 days earlier (2031-06-05 to 2031-12-01)</b></p>' in html
@@ -722,6 +722,16 @@ def test_every_export_carries_the_comparison(analyzed, package_rules):
     plain = ExportContext.build(out, info, package_rules, *WINDOW)
     assert 'Compared with' not in findings_report(plain) + build_snapshot(plain)
     assert 'Since 30 days earlier' not in pd.read_excel(io.BytesIO(build_workbook(plain)), sheet_name='Focus')
+
+
+def test_a_sub_theme_report_compared_with_last_month_passes_the_export_check(analyzed, package_rules):
+    # "Forgot password: New on the list" read as a disclosed password, so every sub-theme findings report and
+    # snapshot was refused once the comparison was on by default.
+    out, info = analyzed
+    ctx = ExportContext.build(out, info, package_rules, *WINDOW, focus_by='subtheme', compare_days=30)
+    doc = findings_report(ctx)
+    assert 'Forgot password · New on the list' in doc
+    assert 'Forgot password · New on the list' in build_snapshot(ctx)
 
 
 def test_cli_compares_with_an_earlier_list(tmp_path):

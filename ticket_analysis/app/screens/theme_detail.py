@@ -113,6 +113,12 @@ def render():
     start, end = st.session_state['window']
     tr2 = M.trend(t, freq, start=start, end=end, ranges=state.coverage())
     st.plotly_chart(charts.trend(tr2, freq), width='stretch')
+    # The chart's numbers as text: a screen reader gets nothing from the plot.
+    with st.expander(f'{freq.capitalize()}ly data'):
+        tt = tr2.assign(**{freq: tr2[freq].dt.date})
+        if 'partial' in tt:
+            tt['partial'] = tt['partial'].map({True: 'partial', False: ''})
+        state.table(tt, (freq,))
 
     k1, k2 = st.columns(2, gap='large')
     with k1:

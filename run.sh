@@ -5,6 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 APP=ticket_analysis/app/streamlit_app.py
+# Without this, a first run before setup.sh, or after setup.sh --core, stopped on "No such file or directory".
+if [ ! -x .venv/bin/streamlit ]; then
+  if [ -x .venv/bin/python ]; then
+    echo "Streamlit is not installed in .venv (setup.sh --core leaves it out): run ./setup.sh for the app." >&2
+  else
+    echo "No .venv here yet: run ./setup.sh first, then ./run.sh." >&2
+  fi
+  exit 1
+fi
 if [ "$#" -gt 0 ]; then
   exec .venv/bin/streamlit run "$APP" --server.address 127.0.0.1 "$@"
 fi

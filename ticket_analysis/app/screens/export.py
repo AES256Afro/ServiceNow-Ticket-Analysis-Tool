@@ -91,7 +91,8 @@ def render():
                     st.session_state['findings'] = findings_report(ctx)
                 st.session_state['findings_sig'] = sig
                 # Next month's Focus compares with this list without this month's export loaded.
-                settings.keep_list(ctx.kept_entry())
+                if not settings.keep_list(ctx.kept_entry()):
+                    st.warning(state.md(settings.not_kept('The ranked list for next month\'s comparison')))
                 state.keep_report_filters()
             except SnapshotPrivacyError as err:
                 st.session_state.pop('findings', None)
@@ -185,8 +186,9 @@ def _save_form(files: dict[str, str | bytes], names: dict, end) -> None:
         except OSError as err:
             st.error(f'Not saved: {err}')
         else:
-            settings.update(reports_dir=str(root), save_workbook=book)
             st.success(f'Wrote {len(wrote)} files to {dest}.')
+            if not settings.update(reports_dir=str(root), save_workbook=book):
+                st.warning(state.md(settings.not_kept('The reports folder for next time')))
 
 
 def bundle(files: dict, names: dict) -> bytes:

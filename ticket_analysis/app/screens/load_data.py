@@ -8,6 +8,7 @@ import streamlit as st
 from ... import DEFAULT_RULES_DIR
 from ... import example_notice as EX
 from ... import settings
+from ...pipeline.load import REQUIRED_COLUMNS
 from ...pipeline.rules import RulesError, load_rules
 from .. import state
 from . import rule_tuning
@@ -40,7 +41,9 @@ def _show_report(rep, info=None):
 
 
 GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to try the tool.\n'
-         '2. Check the validation summary: analysis is blocked if a required column is missing.\n'
+         '2. Check the validation summary: analysis is blocked if a required column is missing. The export needs '
+         'these columns in the ServiceNow list view before it is exported: ' + ', '.join(REQUIRED_COLUMNS)
+         + '. Asset holds the asset ID and model, as "MAC-000123 - Standard Laptop (macOS)".\n'
          '3. Use the sidebar filters (window, site, group, model, platform, tag) on the other screens.\n'
          '4. **Focus** lists the themes or sub-themes to work on first, why each ranks there, and suggested actions.\n'
          '5. **Overview** ranks themes; click any bar or point to open the tickets behind it.\n'
@@ -93,11 +96,13 @@ def _use_rules_folder(d: Path, dropped: list[str], same: bool) -> None:
         st.error(str(e))
         return
     # Kept for the next session too: an organization's own rules would otherwise need choosing on every visit.
-    settings.update(rules_dir=str(d.resolve()))
+    kept = settings.update(rules_dir=str(d.resolve()))
     st.session_state['ld_flash'] = (f'Loaded rules version {state.md(st.session_state["rules"].version)} from `{d}`'
                                     + ('; loaded data was classified again.' if state.data() is not None else '.')
                                     + (f' The draft changes to {", ".join(dropped)} were discarded.' if dropped
-                                       else ''))
+                                       else '')
+                                    + ('' if kept else ' ' + state.md(settings.not_kept(
+                                        'This rules folder, for the next session,'))))
     # The sidebar was drawn before this screen and still names the old rules version.
     st.rerun()
 
@@ -240,7 +245,10 @@ def render():
         st.stop()
     st.info(f'Rules version **{state.md(rules.version)}** will be applied (from `{rules.source}`).')
 
-    ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True)
+    # Named here too: a first-time user otherwise learns the columns from a refused upload.
+    ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True,
+                           help=f'The first sheet, one row per incident, with these {len(REQUIRED_COLUMNS)} columns: '
+                                + ', '.join(REQUIRED_COLUMNS) + '. Other columns are ignored.')
     row = st.container(horizontal=True)
     # With last files kept, the monthly step is adding this month's export to them: it comes first, as the primary
     # button with a shortcut, and the bundled export, a first-visit thing, last and plain.

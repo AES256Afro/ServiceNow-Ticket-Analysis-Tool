@@ -20,6 +20,11 @@ synthetic (fictional year 2031). Real ticket exports never go in this repository
 ```
 
 On the Load data screen, drop one or more `.xlsx` exports or click **Load the bundled synthetic export**.
+An export is the first sheet of a ServiceNow incident list, one row per incident, with these 17 columns (add
+them to the list view before exporting; other columns are ignored): Asset, Number, Created, Location, Short
+description, Description, State, State reason, Additional comments, Work notes, Category, Category 3,
+Assignment Group, Close notes, Time to first escalation, Reassignment count, Reopen count. Asset holds the
+asset ID and the model, as `MAC-000123 - Standard Laptop (macOS)`.
 `run.sh` opens the app in the browser once it answers; when it is already running, it only opens it. With
 arguments (another port, say) it starts Streamlit as given and opens nothing.
 
@@ -50,7 +55,7 @@ leaves out the workbook, which lists asset IDs. The files are named as the Expor
 ranks sub-themes, `_top<N>` when it lists other than 10, and the filter values when there are any. The export commands use the rules
 folder last chosen in the app (kept in `local/settings.json`) unless `--rules` names another, and say on stderr
 which rules and window they used. An output that cannot be written is refused before the export is loaded.
-`--export` takes files or folders (each folder's `.xlsx` files); `--last-files` adds the files the app loaded
+`--export` takes files or folders (each folder's `.xlsx` files), in `check` too; `--last-files` adds the files the app loaded
 last, so `--last-files --export december.xlsx` is the app's Add to the last files. `--out -` writes the findings
 report, snapshot or methodology note to standard output. Warnings go to stderr as `warning:` lines; the overlap
 of two monthly exports, which is expected, is a `note:` line.
@@ -81,6 +86,14 @@ window (within a week, same level and filters) stands in: building `findings` or
 Export, keeps the ranked list (theme and sub-theme names, ticket counts and scores) in `local/settings.json`, the last 12 of them. Lists
 built with example rules on real data are not kept.
 
+Exit status: 0 when the command did its work, 1 when `check` ran and a threshold or a pinned count failed, 2
+when the command could not run (a bad option, an unreadable export or rules folder, nothing to analyse).
+`--version` prints the tool's version. Three environment variables move what the tool keeps on this machine:
+`TICKET_ANALYSIS_SETTINGS` (default `local/settings.json`: the app's last view, rules folder, reports folder,
+kept lists and rule draft), `TICKET_ANALYSIS_ACTIONS` (default `local/actions.yaml`, the action log, with its
+history beside it) and `TICKET_ANALYSIS_CACHE` (default `.cache/`: cached runs with full ticket text, the last
+files and the Spot-check marks, in a folder only this account can read).
+
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
 but never one of the command's inputs (an export, the truth or expected file), and they never write
@@ -103,7 +116,11 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 | Rule tuning | Edit keyword rules in a table (with the tickets each rule decides now) or any file as raw YAML, preview how many tickets move and between which themes (a move lists all its tickets, which open in the explorer), the tickets each keyword rule decides (**Open**), and for a playbook edit which Focus items each new play shows on, then save as a new version or load an earlier one into the draft. Applying the table rewrites only the `keyword_rules` list, so the file's comments stay. Text typed and not applied is named above the tabs, and Save asks before dropping it. A draft not saved comes back in the next session (kept in `local/`). Spot-check mode for accuracy on real data, over one sample or every sample marked, for all themes or one; mark the wrong ones, then **Mark the unmarked ones right**; the ones marked wrong open in the explorer; marks are kept in `.cache` and count whenever the ticket is loaded with the same short description, theme and sub-theme it was judged with, next month's export included, and each theme's result shows on its Focus card and in the findings report, snapshot and workbook built in the app. **Coverage** shows where the rules give no specific answer, for every loaded Mac ticket classified with the draft (window and filters not applied): how many Category 3 placed, how many a keyword rule placed, how many matched no rule, and per theme how many end in its catch-all sub-theme (the `'.*'` rule, or Unspecified). For one of those groups it lists the one- to three-word phrases that 5 or more short descriptions share (personal data replaced). A phrase opens its tickets and can be added to the draft as a keyword rule (last in `themes.yaml`) or a sub-theme (before the catch-all); the file's comments stay. |
 | Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note; **Build all** (Alt+B) builds them and offers the four in one zip right under it (internal: the workbook lists asset IDs), the three to share in another zip, and **Save to a folder**, which writes the four, or the three without the workbook, into `<reports folder>/<YYYY-MM>` (default `reports/` in the project, git-ignored; the folder chosen is kept; a blank or relative path is refused). It names the output that failed. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
 
-Keyboard shortcuts: Alt+A adds this month's export, Alt+O reopens the last files, Alt+B builds every export, Alt+K and Alt+Y apply the keyword table and raw YAML to the draft, Alt+S saves the rules, Alt+M marks a Spot-check sample's unmarked tickets right, Alt+Up and Alt+Down step through the explorer's tickets and Alt+X clears the filter set by a click on another screen. Alt is Option on a Mac. The page address carries the theme on Theme detail, the open ticket in the explorer and the release on Release impact (`?theme=Backup`), so a refresh or a link sent to a colleague opens the same one once the files are loaded.
+Keyboard shortcuts: Alt+A adds this month's export, Alt+O reopens the last files, Alt+B builds every export, Alt+K and Alt+Y apply the keyword table and raw YAML to the draft, Alt+S saves the rules, Alt+M marks a Spot-check sample's unmarked tickets right, Alt+Up and Alt+Down step through the explorer's tickets and Alt+X clears the filter set by a click on another screen. Alt is Option on a Mac. With a screen reader: every chart has its numbers in a table below it (the
+expanders named Weekly data, Daily data and so on), and the Status boxes on Focus and the marks on Spot-check
+are named after their action or ticket. Buttons repeated on each Focus card (Open, Spot-check, Log action) read
+the same: Streamlit gives a button no name other than its label, so the card's heading just above says which
+item it acts on. The page address carries the theme on Theme detail, the open ticket in the explorer and the release on Release impact (`?theme=Backup`), so a refresh or a link sent to a colleague opens the same one once the files are loaded.
 
 The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen except Rule
 tuning, whose previews, spot-checks and coverage counts use all loaded tickets (its Focus suggestions preview ranks as Focus does,
@@ -182,6 +199,9 @@ compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
 
 **Log action** on a Focus card records what was done (title, the day it went live, status, owner, note) in
 `local/actions.yaml` on this machine (git ignores `local/`; `TICKET_ANALYSIS_ACTIONS` names another file).
+Each change (an action added, a field changed, an action deleted) is appended with the time and the account to
+`local/actions_history.log` beside it, and an ID is never given out twice. An action whose theme, sub-theme or
+tag no loaded Mac ticket has (renamed in the rules, say) says so instead of being measured on no tickets.
 The card then shows the action, and "Actions logged" under the list holds every action, where status, owner,
 dates and notes can be changed, with how many Mac tickets in the window the actions target. Once an action's
 status is done, its effect is measured on all loaded Mac tickets (the window does not apply; the sidebar filters do): the target's tickets per

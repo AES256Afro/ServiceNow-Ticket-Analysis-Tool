@@ -565,7 +565,9 @@ def comparison_lines(listed: pd.DataFrame, changes: tuple[str, dict, list[str]],
     name = name or f'the list {days} days earlier'
     if not lines:
         return f'Not compared with {name}', [when]
-    out = [f'{r["rank"]}. {item(r)}: {lines[(r["theme"], r["subtheme"] or "")]}' for r in listed.to_dict('records')]
+    # No colon after the name: "Forgot password: New on the list" reads to the export check as a disclosed password,
+    # and the check refused every sub-theme report once the comparison was on by default.
+    out = [f'{r["rank"]}. {item(r)} · {lines[(r["theme"], r["subtheme"] or "")]}' for r in listed.to_dict('records')]
     return f'Compared with {name} ({when})', out + [f'No longer on the list: {x}' for x in left]
 
 
@@ -595,7 +597,7 @@ def compare(listed: pd.DataFrame, ranked_now: pd.DataFrame, before: pd.DataFrame
                          f'Down from rank {o["rank"]} {when} {was}.' if o['rank'] < r['rank'] else
                          f'Same rank {when} {was}.')
     now = {key(r): r['rank'] for r in ranked_now.to_dict('records')}
-    left = [f'{item(o)}: rank {o["rank"]} {when}, '
+    left = [f'{item(o)}, rank {o["rank"]} {when}, '
             + (f'rank {now[key(o)]} now.' if key(o) in now else f'fewer than {MIN_TICKETS} tickets now, so not ranked.')
             for o in before.head(top).to_dict('records') if key(o) not in lines]
     return lines, left

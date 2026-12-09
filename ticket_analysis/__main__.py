@@ -31,7 +31,14 @@ def _load(args):
     from .pipeline.load import load_exports
     from .pipeline.rules import load_rules
     from .pipeline.run import analyze
-    rules = load_rules(args.rules)
+    try:
+        rules = load_rules(args.rules)
+    except RulesError as e:
+        if getattr(args, 'rules_from_app', False):
+            # Nothing on the command line named this folder, so the error alone did not say where it came from.
+            raise RulesError(f'rules folder {args.rules} (last chosen in the app; --rules picks another): '
+                             f'{e}') from None
+        raise
     df, rep = load_exports(args.export)
     for w in rep.warnings():
         print('warning:', w, file=sys.stderr)
@@ -182,7 +189,12 @@ def _sources(a) -> list | str:
         else:
             out.append(e)
     if getattr(a, 'last_files', False):
-        from .app import state
+        try:
+            from .app import state
+        except ImportError:
+            # A core install (setup.sh --core) has no app, so it has no files the app kept either.
+            return ('--last-files reads the files the app loaded last, and this install has no app (Streamlit is '
+                    'not installed): give --export with the files instead')
         last = state.last_files()
         if not last:
             return ('--last-files: the app keeps no last files (load files in the app first, or "Clear cached data" '
@@ -251,7 +263,17 @@ TOP_RANGE = (1, 50)
 def _main(argv=None):
     # Only the Focus constants; every export command loads pandas anyway.
     from .pipeline import focus as F
-    ap = argparse.ArgumentParser(prog='python -m ticket_analysis')
+    from . import __version__
+    ap = argparse.ArgumentParser(
+        prog='python -m ticket_analysis',
+        description='Rank recurring Mac incident themes in ServiceNow exports and write the reports the app '
+                    'writes. Each command has its own --help.',
+        epilog='Exit status: 0 done (check: every threshold passed); 1 check ran and a threshold or pinned count '
+               'failed; 2 the command could not run (bad option, unreadable file or rules, nothing to analyse). '
+               'Files on this machine: local/settings.json (TICKET_ANALYSIS_SETTINGS) holds what the app last set, '
+               'local/actions.yaml (TICKET_ANALYSIS_ACTIONS) the action log, .cache/ (TICKET_ANALYSIS_CACHE) '
+               'the app\'s cached runs.')
+    ap.add_argument('--version', action='version', version=f'%(prog)s {__version__}')
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     c = sub.add_parser('check', help='score the pipeline against synthetic ground truth, or compare its counts '
@@ -351,8 +373,15 @@ def _main(argv=None):
         pinned = pinned_counts(a.expected)
         if a.rules is None:
             a.rules = str(DEFAULT_RULES_DIR if pinned is not None else PROJECT_DIR / 'rules_example')
+        # A folder as the export commands take it: the onsite check runs on the month's folder of exports too.
+        sources = _sources(a)
+        if isinstance(sources, str):
+            print(f'error: {sources}', file=sys.stderr)
+            return 2
+        a.export = sources
     elif a.cmd in OUTPUTS or a.cmd == 'all':
         # The app's choice, so the monthly CLI run classifies with the rules the app shows.
+        a.rules_from_app = not a.rules and settings.rules_dir() is not None
         a.rules = str(settings.folder(a.rules) if a.rules else settings.rules_dir() or DEFAULT_RULES_DIR)
         sources = _sources(a)
         if isinstance(sources, str):
@@ -432,6 +461,7 @@ def _main(argv=None):
     covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
     # As in the app, --last-days ends on the last day of all loaded data, not of the filtered tickets.
     last = dt.date.fromisoformat(a.end) if a.end else out['Created'].max().date()
+    first = out['Created'].min().date()
     # The window and release baselines are applied by ExportContext, which needs the tickets before the window.
     out = apply_filters(out, a.filters)
     if out.empty:
@@ -439,7 +469,9 @@ def _main(argv=None):
         return 2
     start = a.start
     if a.last_days:
-        start = (last - dt.timedelta(days=a.last_days - 1)).isoformat()
+        # Not before the first loaded day, as in the app (state.set_window_days): a December export run with the
+        # 180-day default was headed "2031-07-05 to 2031-12-31 (180 days)" and named that way.
+        start = max(first, last - dt.timedelta(days=a.last_days - 1)).isoformat()
     elif getattr(a, 'window_preset', None) == 'month':
         month = M.last_full_month(out['Created'].min().date(), last)
         if month:
@@ -497,7 +529,8 @@ def _main(argv=None):
         print(f'wrote {target}')
     if a.cmd in ('findings', 'all'):
         # As the Export screen does: next month's comparison can use this list without this export loaded.
-        settings.keep_list(ctx.kept_entry())
+        if not settings.keep_list(ctx.kept_entry()):
+            print('warning: ' + settings.not_kept('The ranked list for next month\'s comparison'), file=sys.stderr)
     print(f'rules {ctx.rules.version} from {a.rules}; window {ctx.start} to {ctx.end}', file=sys.stderr)
     return 0
 
