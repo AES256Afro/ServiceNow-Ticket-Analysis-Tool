@@ -576,9 +576,9 @@ def save_rules(texts: dict[str, str], dest: str | Path, new_version: str, note: 
         failed = _restore(dest, backup, changed, old_log, remove_backup=made_archive or bool(backup and not archive))
         if failed:
             # The archive holds the old rule files; the old changelog was only kept in memory.
-            files = [n for n in failed if n != 'changelog.yaml']
+            rule_files = [n for n in failed if n != 'changelog.yaml']
             kept = f' (copies of the old ones are in {backup})' if backup else ''
-            left = '; '.join(([f'{", ".join(files)} could not be put back{kept}'] if files else [])
+            left = '; '.join(([f'{", ".join(rule_files)} could not be put back{kept}'] if rule_files else [])
                              + ([f'changelog.yaml could not be put back and lists version {new_version}, which was '
                                  'not saved'] if 'changelog.yaml' in failed else []))
         else:
@@ -648,8 +648,9 @@ def _restore(dest: Path, backup: Path | None, changed: list[str], old_log: str |
         except OSError:
             failed.append(name)
     # Only a folder this save made: a history folder that already existed belongs to another save. Kept when a
-    # file could not be put back, since it then holds the only copy of the old one.
-    if remove_backup and backup and backup.exists() and not failed:
+    # rule file could not be put back, since it then holds the only copy of the old one; the old changelog was
+    # never in it, and a history folder left at the current version would refuse the next save.
+    if remove_backup and backup and backup.exists() and not [n for n in failed if n != 'changelog.yaml']:
         shutil.rmtree(backup, ignore_errors=True)
     return failed
 

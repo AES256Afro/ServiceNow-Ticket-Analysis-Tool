@@ -242,7 +242,8 @@ def build_snapshot(ctx: ExportContext) -> str:
 
     focus_items = ''.join(_focus_item(r, bool(ctx.rules.playbook)) for r in ctx.focus().to_dict('records'))
     focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])} '
-             f'{esc(meth["focus_suggestions"])} {esc(F.REFERENCE_NOTE)}</p>' if focus_items
+             f'{esc(meth["focus_suggestions"])}{" " + esc(F.REFERENCE_NOTE) if ctx.rules.playbook else ""}</p>'
+             if focus_items
              else f'<p class="muted">{esc(F.nothing_ranked(ctx.focus_by))}</p>')
 
     rel_detail = []

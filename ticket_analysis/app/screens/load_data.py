@@ -37,11 +37,11 @@ def _show_report(rep, info=None):
 
 GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to try the tool.\n'
          '2. Check the validation summary: analysis is blocked if a required column is missing.\n'
-         '3. Use the sidebar filters (window, site, group, model, platform, tag) on any screen.\n'
+         '3. Use the sidebar filters (window, site, group, model, platform, tag) on the other screens.\n'
          '4. **Focus** lists the problems to work on first, why each ranks there, and suggested actions.\n'
          '5. **Overview** ranks themes; click any bar or point to open the tickets behind it.\n'
          '6. **Rule tuning** changes the classification and the suggestions without code; **Export** writes the '
-         'workbook, the aggregates-only snapshot and the methodology note.')
+         'findings report, the workbook, the aggregates-only snapshot and the methodology note.')
 
 
 def render():
@@ -111,11 +111,6 @@ def render():
             state.forget_data()
             st.session_state['ld_failed_report'] = rep
             st.rerun()
-        # Other files start unfiltered, even where a filtered site or model is in both: a filter set for one
-        # export would quietly hide tickets in the next. Compared by content: every ServiceNow list export of
-        # incidents is called incident.xlsx, so next month's file has last month's name.
-        if [EX.sha256(d) for _, d in files] != st.session_state.get('file_hashes'):
-            state.reset_filters()
         state.set_data(df, info, rep, files)
         state.remember_files(files)
         st.rerun()
@@ -125,7 +120,8 @@ def render():
         _show_report(st.session_state['report'], st.session_state['info'])
         s, e = st.session_state['window']
         st.write(f'Analysis window: **{s} to {e}** (default: the last {state.DEFAULT_WINDOW_DAYS} days of data). '
-                 'Change it in the sidebar. Release impact always uses all loaded data, because baselines '
+                 'Change it in the sidebar of any other screen. Release impact always uses all loaded data, '
+                 'because baselines '
                  'reach back before the window.')
         go_focus, go_overview, _ = st.columns([1, 1, 3])
         if go_focus.button('Go to Focus', type='primary', help='The problems to work on first, with suggested actions.'):

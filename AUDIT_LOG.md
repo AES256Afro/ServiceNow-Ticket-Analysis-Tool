@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 93
+Current category / sweep: bugs 86
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -247,6 +247,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 84 | 6 | 6 | 0 | no |
 | 2 | code quality | 92 | 11 | 11 | 0 | no |
 | 2 | bugs | 85 | 3 | 3 | 0 | no |
+| 2 | code quality | 93 | 14 | 14 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1635,6 +1636,24 @@ Review of the bugs 61 narrowing for holes it opened.
 - Not changed: docs/HANDOFF.md says the same seed produces the same file (the data is the same, the xlsx bytes are not), and the generator writes the planted surges even for --rows below 57. Both are kit files, left as shipped
 - Checked clean: the code quality 92 changes in every caller (Focus screen caption and expander, Export screen, findings singular and empty cases, snapshot heading, methodology level, workbook action and check columns with an empty Focus list, Follow-up table, _restore on the normal failed-save path, _default_date, Spot-check escaping); Load data upload, rules folder switching, every screen across two loads, built exports dropped on reload, custom release date across loads, failed load and Reopen last files; the app cache key, prune and private reads; CLI missing and folder inputs, --last-days 0, --top 51 and " 5", windows outside the data or weekend-only, input-overwrite guards, duplicate export, no releases, convert-rules with a missing or wrong-schema source
 - 1,066 tests pass (full run plus test_rules.py after one wording fix); check PASS; lint clean
+
+### S2 code quality #93
+- A rollback that could restore every rule file but not changelog.yaml kept the history archive it made, so the next save was refused ("history already holds a version named v1"). The archive is kept only when a rule file could not be put back, since only then does it hold the only copy; the changelog was never in it. Test extended: the archive is gone and a v3 save works (fails on the old code)
+- The Focus screen explained plays ("Each problem shows the first 3 actions ...") and the references note right under its no-playbook notice. focus.suggestions_note(playbook) is the one sentence for the screen and every export (it also fixes "the 1 plays"); the references note is shown only with a playbook, on the screen, in the findings report and the snapshot. Tests added (fail on the old code)
+- The findings report read "- Suggestions: Suggestions come from ..."; the bullet is the sentence itself
+- Load data hashed the files and set_data hashed them again; the filter reset moved into state.set_data, which already makes the hashes, so "hashed once per load" holds and reanalyze keeps filters by construction
+- streamlit_app.py: removed the comment that filters stay drawn because an undrawn widget loses its value (they are not drawn on Load data, and f_ copies keep the values since 615fb4a)
+- Load data text: the filters are on the other screens, the window is changed in the sidebar of any other screen, and Export writes the findings report too
+- Clear cached data no longer discards an unsaved Rule tuning draft (rule text, not ticket data); the never-set 'spot' key is gone
+- state.coverage's comment gave a cause the cache key rules out; it says why the report's ranges are preferred. A comment about the repeat lookback that sat above ESCALATED_HELP is gone (REPEAT_DEFINITION states it)
+- run.py: ignore patterns are removed before the theme, sub-theme and mobile theme rules, not "before any rule"; platform, device type and tags read the text as written. The methodology note says the same, and classify_themes no longer claims rule previews rerun it
+- Methodology note: the release window reads "set per release in releases.yaml" instead of "(per release (releases.yaml))", and step 3 says a ticket no sub-theme rule matches gets Unspecified
+- labels.py: dropped the dead theme_basis_count; added labels for the Rule tuning tag table and the Release impact phase table; Theme detail's tag table no longer shows a group column reading "All"
+- Tests: the CLI checks from bugs 85 moved to test_cli_reports_operator_errors_without_traceback; the filter reset test is named for both cases; the Focus screen without a playbook has a test
+- convert-rules says "rules folder is a file, not a folder" for a --from file, as load_rules does. Test added
+- README: the window options and --focus-by apply to methodology too; charts.py docstring no longer claims labels on every mark
+- Checked clean: CLI _date and the check --json guard; findings title for 0, 1 and many and the day count; Export screen "ranks up to"; NO_PLAYBOOK once per export and NO_PLAY kept for an empty playbook; session keys set and read; example_notice.py; the classifiers; RunInfo source-file fallback; CLI help against README; TOP_RANGE against the Focus screen; the findings report's long column headers (the app shortened its own on purpose)
+- 1,068 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

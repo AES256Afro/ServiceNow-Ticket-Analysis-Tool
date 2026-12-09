@@ -63,8 +63,10 @@ def render():
                 'ticket_analysis/rules/playbook.yaml.')
     with st.expander('How problems are ranked and where suggestions come from'):
         st.write(F.SCORE_NOTE)
-        st.write(F.PLAYS_NOTE + ' Edit or add plays in Rule tuning; they are versioned with the other rule files.')
-        st.write(F.REFERENCE_NOTE)
+        if rules.playbook:
+            st.write(F.suggestions_note(rules.playbook) + ' Edit or add plays in Rule tuning; they are versioned '
+                     'with the other rule files.')
+            st.write(F.REFERENCE_NOTE)
     for r in shown.to_dict('records'):
         _card(r, bool(rules.playbook))
     with st.expander(f'All {len(p)} ranked {F.level_noun(by, len(p))}' if len(p) > 1

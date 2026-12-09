@@ -122,7 +122,8 @@ def version_as_written(path: Path) -> str:
 
 def load(src: Path) -> dict:
     if not src.is_dir():
-        raise ConversionError(f'rules folder not found: {src}')
+        raise ConversionError(f'rules folder is a file, not a folder: {src}' if src.exists()
+                              else f'rules folder not found: {src}')
     docs = {}
     for name in REQUIRED_FILES:
         f = src / f'{name}.yaml'

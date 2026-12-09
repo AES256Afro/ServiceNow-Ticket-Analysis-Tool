@@ -241,7 +241,7 @@ class ExportContext:
             'template_lines': self.info.template_lines,
             'cleaned_fields': field_list(self.rules.themes['template_cleaning']['applies_to']),
             'release_baseline_days': self.baseline_days,
-            'release_window_days': self.window_days or 'per release (releases.yaml)',
+            'release_window_days': self.window_days or 'set per release in releases.yaml',
             'release_after_days': self.baseline_days if self.after_days is None else self.after_days,
             # Every gap between the loaded files, inside the analysis window or not: release phases read
             # all loaded data, so a gap before the window can still shorten a baseline.
@@ -249,9 +249,7 @@ class ExportContext:
             'repeat_30d': M.REPEAT_DEFINITION,
             'focus_level': F.LEVEL_NOUNS[self.focus_by][1],
             'focus_score': F.SCORE_NOTE,
-            # Without playbook.yaml nothing was matched; "no play matches" on every item would say otherwise.
-            'focus_suggestions': (f'Suggestions come from the {len(self.rules.playbook.get("plays") or [])} plays in '
-                                  f'playbook.yaml. {F.PLAYS_NOTE}' if self.rules.playbook else F.NO_PLAYBOOK),
+            'focus_suggestions': F.suggestions_note(self.rules.playbook),
             'filters': self.filters or ['none'],
             'generated': self.generated,
         }

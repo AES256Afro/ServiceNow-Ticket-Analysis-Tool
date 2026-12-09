@@ -221,6 +221,14 @@ def nothing_ranked(by: str) -> str:
     return f'No Mac {LEVEL_NOUNS[by][1]} have at least {MIN_TICKETS} tickets in the window, so nothing is ranked.'
 
 
+def suggestions_note(playbook: dict | None) -> str:
+    """Where suggestions come from: the playbook's plays, or the plain fact that there is no playbook."""
+    if not playbook:
+        return NO_PLAYBOOK
+    n = len(playbook.get('plays') or [])
+    return f'Suggestions come from the {n} play{"" if n == 1 else "s"} in playbook.yaml. {PLAYS_NOTE}'
+
+
 def signed_pct(x: float | None) -> str:
     """A growth figure as +40% or -12%; blank when there is none."""
     return '' if x is None else f'{x:+.0%}'

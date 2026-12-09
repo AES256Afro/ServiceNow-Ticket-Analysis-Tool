@@ -16,8 +16,11 @@ LABELS = {
     'basis': 'Basis', 'snippet': 'Snippet', 'ticket': 'Ticket', 'week': 'Week', 'current': 'Current',
     'draft': 'Draft', 'change': 'Change', 'new basis': 'New basis', 'tickets_per_asset': 'Tickets per asset',
     'assets': 'Assets', 'partial': 'Partial period', 'pct_change': 'Change %', 'release': 'Release',
-    'month': 'Month', 'device': 'Device', 'measure': 'Measure', 'value': 'Value', 'theme_basis_count': 'Tickets',
+    'month': 'Month', 'device': 'Device', 'measure': 'Measure', 'value': 'Value',
     'score': 'Score', 'top_tag': 'Top tag', 'release_excess': 'Release excess',
+    'tickets gaining': 'Tickets gaining', 'tickets losing': 'Tickets losing', 'phase': 'Phase',
+    'first day': 'First day', 'last day': 'Last day', 'business days': 'Business days',
+    'tickets per business day': 'Tickets per business day',
 }
 PERCENT = {'share': 'Share', 'escalation_rate': 'Escalated', 'repeat_share': 'Repeat 30d', 'reopen_rate': 'Reopened',
            'low_info_share': 'Low-info', 'rate': 'Rate', 'growth': 'Change 28d', 'top_tag_rate': 'Top tag share'}

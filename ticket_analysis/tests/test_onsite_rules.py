@@ -435,6 +435,8 @@ def test_conversion_refuses_rules_already_in_this_schema_and_missing_files(tmp_p
         convert_folder(src, tmp_path / 'out')
     with pytest.raises(ConversionError, match='rules folder not found'):
         convert_folder(tmp_path / 'nowhere', tmp_path / 'out')
+    with pytest.raises(ConversionError, match='rules folder is a file, not a folder'):
+        convert_folder(src / 'themes.yaml', tmp_path / 'out')
 
 
 def test_conversion_never_overwrites_without_being_told(tmp_path):

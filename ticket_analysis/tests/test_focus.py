@@ -236,6 +236,26 @@ def test_exports_say_once_that_there_is_no_playbook(analyzed, package_rules):
     ctx = ExportContext.build(out, info, rules_from_texts(texts))
     for doc in (build_snapshot(ctx), findings_report(ctx), methodology_note(ctx)):
         assert doc.count(F.NO_PLAYBOOK) == 1 and F.NO_PLAY not in doc and 'plays in playbook.yaml' not in doc
+        assert F.REFERENCE_NOTE not in doc
+    assert '- Suggestions come from the' in findings_report(ExportContext.build(out, info, package_rules))
+
+
+def test_focus_screen_without_a_playbook_does_not_describe_plays(package_rules):
+    from streamlit.testing.v1 import AppTest
+    texts = {k: v for k, v in package_rules.texts.items() if k != 'playbook'}
+    at = AppTest.from_function(app_screen, args=('focus', {'rules': rules_from_texts(texts)}),
+                               default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert sum(F.NO_PLAYBOOK in i.value for i in at.info) == 1
+    shown = ' '.join([m.value for m in at.markdown] + [c.value for c in at.caption])
+    assert F.NO_PLAY not in shown and 'Each problem shows' not in shown and F.REFERENCE_NOTE not in shown
+
+
+def test_suggestions_note_counts_plays():
+    assert F.suggestions_note({'plays': [{'name': 'a'}]}).startswith('Suggestions come from the 1 play in ')
+    assert F.suggestions_note({'plays': []}).startswith('Suggestions come from the 0 plays in ')
+    assert F.suggestions_note(None) == F.NO_PLAYBOOK
 
 
 def test_snapshot_says_when_no_play_matches(analyzed, package_rules):

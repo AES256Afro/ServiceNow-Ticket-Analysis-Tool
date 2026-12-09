@@ -88,7 +88,7 @@ def _load_screen():
 
 
 @pytest.mark.parametrize('same_bytes', [False, True])
-def test_new_export_with_the_same_name_starts_unfiltered(same_bytes):
+def test_filters_reset_only_when_the_file_content_changes(same_bytes):
     """ServiceNow calls every incident export incident.xlsx: the name does not say it is the same data."""
     from ticket_analysis import example_notice as EX
     from ticket_analysis.app.screens.load_data import SAMPLE

@@ -174,12 +174,18 @@ def _owned_private(info: os.stat_result, uid: int | None) -> bool:
 
 
 def set_data(df, info, rep, files) -> None:
+    hashes = [EX.sha256(data) for _, data in files]
+    # Other files start unfiltered, even where a filtered site or model is in both: a filter set for one export
+    # would quietly hide tickets in the next. Compared by content: every ServiceNow incident export is called
+    # incident.xlsx, so next month's file has last month's name. A reload of the same files keeps them.
+    if hashes != st.session_state.get('file_hashes'):
+        reset_filters()
     st.session_state['data'] = df
     st.session_state['info'] = info
     st.session_state['report'] = rep
     st.session_state['files'] = files
     # Hashed once per load: example_rules() compares them with the bundled export on every run.
-    st.session_state['file_hashes'] = [EX.sha256(data) for _, data in files]
+    st.session_state['file_hashes'] = hashes
     st.session_state['window'] = default_window(df)
     st.session_state.pop('window_input', None)
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
@@ -228,8 +234,6 @@ def clear_cache() -> None:
         shutil.rmtree(CACHE_DIR)
     forget_data()
     reset_filters()
-    for k in ('draft_texts', 'spot'):
-        st.session_state.pop(k, None)
 
 
 def data() -> pd.DataFrame | None:
@@ -241,8 +245,8 @@ def coverage() -> list:
     df = data()
     if df is None:
         return []
-    # The load report's ranges are taken before duplicates are dropped; a report cached by an
-    # older version has none, and the loaded rows are the next best thing.
+    # The load report's ranges are taken before duplicates are dropped, so they are preferred; data set without
+    # a report has only its rows to go by.
     return getattr(st.session_state.get('report'), 'coverage', None) or coverage_of(df)
 
 
@@ -336,8 +340,6 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
     return out
 
 
-# The lookback reads every loaded ticket on purpose: a repeat is about the device, and a window that
-# starts mid-month should not reset each asset's history.
 ESCALATED_HELP = 'Tickets with a value in "Time to first escalation".'
 REPEAT_HELP = M.REPEAT_DEFINITION[0].upper() + M.REPEAT_DEFINITION[1:] + '. A one-day window can still show repeats.'
 

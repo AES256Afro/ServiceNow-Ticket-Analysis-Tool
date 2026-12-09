@@ -10,8 +10,10 @@ def methodology_note(ctx: ExportContext) -> str:
     m = ctx.methodology()
     files = '\n'.join(f'- {escape(f, links_only=True)}' for f in m['source_files']) or '- (none recorded)'
     n_ignore = len(ctx.rules.themes.get('ignore_patterns') or [])
-    ignore = (f'\n   Before steps 2 and 3, text matching {n_ignore} ignore pattern(s) in themes.yaml (contact details '
-              'such as email addresses) was removed from the short description, description and close notes.' if n_ignore else '')
+    ignore = (f'\n   Before the theme, sub-theme and mobile theme rules, text matching {n_ignore} ignore pattern(s) in '
+              'themes.yaml (contact details such as email addresses) was removed from the short description, '
+              'description and close notes; platform, device type and tags read the text as written.'
+              if n_ignore else '')
     tc = ctx.rules.themes['template_cleaning']
     mobile = ' Mobile tickets also get a mobile theme from mobile.yaml.' if ctx.rules.mobile else ''
     cleaned = m['cleaned_fields']
@@ -37,7 +39,8 @@ def methodology_note(ctx: ExportContext) -> str:
    fall through to ordered keyword rules on the short description, then on description plus close
    notes. First match wins. The basis (category, keyword-short, keyword-long, none) is kept per ticket.
 3. Sub-theme: ordered per-theme rules on the short description plus the first 400 characters of the
-   description; the last rule is the fallback. Mobile sub-theme is the device type.
+   description; first match wins, and a ticket no rule matches gets Unspecified. Mobile sub-theme is the
+   device type.
 4. Template cleaning: in {cleaned}, lines seen in at least
    {tc['min_repeat_tickets']} tickets and at least
    {tc['min_length']} characters long, plus lines matching the

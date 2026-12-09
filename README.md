@@ -41,7 +41,8 @@ python -m ticket_analysis methodology --export export.xlsx --out methodology.md
 with what each must keep and its reference, and settings of our own to check. The window is all loaded data
 unless `--start`/`--end` or `--last-days N` (the N days up to `--end`, or up to the last ticket) narrow it;
 the app's default window is the last 180 days. `--focus-by subtheme` ranks sub-themes instead of themes, and
-`--top` sets how many problems are listed. All three options also apply to `snapshot` and `workbook`.
+`--top` sets how many problems are listed. All three options also apply to `snapshot` and `workbook`, and
+the window and `--focus-by` to `methodology`.
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,

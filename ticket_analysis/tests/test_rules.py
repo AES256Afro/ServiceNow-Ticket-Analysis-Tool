@@ -455,6 +455,10 @@ def test_failed_rollback_of_the_changelog_says_what_it_lists(tmp_path, package_r
     with pytest.raises(RulesError) as e:
         save_rules(no_mobile, d, 'v2')
     assert str(e.value).endswith('changelog.yaml could not be put back and lists version v2, which was not saved')
+    monkeypatch.undo()
+    # The rule files are back at v1, so the archive this save made must not stay to refuse the next one.
+    assert not (d / 'history' / 'v1').exists()
+    assert save_rules(dict(package_rules.texts), d, 'v3').version == 'v3'
 
 
 def test_rollback_keeps_an_archive_another_save_made(tmp_path, package_rules, monkeypatch):

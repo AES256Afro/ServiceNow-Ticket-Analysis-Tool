@@ -1,4 +1,5 @@
-"""Plotly figures with labels on every mark, so values never rely on colour or hover."""
+"""Plotly figures. Bars carry value labels and lines read against the y axis, so no value relies on colour or
+hover alone."""
 from __future__ import annotations
 
 import datetime as dt

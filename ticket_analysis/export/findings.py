@@ -80,6 +80,8 @@ def findings_report(ctx: ExportContext) -> str:
         table.append(f'| {r["rank"]} | {_md(F.item(r)).replace("|", "/")} | {r["tickets"]:,} | {F.pct(r["share"])} | '
                      f'{F.pct(r["escalation_rate"])} | {F.pct(r["repeat_share"])} | {F.signed_pct(r["growth"])} |')
     held = f'The {noun} below holds' if len(rows) == 1 else f'The {len(rows)} {noun} below hold'
+    # No playbook, no suggestions, so nothing for the references note to qualify.
+    refs = f'- {F.REFERENCE_NOTE}\n' if ctx.rules.playbook else ''
     doc = f"""{head}
 ## Summary
 
@@ -96,9 +98,8 @@ that may be producing the tickets. It is not a finding until someone has looked.
 ## How this list was built
 
 - Ranking: {m['focus_score']}
-- Suggestions: {m['focus_suggestions']}
-- {F.REFERENCE_NOTE}
-- Classification, tags and repeat counts are described in the methodology note exported with this report.
+- {m['focus_suggestions']}
+{refs}- Classification, tags and repeat counts are described in the methodology note exported with this report.
 
 ## Before acting
 
