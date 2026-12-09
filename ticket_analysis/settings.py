@@ -89,6 +89,14 @@ def org_rules_dir() -> Path | None:
     return ORG_RULES_DIR if (ORG_RULES_DIR / 'themes.yaml').is_file() else None
 
 
+def demo_mode() -> bool:
+    """Demo mode: the bundled synthetic export and the shipped example rules are offered. Off unless turned on in
+    the app (Load data, Demo mode); TICKET_ANALYSIS_DEMO=1 turns it on where no choice was saved, for the tests, the
+    screenshots and the browser demo."""
+    got = read().get('demo_mode')
+    return got if isinstance(got, bool) else os.environ.get('TICKET_ANALYSIS_DEMO') == '1'
+
+
 def default_rules_dir() -> Path:
     """The rules a run uses when none is named: the folder last chosen in the app, else the organization's rules,
     else the shipped example rules, which the tool runs only on the bundled synthetic export (example_notice)."""

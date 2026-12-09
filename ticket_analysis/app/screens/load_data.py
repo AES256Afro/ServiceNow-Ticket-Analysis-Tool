@@ -8,6 +8,7 @@ import streamlit as st
 from ... import DEFAULT_RULES_DIR
 from ... import example_notice as EX
 from ... import settings
+from ...convert_rules import NOTES_FILE, convert_folder, read_mapping, version_as_written
 from ...pipeline.load import REQUIRED_COLUMNS
 from ...pipeline.rules import RulesError, load_rules
 from .. import state
@@ -40,7 +41,7 @@ def _show_report(rep, info=None):
                    f'{info.template_lines_removed:,} copies of them from the notes before tagging.')
 
 
-GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to try the tool.\n'
+GUIDE = ('1. Load one or more exports below{demo}.\n'
          '2. Check the validation summary: analysis is blocked if a required column is missing. The export needs '
          'these columns in the ServiceNow list view before it is exported: ' + ', '.join(REQUIRED_COLUMNS)
          + '. Asset holds the asset ID and model, as "MAC-000123 - Standard Laptop (macOS)".\n'
@@ -49,6 +50,10 @@ GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to 
          '5. **Overview** ranks themes; click any bar or point to open the tickets behind it.\n'
          '6. **Rule tuning** changes the classification and the suggestions without code; **Export** writes the '
          'findings report, the workbook, the aggregates-only snapshot and the methodology note.')
+
+
+def _guide() -> str:
+    return GUIDE.format(demo=', or the bundled synthetic export to try the tool' if settings.demo_mode() else '')
 
 
 def _filters_before() -> tuple[list[str], dict]:
@@ -80,13 +85,13 @@ def _went_back(prev: dict) -> None:
     (state.CACHE_DIR / state.PREVIOUS_FILES).unlink(missing_ok=True)
 
 
-def _use_rules_folder(d: Path, dropped: list[str], same: bool) -> None:
+def _use_rules_folder(d: Path, dropped: list[str], same: bool, said: str = '') -> None:
     try:
         new = load_rules(d)
     except (RulesError, OSError) as e:
         st.error(str(e))
         return
-    if state.data() is not None and state.example_refused(new.version, st.session_state.get('file_hashes') or []):
+    if state.example_refused(new.version):
         st.error(state.example_refusal(new.version))
         return
     try:
@@ -105,7 +110,7 @@ def _use_rules_folder(d: Path, dropped: list[str], same: bool) -> None:
         return
     # Kept for the next session too: an organization's own rules would otherwise need choosing on every visit.
     kept = settings.update(rules_dir=str(d.resolve()))
-    st.session_state['ld_flash'] = (f'Loaded rules version {state.md(st.session_state["rules"].version)} from `{d}`'
+    st.session_state['ld_flash'] = (said + f'Loaded rules version {state.md(st.session_state["rules"].version)} from `{d}`'
                                     + ('; loaded data was classified again.' if state.data() is not None else '.')
                                     + (f' The draft changes to {", ".join(dropped)} were discarded.' if dropped
                                        else '')
@@ -149,13 +154,87 @@ def _rules_folder() -> None:
             if st.button('Switch and discard the draft', key='ld_switch_discard'):
                 _use_rules_folder(d, changes, same)
     org = settings.org_rules_dir()
-    if d != (org or DEFAULT_RULES_DIR):
-        st.caption(f'Default rules: {org or DEFAULT_RULES_DIR}'
-                   + ('' if org else f' (example rules; the organization\'s rules go in {settings.ORG_RULES_DIR})'))
-    # Session only: each visit starts refusing again.
-    st.checkbox('Allow the example rules on exports other than the bundled synthetic one', key='allow_example_rules',
-                help='Off by default: example rules on a real export give results that look real but describe '
-                     'nothing. Allowed, every screen and export is marked as not a real result.')
+    if org and d != org:
+        st.caption(f'Your organization\'s rules: {org}')
+    if settings.demo_mode() and d != DEFAULT_RULES_DIR:
+        st.caption(f'Shipped example rules (Demo mode): {DEFAULT_RULES_DIR}')
+
+
+def _onsite_schema(d: Path) -> bool:
+    """The folder holds rules in the onsite tool's schema (a `themes` list), which are converted, not loaded."""
+    try:
+        return isinstance(read_mapping(d / 'themes.yaml').get('themes'), list)
+    except (RulesError, OSError):
+        return False
+
+
+def _set_up_rules(d: Path) -> None:
+    """Use the rules in folder d: this tool's own as they are, the onsite tool's converted into local/rules."""
+    if not d.is_dir():
+        st.error(f'No folder at `{d}`.')
+        return
+    if not _onsite_schema(d):
+        _use_rules_folder(d, [], False)
+        return
+    source = version_as_written(d / 'themes.yaml')
+    if EX.is_example(source):
+        st.error(state.example_refusal(source))
+        return
+    dst = settings.ORG_RULES_DIR
+    try:
+        with st.spinner('Converting the rules…'):
+            # A source with no version gets one the rule check accepts; the notes name the source as unversioned.
+            notes, version = convert_folder(d, dst, None if source else 'org-1', overwrite=True)
+    except (RulesError, OSError) as e:
+        st.error(f'The rules in `{d}` could not be converted: {state.md(e)}')
+        return
+    _use_rules_folder(dst, [], False, f'Converted the onsite rules in `{d}` into `{dst}` (version '
+                                      f'{state.md(version)}; {len(notes.warnings)} warnings, see {NOTES_FILE} '
+                                      'there). ')
+
+
+def _rules_setup() -> None:
+    st.subheader('Set up your rules')
+    st.write('Tickets are classified with your organization\'s rules. Paste the path of the rules folder once; this '
+             'machine remembers it. A folder in the onsite tool\'s format is converted into '
+             f'`{settings.ORG_RULES_DIR}` and used from there.')
+    typed = st.text_input('Rules folder', key='ld_setup_dir', placeholder='/path/to/rules',
+                          help='The folder holding themes.yaml, tags.yaml, subthemes.yaml and releases.yaml. ~ and '
+                               'quotes around a pasted path are fine.')
+    if st.button('Use these rules', type='primary', disabled=not typed.strip(), key='ld_setup_go'):
+        _set_up_rules(settings.folder(typed))
+
+
+def _leave_demo() -> None:
+    """Demo mode turned off: drop the demo's data and the example rules, so none of it stays on screen."""
+    info, hashes = st.session_state.get('info'), st.session_state.get('file_hashes') or []
+    if state.data() is not None and (EX.is_example(getattr(info, 'rules_version', '')) or EX.bundled_hash() in hashes):
+        state.forget_data()
+    rules = st.session_state.get('rules')
+    if rules is None or EX.is_example(rules.version):
+        for k in ('rules', 'rules_dir', 'ld_rules_dir'):
+            st.session_state.pop(k, None)
+
+
+def _demo_mode() -> None:
+    on = settings.demo_mode()
+    st.session_state.setdefault('ld_demo', on)
+    with st.expander('Demo mode', expanded=on):
+        want = st.toggle('Demo mode', key='ld_demo',
+                         help='Off unless turned on here: offers the bundled synthetic export and lets the shipped '
+                              'example rules run, on any file, with every screen and export marked as not a real '
+                              'result. Remembered on this machine.')
+        st.caption('The bundled synthetic export and the shipped example rules, to try the tool without your own '
+                   'data.')
+    if want == on:
+        return
+    if not settings.update(demo_mode=want):
+        st.warning(state.md(settings.not_kept('Demo mode')))
+        return
+    if not want:
+        _leave_demo()
+    st.session_state['ld_flash'] = 'Demo mode is ' + ('on.' if want else 'off.')
+    st.rerun()
 
 
 def _add_files(ups, have=None) -> list[tuple[str, bytes]]:
@@ -216,6 +295,11 @@ def render():
         st.success(st.session_state.pop('ld_flash'))
     if st.session_state.get('rules_note'):
         st.warning(state.md(st.session_state['rules_note']))
+    if not state.rules_ready():
+        _rules_setup()
+        st.divider()
+        _demo_mode()
+        st.stop()
     _view_note()
     note = st.session_state.get('ld_reset_note')
     if note and state.data() is not None:
@@ -244,11 +328,11 @@ def render():
     # Button states are known before the buttons render, so the guide hides in the run that loads data.
     loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last', 'ld_add', 'ld_add_last',
                                                      'ld_prev'))
-    last = state.last_load() if state.data() is None else None
+    last = state.shown_last(state.last_load()) if state.data() is None else None
     if state.data() is None and not loading:
         # Open on a first visit; someone who has loaded files before has read it.
         with st.expander('How this works', expanded=last is None):
-            st.markdown(GUIDE)
+            st.markdown(_guide())
 
     with st.expander('Rules', expanded=False):
         _rules_folder()
@@ -258,9 +342,8 @@ def render():
         st.error(f'Rules could not be loaded: {e}')
         st.stop()
     st.info(f'Rules version **{state.md(rules.version)}** will be applied (from `{rules.source}`).'
-            + (' These are example rules: they classify only the bundled synthetic export. Put your organization\'s '
-               f'rules in `{settings.ORG_RULES_DIR}` with `python -m ticket_analysis convert-rules --from <onsite '
-               'rules folder>`.' if EX.is_example(rules.version) else ''))
+            + (' Demo mode: these are the shipped example rules, which describe only the bundled synthetic export.'
+               if EX.is_example(rules.version) else ''))
 
     # Named here too: a first-time user otherwise learns the columns from a refused upload.
     ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True,
@@ -286,12 +369,13 @@ def render():
                            help='Replaces the loaded files.' if state.data() is not None else
                            'Analyzes these uploads alone; the last files are not read.' if last else None)
     go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample',
-                           type='tertiary' if last or state.data() is not None else 'secondary')
+                           type='tertiary' if last or state.data() is not None else 'secondary') \
+        if settings.demo_mode() else False
     if last:
         st.caption('Last files: ' + state.md(state.last_label(last)) + '.')
     # The set loaded before this one, while it is kept: undoes a load that replaced the wrong files.
     # Offered in the session that replaced them only: in a later one the files loaded are no mistake to undo.
-    prev = (state.last_load(state.PREVIOUS_FILES) if state.data() is not None and st.session_state.get('ld_replaced')
+    prev = (state.shown_last(state.last_load(state.PREVIOUS_FILES)) if state.data() is not None and st.session_state.get('ld_replaced')
             else None)
     go_prev = False
     if prev:
@@ -367,3 +451,4 @@ def render():
             state.clear_cache()
             st.session_state['ld_flash'] = 'Cached data cleared. Loaded data and filters were forgotten.'
             st.rerun()
+    _demo_mode()

@@ -21,8 +21,6 @@ def _load_screen():
 
     from ticket_analysis.app.screens import load_data
     st.session_state['pages'] = {}
-    # These tests load files made from the bundled export with the shipped rules, as the tool allows when asked.
-    st.session_state.setdefault('allow_example_rules', True)
     load_data.render()
 
 

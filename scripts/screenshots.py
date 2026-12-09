@@ -133,7 +133,7 @@ def main() -> None:
              '--server.address', '127.0.0.1', '--server.port', str(app_port),
              '--server.headless', 'true', '--browser.gatherUsageStats', 'false'],
             cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            env={**os.environ, 'TICKET_ANALYSIS_CACHE': str(cache)})
+            env={**os.environ, 'TICKET_ANALYSIS_CACHE': str(cache), 'TICKET_ANALYSIS_DEMO': '1'})
         # Inside the try: a missing Chrome must still stop the server and remove the profile.
         chrome = subprocess.Popen(
             [CHROME, '--headless=new', f'--remote-debugging-port={cdp_port}', f'--user-data-dir={profile}',

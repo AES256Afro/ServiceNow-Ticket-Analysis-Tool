@@ -1529,8 +1529,6 @@ def test_spot_check_samples_one_theme_and_names_the_rule():
 
 def test_a_failed_load_keeps_the_loaded_files():
     at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
-    # Past the example-rules refusal, so the file reaches validation.
-    at.session_state['allow_example_rules'] = True
     at.run()
     next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
     at.run()

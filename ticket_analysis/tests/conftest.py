@@ -41,6 +41,9 @@ def _private_cache(monkeypatch, _test_cache_dir, tmp_path):
     # An organization's converted rules in local/rules would replace the shipped rules the tests are written for.
     monkeypatch.setattr(settings, 'ORG_RULES_DIR', tmp_path / 'org-rules')
     monkeypatch.setenv('TICKET_ANALYSIS_RULES', str(tmp_path / 'org-rules'))
+    # Most tests work on the bundled export with the shipped rules, which Demo mode offers; tests of the default
+    # (Demo mode off) unset this.
+    monkeypatch.setenv('TICKET_ANALYSIS_DEMO', '1')
     from ticket_analysis.pipeline import actions
     monkeypatch.setattr(actions, 'ACTIONS_FILE', tmp_path / 'actions.yaml')
     monkeypatch.setenv('TICKET_ANALYSIS_ACTIONS', str(tmp_path / 'actions.yaml'))

@@ -19,17 +19,29 @@ synthetic (fictional year 2031). Real ticket exports never go in this repository
 ./run.sh                                    # app at http://127.0.0.1:8501, opened in the browser
 ```
 
-On the Load data screen, drop one or more `.xlsx` exports or click **Load the bundled synthetic export**.
+The first time, Load data asks for your organization's rules folder (see "Rules setup" below). Then drop one or
+more `.xlsx` exports on the same screen.
 An export is the first sheet of a ServiceNow incident list, one row per incident, with these 17 columns (add
 them to the list view before exporting; other columns are ignored): Asset, Number, Created, Location, Short
 description, Description, State, State reason, Additional comments, Work notes, Category, Category 3,
 Assignment Group, Close notes, Time to first escalation, Reassignment count, Reopen count. Asset holds the
 asset ID and the model, as `MAC-000123 - Standard Laptop (macOS)`.
 
-Real exports need your organization's rules. The rules in this repository are examples and run only on the
-bundled synthetic export: put the organization's rules in `local/rules/` (git-ignored) with
-`python -m ticket_analysis convert-rules --from <onsite rules folder>`, and the app and every command use them
-from then on. See "Onsite swap".
+### Rules setup
+
+The tool shows no example data unless asked. Until your organization's rules are in use, Load data shows only
+**Set up your rules**: paste the path of the rules folder and click **Use these rules**. A folder in this tool's
+schema is used where it is; a folder in the onsite tool's schema (a `themes` list in `themes.yaml`) is converted
+into `local/rules/` (git-ignored), with `CONVERSION_NOTES.md` beside it. The choice is remembered on this machine,
+in `local/settings.json`, and the CLI commands use the same rules. Example rules (a version starting with
+`example-`) are refused here. The command-line equivalent is
+`python -m ticket_analysis convert-rules --from <onsite rules folder>`; see "Onsite swap".
+
+**Demo mode**, at the bottom of Load data, is off unless turned on there. On, it offers **Load the bundled
+synthetic export** and lets the shipped example rules run (see "Example rules are not results"); it is
+remembered on this machine. Turned off, the demo's data and the example rules are dropped and the bundled
+export is no longer offered among the last files. `TICKET_ANALYSIS_DEMO=1` turns it on where no choice was
+saved (the tests and `scripts/screenshots.py` use it).
 `run.sh` opens the app in the browser once it answers; when it is already running, it only opens it. With
 arguments (another port, say) it starts Streamlit as given and opens nothing.
 
@@ -112,7 +124,7 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 
 | Screen | What it does |
 |---|---|
-| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** (Alt+A) joins next month's export to this month's and keeps the filters; in a new session, **Add to the last files** (Alt+A) joins it to the files kept from last time. **Leave it out** drops one loaded file, such as the oldest month, and Go back undoes it. A ticket in two files keeps the copy from the file whose newest ticket is latest (the newer export, with the later close notes), said in a note; a number repeated inside one file is a warning, and its first copy is kept. An export pulled mid-day leaves its last day partial: when the last day is a weekday whose last ticket came 3 or more hours before a usual weekday's last ticket, a note names it, and per-day rates, release phases and comparisons leave the day out (its tickets still count in totals, lists and trends, where its week shows as partly covered). Files that fail validation leave the loaded files as they were, and **Go back to the files loaded before** undoes a load that replaced them, with the filters and window they had (offered in the session that replaced them). Other files close the explorer's open ticket and clear its own filters and any filter set by a click on another screen (a reload of the same files after a rules save keeps that one). Spot-check marks stay in their store and count again on any loaded ticket with the classification they judged. The rules folder chosen here is remembered for the next session; a copy of the current folder, word for word, keeps the Rule tuning draft. |
+| Load data | Asks once for the rules folder (see "Rules setup"); Demo mode at the bottom. Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** (Alt+A) joins next month's export to this month's and keeps the filters; in a new session, **Add to the last files** (Alt+A) joins it to the files kept from last time. **Leave it out** drops one loaded file, such as the oldest month, and Go back undoes it. A ticket in two files keeps the copy from the file whose newest ticket is latest (the newer export, with the later close notes), said in a note; a number repeated inside one file is a warning, and its first copy is kept. An export pulled mid-day leaves its last day partial: when the last day is a weekday whose last ticket came 3 or more hours before a usual weekday's last ticket, a note names it, and per-day rates, release phases and comparisons leave the day out (its tickets still count in totals, lists and trends, where its week shows as partly covered). Files that fail validation leave the loaded files as they were, and **Go back to the files loaded before** undoes a load that replaced them, with the filters and window they had (offered in the session that replaced them). Other files close the explorer's open ticket and clear its own filters and any filter set by a click on another screen (a reload of the same files after a rules save keeps that one). Spot-check marks stay in their store and count again on any loaded ticket with the classification they judged. The rules folder chosen here is remembered for the next session; a copy of the current folder, word for word, keeps the Rule tuning draft. |
 | Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). **The list at a glance** above the cards gives each item's tickets, change since the earlier list and action status, and links to its card; coming back from a card's Open or Theme detail button lands on that card. Compared with last month's list by default when the loaded files or a kept list reach it. Each card says why the item ranks there. Then, each when there is one: the assets with 2 or more of its tickets (often a first fix that did not last); the expected tags its notes lack; a site or assignment group with 10 or more of its tickets, 25% or more of them and at least twice that site's or group's share of all Mac tickets; its theme's spot-check result. Each of those lines but the last has an **Open** button for the tickets it counts. Then up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme, and **Spot-check** opens Rule tuning's Spot-check on it, which shows the theme's result as the card counts it, with a Back to Focus link above the sample and under the results (on a sub-theme's card the button reads **Spot-check theme**: the sample is drawn from the whole theme). **Compare with** shows where each item stood in the list 7, 30 or 91 days earlier and names the items no longer on it, from the loaded files or from the list a findings report kept; the exports carry the same. Theme groups say how many tickets each group holds and where its items rank. **Log action** records what was done about an item (the owner field starts with the last owner logged); the card then says whether its tickets fell after the action went live, and a logged action can be deleted under "Actions logged", where an action's target tickets (its tag too, when it names one) open too. An action's status can also be set on its card, where it saves at once. A refused entry keeps what was typed. Opened from Load data after loading. |
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile tickets by device, escalated share (all platforms); ranked themes and theme group totals; weekly trend with release markers; **Documentation gaps** ranks the Mac themes by the share of tickets with no usable close note or lacking an expected tag (a row opens the theme on Theme detail). Bars, points and table rows open the explorer. |
 | Theme detail | Sub-themes, **repeat assets** (assets with 2 or more and 3 or more tickets in the theme and in each sub-theme, inside the window; the button and the rows open those tickets), tag rates, **expected tags** (the share of tickets lacking each tag `expected_tags` names; a row opens them) with the theme's documentation gap and a button for its tickets, knowledge articles cited, escalation and 30-day repeat share, a site or group the theme is concentrated in (the line opens those tickets), trend, evidence snippets around each tag match (a row opens the theme's tickets with that tag, its ticket open). Opened from a Focus card, it names the card's sub-theme and links back to Focus. |
@@ -159,9 +171,10 @@ server and drives headless Chrome).
 
 ## Rules
 
-Which rules a run uses, when none is named with `--rules`: the folder last chosen in the app (Load data, Rules),
-else the organization's rules in `local/rules/` once `convert-rules` has written them there, else the shipped
-example rules below, which classify only the bundled synthetic export (see "Example rules are not results").
+Which rules a run uses, when none is named with `--rules`: the folder last chosen in the app (Load data), else
+the organization's rules in `local/rules/` once they have been converted there, else the shipped example rules
+below, which the app uses only in Demo mode and the CLI only on the bundled synthetic export (see "Example rules
+are not results").
 
 `ticket_analysis/rules/` holds the shipped example rule set: `themes.yaml`, `subthemes.yaml`, `tags.yaml`,
 `releases.yaml`, `mobile.yaml` and `playbook.yaml`. All files share one `version` string, recorded in every run and export.
@@ -283,13 +296,11 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 ## Example rules are not results
 
 The rules in this repository are examples, and their version starts with `example-`. Run on a real export they
-give the right ticket total and a plausible ranking with wrong theme counts. So they are not used on real data
-unless asked for. When the active rules version starts with `example-` and any loaded file is not the bundled
+give the right ticket total and a plausible ranking with wrong theme counts. So the app uses them only in Demo
+mode (see "Rules setup"): outside it, Load data asks for the organization's rules and refuses a folder of example
+rules. In Demo mode, when the active rules version starts with `example-` and any loaded file is not the bundled
 synthetic export (compared by file hash, so a renamed copy still counts as bundled):
 
-- Load data does not analyze the files, and says how to put the organization's rules in `local/rules/`;
-  switching to example rules while such files are loaded is refused the same way. **Allow the example rules on
-  exports other than the bundled synthetic one** (Load data, Rules) lifts this for the session, and then:
 - every screen shows "Example rules are active. These results do not describe real data." until results come
   from other rules;
 - every export is marked `EXAMPLE RULES: NOT REAL RESULTS`: the snapshot in its title, heading and a bar that

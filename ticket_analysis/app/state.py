@@ -53,13 +53,25 @@ def current_rules() -> Rules:
             if st.session_state.get('rules_dir') or d == DEFAULT_RULES_DIR:
                 raise
             # The folder kept from an earlier session no longer loads (edited or moved since): every screen
-            # would fail, so the shipped rules stand in and Load data says why.
-            st.session_state['rules_note'] = (f'The rules folder {d} could not be loaded ({e}), so the shipped '
-                                              'example rules are used, which run only on the bundled synthetic '
-                                              'export.')
+            # would fail, so the shipped rules stand in (outside Demo mode only to say the rules need setting up)
+            # and Load data says why.
+            st.session_state['rules_note'] = (f'The rules folder {d} could not be loaded ({e}). '
+                                              + ('The shipped example rules are used instead.' if settings.demo_mode()
+                                                 else 'Set up the rules folder again below.'))
             st.session_state['rules_dir'] = str(DEFAULT_RULES_DIR)
             st.session_state['rules'] = load_rules(DEFAULT_RULES_DIR)
     return st.session_state['rules']
+
+
+def rules_ready() -> bool:
+    """Rules of the organization's own are in use, or Demo mode lets the shipped example rules run. Until then
+    Load data asks for the rules folder and no screen loads data."""
+    if settings.demo_mode():
+        return True
+    try:
+        return not EX.is_example(current_rules().version)
+    except (RulesError, OSError):
+        return False
 
 
 def kept_filters() -> dict:
@@ -483,6 +495,13 @@ VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values'
              'ex_basis_value', 'ex_tag_value', 'ex_low_value', 'ex_table_value', 'ex_rule_value', 'ex_regex_value')
 
 
+def shown_last(last: dict | None) -> dict | None:
+    """Kept files to offer again: outside Demo mode not the bundled synthetic export, loaded in a demo."""
+    if last and not settings.demo_mode() and EX.bundled_hash() in {EX.sha256(b) for _, b in last['files']}:
+        return None
+    return last
+
+
 def forget_data() -> None:
     """Drop the loaded data and everything derived from it (sidebar summary, built exports, screen choices)."""
     for k in DATA_KEYS + VIEW_KEYS:
@@ -530,11 +549,17 @@ def last_label(last: dict) -> str:
 def require_data() -> pd.DataFrame:
     df = data()
     if df is None:
-        st.info('No data loaded yet. Load an export, or the bundled synthetic one, first.')
         page = (st.session_state.get('pages') or {}).get('load')
+        if not rules_ready():
+            st.info('Set up your rules folder on Load data first.')
+            if page is not None:
+                st.page_link(page, label='Go to Load data', icon=':material/upload_file:')
+            st.stop()
+        st.info('No data loaded yet. Load an export' + (', or the bundled synthetic one,' if settings.demo_mode()
+                                                         else '') + ' first.')
         if page is not None:
             st.page_link(page, label='Go to Load data', icon=':material/upload_file:')
-        last = last_load()
+        last = shown_last(last_load())
         # After a refresh or in a new session the kept files reopen here and this screen comes back, instead of a
         # trip to Load data and back.
         if last:
@@ -836,18 +861,18 @@ def example_rules() -> bool:
     return EX.applies(info.rules_version, st.session_state.get('file_hashes') or [])
 
 
-def example_refused(version, hashes) -> bool:
-    """Example rules would classify files that are not the bundled synthetic export, and this session has not
-    allowed it (Load data, Rules): the results would look real and describe nothing."""
-    return EX.applies(version, hashes) and not st.session_state.get('allow_example_rules')
+def example_refused(version, hashes=None) -> bool:
+    """Example rules outside Demo mode: they describe only the bundled synthetic export, and on other files the
+    results would look real and describe nothing. hashes None asks about the rules alone."""
+    if settings.demo_mode() or not EX.is_example(version):
+        return False
+    return hashes is None or EX.applies(version, hashes)
 
 
 def example_refusal(version) -> str:
-    return (f'**Not analyzed: example rules (version {md(version)}) are active and these files are not the bundled '
-            f'synthetic export.** Convert your organization\'s rules into `{settings.ORG_RULES_DIR}`, which is used '
-            'whenever no other folder is chosen: `python -m ticket_analysis convert-rules --from <onsite rules '
-            'folder>`. Or choose a rules folder under Rules above. To look at these files with the example rules '
-            'anyway, with every screen and export marked as not a real result, allow it under Rules.')
+    return (f'**These are example rules (version {md(version)}).** They describe only the bundled synthetic '
+            'export, so they run only in Demo mode (at the bottom of Load data). Choose your organization\'s '
+            'rules folder instead.')
 
 
 def example_banner() -> None:

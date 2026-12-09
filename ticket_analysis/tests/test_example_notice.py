@@ -3,6 +3,7 @@ import io
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import openpyxl
 import pandas as pd
@@ -371,7 +372,11 @@ def test_readme_documents_the_threshold_key_and_the_shipped_themes_leave_it_out(
         (DEFAULT_RULES_DIR / 'themes.yaml').read_text(encoding='utf-8'))
 
 
-# --- Load data refuses example rules on other files
+# --- Demo mode off (the default): no example data, and the rules folder is asked for
+
+KIT_RULES = Path(__file__).parent / 'fixtures' / 'source_kit' / 'rules'
+XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
 
 def _load_screen():
     import streamlit as st
@@ -381,53 +386,138 @@ def _load_screen():
     load_data.render()
 
 
+def _screen(name):
+    import importlib
+
+    import streamlit as st
+    st.session_state['pages'] = {}
+    importlib.import_module(f'ticket_analysis.app.screens.{name}').render()
+
+
+@pytest.fixture
+def no_demo(monkeypatch):
+    monkeypatch.delenv('TICKET_ANALYSIS_DEMO', raising=False)
+
+
+def _at(fn=_load_screen, args=()):
+    at = st_testing.AppTest.from_function(fn, args=args, default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def _labels(at):
+    return [b.label for b in at.button]
+
+
+def _set_up(at, folder):
+    next(t for t in at.text_input if t.label == 'Rules folder').input(str(folder))
+    at.run()
+    next(b for b in at.button if b.label == 'Use these rules').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
 def _upload(at, path):
-    at.file_uploader[0].set_value([(path.name, path.read_bytes(),
-                                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])
+    at.file_uploader[0].set_value([(path.name, path.read_bytes(), XLSX)])
     at.run()
     next(b for b in at.button if b.label == 'Analyze uploaded files').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
 
 
-def test_load_data_refuses_example_rules_on_another_export_unless_allowed(other_export):
-    at = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
-    at.run()
-    assert any(c.label.startswith('Allow the example rules') and not c.value for c in at.checkbox)
-    _upload(at, other_export)
-    assert 'data' not in at.session_state
-    assert any(e.value.startswith('**Not analyzed: example rules') and 'convert-rules --from' in e.value
-               for e in at.error)
-    next(c for c in at.checkbox if c.label.startswith('Allow the example rules')).check()
-    at.run()
-    _upload(at, other_export)
-    assert len(at.session_state['data']) == 1500
+def test_demo_mode_is_off_unless_turned_on(no_demo, monkeypatch):
+    assert settings.demo_mode() is False
+    monkeypatch.setenv('TICKET_ANALYSIS_DEMO', '1')
+    assert settings.demo_mode() is True
+    # A choice made in the app wins over the environment.
+    settings.update(demo_mode=False)
+    assert settings.demo_mode() is False
 
 
-def test_load_data_takes_the_bundled_export_with_example_rules_and_other_files_with_local_rules(other_export,
-                                                                                                own_rules):
-    at = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
-    at.run()
+def test_without_rules_load_data_asks_for_the_rules_folder_and_shows_no_example_data(no_demo):
+    at = _at()
+    assert any(h.value == 'Set up your rules' for h in at.subheader)
+    labels = _labels(at)
+    assert 'Use these rules' in labels and 'Load the bundled synthetic export' not in labels
+    assert not at.file_uploader and not at.error
+    assert not any('example' in i.value.lower() for i in at.info)
+    # Other screens send the user to the setup, and offer no kept files.
+    other = _at(_screen, ('overview',))
+    assert any(i.value == 'Set up your rules folder on Load data first.' for i in other.info)
+    assert 'Reopen last files' not in _labels(other)
+
+
+def test_a_rules_folder_in_this_tools_schema_is_used_and_remembered(no_demo, other_export, own_rules):
+    at = _at()
+    _set_up(at, own_rules)
+    assert at.session_state['rules'].version == 'org-1'
+    assert settings.read()['rules_dir'] == str(own_rules.resolve())
+    assert 'Load the bundled synthetic export' not in _labels(at)
+    _upload(at, other_export)
+    assert len(at.session_state['data']) == 1500 and not at.error
+    # The next session starts with the same rules.
+    assert _at().session_state['rules'].version == 'org-1'
+
+
+def test_onsite_rules_are_converted_into_local_rules(no_demo, tmp_path):
+    src = tmp_path / 'onsite'
+    shutil.copytree(KIT_RULES, src)
+    for f in src.glob('*.yaml'):
+        f.write_text(f.read_text(encoding='utf-8').replace('version: example-1', 'version: site-3'), encoding='utf-8')
+    at = _at()
+    _set_up(at, src)
+    assert at.session_state['rules'].version == 'site-3-repo'
+    assert (settings.ORG_RULES_DIR / 'themes.yaml').is_file() and (settings.ORG_RULES_DIR / 'CONVERSION_NOTES.md').is_file()
+    assert any(m.value.startswith('Converted the onsite rules') for m in at.success)
+
+
+@pytest.mark.parametrize('which', ['shipped', 'onsite example'])
+def test_example_rules_are_refused_at_setup(no_demo, which):
+    at = _at()
+    _set_up(at, DEFAULT_RULES_DIR if which == 'shipped' else KIT_RULES)
+    assert any(e.value.startswith('**These are example rules') and 'Demo mode' in e.value for e in at.error)
+    assert any(h.value == 'Set up your rules' for h in at.subheader)
+    assert not settings.ORG_RULES_DIR.exists()
+
+
+def test_a_missing_folder_is_named(no_demo, tmp_path):
+    at = _at()
+    _set_up(at, tmp_path / 'nowhere')
+    assert any('No folder at' in e.value for e in at.error)
+
+
+def test_demo_mode_offers_the_bundled_export_and_turning_it_off_drops_the_demo(no_demo):
+    at = _at()
+    at.toggle(key='ld_demo').set_value(True).run()
+    assert settings.demo_mode() is True
     next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
     at.run()
     assert not at.exception and len(at.session_state['data']) == 6000
-    shutil.copytree(own_rules, settings.ORG_RULES_DIR)
-    fresh = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
-    fresh.run()
-    assert any('Rules version **org\\-1**' in i.value for i in fresh.info)
-    _upload(fresh, other_export)
-    assert len(fresh.session_state['data']) == 1500 and fresh.session_state['info'].rules_version == 'org-1'
+    assert any('Demo mode: these are the shipped example rules' in i.value for i in at.info)
+    at.toggle(key='ld_demo').set_value(False).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert settings.demo_mode() is False and 'data' not in at.session_state
+    assert any(h.value == 'Set up your rules' for h in at.subheader)
+    # The demo's files are not offered again outside Demo mode.
+    assert 'Reopen last files' not in _labels(at)
 
 
-def test_switching_to_example_rules_with_another_export_loaded_is_refused(other_export, own_rules):
+def test_demo_mode_lets_example_rules_run_on_another_export_with_the_banner(other_export):
+    at = _at()
+    _upload(at, other_export)
+    assert len(at.session_state['data']) == 1500
+    assert at.session_state['info'].rules_version.startswith('example-')
+
+
+def test_switching_to_example_rules_outside_demo_mode_is_refused(no_demo, other_export, own_rules):
     shutil.copytree(own_rules, settings.ORG_RULES_DIR)
-    at = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
-    at.run()
+    at = _at()
     _upload(at, other_export)
     next(t for t in at.text_input if t.label == 'Rules folder').input(str(DEFAULT_RULES_DIR))
     at.run()
     next(b for b in at.button if b.label == 'Use this rules folder').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert any(e.value.startswith('**Not analyzed: example rules') for e in at.error)
+    assert any(e.value.startswith('**These are example rules') for e in at.error)
     assert at.session_state['info'].rules_version == 'org-1'
