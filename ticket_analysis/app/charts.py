@@ -18,12 +18,14 @@ GRID_LINE = '#e4e7eb'
 FONT = dict(family='-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif', size=13)
 
 
-def layout(fig, height):
-    fig.update_layout(height=height, margin=dict(l=10, r=30, t=30, b=10), font=FONT, plot_bgcolor='white')
+def layout(fig, height, top: int | None = None):
+    # A title needs room above the plot: at 30 px its top was clipped and the first bar label sat under it.
+    t = top if top is not None else (50 if fig.layout.title.text else 30)
+    fig.update_layout(height=height, margin=dict(l=10, r=30, t=t, b=10), font=FONT, plot_bgcolor='white')
     return fig
 
 
-def wrap(label: str, width: int = 22) -> str:
+def wrap(label: str, width: int = 30) -> str:
     """Break long category names over lines; Plotly clips long axis labels in a half-width column."""
     if len(label) <= width:
         return label
@@ -87,17 +89,31 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
                                  marker=dict(symbol='circle-open', size=9, color=FALL),
                                  hovertemplate='%{x|%d %b %Y}: %{y} (partial)<extra></extra>'))
         fig.update_layout(legend=dict(orientation='h', yanchor='bottom', y=-0.3, x=0))
+    xs = pd.to_datetime(pd.concat([df[x], pd.Series([d for d, _ in markers], dtype='object')]))
+    if len(xs):
+        # A fixed range over the points and the markers: Plotly widens an automatic one to fit annotation text,
+        # which squeezed the weeks into the left quarter of a narrow chart and labelled months with no data.
+        lo, hi = xs.min() - pd.Timedelta(days=4), xs.max() + pd.Timedelta(days=4)
+        fig.update_xaxes(range=[lo, hi])
+        mid = lo + (hi - lo) / 2
     for i, (d, name) in enumerate(markers):
         ts = pd.Timestamp(d)
         fig.add_shape(type='line', x0=ts, x1=ts, y0=0, y1=1, yref='paper', line=dict(color=MARK, dash='dash'))
-        fig.add_annotation(x=ts, y=1 - 0.08 * (i % 2), yref='paper', text=f'▼ {name}', showarrow=False,
-                           xanchor='left', font=dict(color=MARK, size=11))
+        # Above the plot, so a label never covers points; anchored away from the nearer edge so it is not cut.
+        right = len(xs) and ts > mid
+        fig.add_annotation(x=ts, y=1.02 + 0.07 * (i % 2), yref='paper', yanchor='bottom', showarrow=False,
+                           text=f'{name} ▼' if right else f'▼ {name}', xanchor='right' if right else 'left',
+                           font=dict(color=MARK, size=11))
     fig.update_layout(title=title)
     fig.update_yaxes(rangemode='tozero', gridcolor=GRID_LINE)
-    return layout(fig, 340)
+    return layout(fig, 340, top=(80 if title else 60) if markers else None)
 
 
 def heatmap(matrix: pd.DataFrame, title: str = '') -> go.Figure:
     fig = px.imshow(matrix, text_auto=True, color_continuous_scale='Blues', aspect='auto')
     fig.update_layout(title=title, xaxis_title='next ticket theme', yaxis_title='ticket theme')
+    # Full names rotated 90° took half a narrow chart; shortened at 45° they fit, and the hover gives the full name.
+    cols = [str(c) for c in matrix.columns]
+    fig.update_xaxes(tickangle=-45, tickvals=list(matrix.columns),
+                     ticktext=[c if len(c) <= 14 else c[:13] + '…' for c in cols])
     return layout(fig, max(360, 30 * len(matrix) + 160))

@@ -50,14 +50,17 @@ def fmt(v) -> str:
     return esc(v)
 
 
-def table(df: pd.DataFrame, caption: str = '', labelled: bool = True) -> str:
+def table(df: pd.DataFrame, caption: str = '', labelled: bool = True, cls: str = '') -> str:
     """labelled=False for a table whose columns are names from the rules (a theme per column): a theme called
-    "share" must not be shown as "Share" with its counts as percentages."""
+    "share" must not be shown as "Share" with its counts as percentages. cls is a class for the table."""
     if df is None or df.empty:
         return f'<p class="muted">No data for {esc(caption) or "this table"}.</p>'
     # No row limit: these are aggregates, and a cut weekly table dropped the latest weeks its chart showed.
     pct_cols = [c for c in df.columns if c in PERCENT] if labelled else []
-    head = ''.join(f'<th scope="col">{esc(label(str(c)) if labelled else str(c))}</th>' for c in df.columns)
+    # A header over right-aligned figures is right-aligned too, so it sits over its numbers.
+    num = {c for c in df.columns if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])}
+    head = ''.join(f'<th scope="col"{" class=\"num\"" if c in num else ""}>'
+                   f'{esc(label(str(c)) if labelled else str(c))}</th>' for c in df.columns)
     rows = []
     for _, r in df.iterrows():
         cells = []
@@ -75,7 +78,8 @@ def table(df: pd.DataFrame, caption: str = '', labelled: bool = True) -> str:
                 cells.append(f'<td>{esc(v)}</td>')
         rows.append('<tr>' + ''.join(cells) + '</tr>')
     cap = f'<caption>{esc(caption)}</caption>' if caption else ''
-    return f'<div class="tbl"><table>{cap}<thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
+    tag = f'<table class="{cls}">' if cls else '<table>'
+    return f'<div class="tbl">{tag}{cap}<thead><tr>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
 
@@ -110,7 +114,8 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
                width: int = 760, height: int = 260, max_step_days: int | None = None) -> str:
     if len(values) < 2:
         return ''
-    left, right, top, bottom = 48, 16, 28, 34
+    # top leaves two rows of release labels clear of the top gridline.
+    left, right, top, bottom = 48, 16, 40, 34
     x0, x1 = min(dates), max(dates)
     span = max((x1 - x0).days, 1)
     step = nice_step(max(values) / 4 or 1)
@@ -137,8 +142,11 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
             x = x_of(d)
             parts.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{height - bottom}" stroke="{MARK}" '
                          f'stroke-dasharray="4 3"/>')
-            parts.append(f'<text x="{x + 3:.1f}" y="{top - 10 + (i % 2) * 12}" font-size="11" fill="{MARK}">'
-                         f'&#9660; {esc(name)}</text>')
+            # Past 60% of the width the label runs leftwards, so a long release name is not cut at the edge.
+            label_text = (f'text-anchor="end">{esc(name)} &#9660;' if x > left + 0.6 * (width - left - right)
+                          else f'>&#9660; {esc(name)}')
+            parts.append(f'<text x="{x + (-3 if x > left + 0.6 * (width - left - right) else 3):.1f}" '
+                         f'y="{top - 22 + (i % 2) * 12}" font-size="11" fill="{MARK}" {label_text}</text>')
     # Points further apart than max_step_days start a new line: a straight segment would stand in
     # for periods no loaded file covers.
     runs: list[list[tuple[float, float]]] = [[]]
@@ -164,7 +172,7 @@ main{{max-width:1080px;margin:0 auto;padding:24px 20px 60px}}
 h1{{font-size:24px;margin:0 0 4px}} h2{{font-size:19px;margin:36px 0 8px;border-bottom:1px solid {GRID};padding-bottom:4px}}
 h3{{font-size:16px;margin:20px 0 6px}}
 .muted{{color:{MUTED}}} .meta{{color:{MUTED};font-size:13px}}
-.tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:18px 0}}
+.tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0}}
 .tile{{background:#fff;border:1px solid {GRID};border-radius:6px;padding:10px 12px}}
 .tile b{{display:block;font-size:22px}} .tile span{{font-size:13px;color:{MUTED}}}
 .card{{background:#fff;border:1px solid {GRID};border-radius:6px;padding:12px 14px;margin:10px 0}}
@@ -172,11 +180,24 @@ h3{{font-size:16px;margin:20px 0 6px}}
 caption{{text-align:left;font-weight:600;padding:4px 0}}
 th,td{{border-bottom:1px solid {GRID};padding:4px 8px;text-align:left;vertical-align:top;white-space:nowrap}}
 th{{background:#eef2f6}} td.num{{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}}
+th.num{{text-align:right}}
+.matrix th{{white-space:normal;min-width:4.5em;max-width:7em;vertical-align:bottom}}
+.matrix th:first-child,.matrix td:first-child{{position:sticky;left:0;background:#fff}}
+.matrix th:first-child{{background:#eef2f6}}
+.card svg{{max-width:760px;display:block;margin:0 auto}}
 details summary{{cursor:pointer;color:{BAR};margin:4px 0}}
 .watermark{{position:sticky;top:0;z-index:2;background:{MARK};color:#fff;font-weight:700;text-align:center;
- padding:8px 12px}} @media print{{.watermark{{position:fixed;left:0;right:0}} main{{padding-top:48px}}}}
+ padding:8px 12px}}
+@media print{{
+ details::details-content{{content-visibility:visible;display:block}}
+ .card,ol.focus>li,.tile,svg,tr{{break-inside:avoid}} h2,h3,caption{{break-after:avoid}}
+ .tbl{{overflow:visible}} th,td{{white-space:normal}} table{{font-size:11px}}
+ .matrix th:first-child,.matrix td:first-child{{position:static}}
+ .watermark{{position:fixed;left:0;right:0}} main{{padding-top:48px}}
+}}
 ol.focus{{padding-left:0;list-style:none}} ol.focus>li{{background:#fff;border:1px solid {GRID};border-radius:6px;
- padding:10px 14px;margin:10px 0}} ol.focus p{{margin:2px 0}} ol.focus ul{{margin:6px 0 2px;padding-left:20px}}
+ padding:10px 14px;margin:10px 0}} ol.focus p{{margin:2px 0}} ol.focus h3{{margin:0 0 2px;font-size:16px}}
+ol.focus ul{{margin:6px 0 2px;padding-left:20px}}
 a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 """
 
@@ -194,7 +215,7 @@ def _focus_item(r: dict, has_playbook: bool) -> str:
     actions, checks = F.split(r['suggestions'])
     under = f'{esc(r["theme"])} · ' if r['subtheme'] else ''
     drivers = F.drivers_text(r['drivers'])
-    return (f'<li><b>{fmt(r["rank"])}. {esc(F.item(r))}</b> <span class="muted">{under}score {r["score"]:,.0f}</span>'
+    return (f'<li><h3>{fmt(r["rank"])}. {esc(F.item(r))}</h3><p class="muted">{under}score {r["score"]:,.0f}</p>'
             f'<p>{esc(r["why"])}.</p>'
             + (f'<p class="muted">{F.DRIVERS_LABEL}: {esc(drivers)}</p>' if drivers else '')
             + block('Suggested actions', actions) + block('Our own setup to check', checks)
@@ -303,7 +324,7 @@ rate times the window's business days. Ranked by excess tickets.</p>
 {table(tables['Tickets per asset'], 'Tickets per Mac asset')}
 <h3>Which theme follows which within 30 days</h3>
 <p class="muted">Rows: theme of a ticket. Columns: theme of the same asset's next ticket within 30 days.</p>
-{table(tables['Follow-up 30d'], labelled=False)}
+{table(tables['Follow-up 30d'], labelled=False, cls='matrix')}
 
 <h2 id="method">Methodology</h2>
 <div class="card">

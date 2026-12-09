@@ -158,10 +158,11 @@ def render():
                  'Change it in the sidebar of any other screen. Release impact always uses all loaded data, '
                  'because baselines '
                  'reach back before the window.')
-        go_focus, go_overview, _ = st.columns([1, 1, 3])
-        if go_focus.button('Go to Focus', type='primary', help='The themes to work on first, with suggested actions.'):
+        # Sized to the labels: fixed columns cut "Go to the overview" on a narrow pane.
+        go = st.container(horizontal=True)
+        if go.button('Go to Focus', type='primary', help='The themes to work on first, with suggested actions.'):
             st.switch_page(st.session_state['pages']['focus'])
-        if go_overview.button('Go to the overview'):
+        if go.button('Go to the overview'):
             st.switch_page(st.session_state['pages']['overview'])
 
     st.divider()

@@ -44,7 +44,7 @@ def _mac_charts(mac):
         tt = M.theme_table(mac)
         state.drill_bars(charts.hbar(tt, 'theme', 'tickets'), 'ov_theme', 'theme')
         with st.expander('Theme table'):
-            state.drill_table(tt, 'ov_theme_tbl', 'theme')
+            state.drill_table(tt, 'ov_theme_tbl', 'theme', pinned=('theme',))
     with right:
         start, end = st.session_state['window']
         wk = M.trend(mac, 'week', start=start, end=end, ranges=state.coverage())
@@ -62,7 +62,11 @@ def _mac_charts(mac):
         if pts:
             state.drill(week=str(pts[0]['x'])[:10], platform='macOS')
         with st.expander('Weekly data'):
-            state.drill_table(wk.assign(week=wk['week'].dt.date), 'ov_week_tbl', 'week', platform='macOS')
+            # Partial weeks as a word: a second checkbox beside the row-select box read as a selection.
+            wt = wk.assign(week=wk['week'].dt.date)
+            if 'partial' in wt:
+                wt['partial'] = wt['partial'].map({True: 'partial', False: ''})
+            state.drill_table(wt, 'ov_week_tbl', 'week', platform='macOS')
 
 
 def _platforms(df):

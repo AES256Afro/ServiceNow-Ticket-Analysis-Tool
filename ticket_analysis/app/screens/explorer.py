@@ -12,8 +12,9 @@ BASIS_HELP = ('Matched by: **category** = specific Category 3 value; **keyword-s
               'matched; **platform** = mobile or Windows, fixed theme.')
 # The stored values stay as they were: a filter saved in session state keeps working.
 LOW_LABELS = {'any': 'any', 'only low-information': 'only these', 'exclude': 'leave these out'}
-SHOW = ['Number', 'Created', 'platform', 'theme', 'subtheme', 'mobile_theme', 'theme_basis', 'tags', 'low_info',
-        'Short description', 'Category 3', 'Location', 'Assignment Group', 'model', 'asset_id', 'source_file']
+# The short description comes second: tenth, it was off screen on a narrow pane.
+SHOW = ['Number', 'Short description', 'Created', 'platform', 'theme', 'subtheme', 'mobile_theme', 'theme_basis',
+        'tags', 'low_info', 'Category 3', 'Location', 'Assignment Group', 'model', 'asset_id', 'source_file']
 
 
 def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
@@ -95,15 +96,16 @@ def render():
             row.page_link(origin, label=f'Back to {origin.title}', icon=':material/arrow_back:')
         df = apply_drill(df, drill)
 
-    c = st.columns([2, 1, 1, 1])
-    q = c[0].text_input('Search all text (case-insensitive)', key='ex_q')
-    themes = c[1].multiselect('Theme', sorted(df['theme'].unique()), key='ex_theme')
-    subs = c[2].multiselect('Sub-theme', sorted(df['subtheme'].unique()), key='ex_sub')
-    basis = c[3].multiselect('Matched by', sorted(df['theme_basis'].unique()), key='ex_basis')
-    c2 = st.columns([1, 1, 2])
+    # Search on a row of its own: four across left each multiselect about 90 px wide on a narrow pane.
+    q = st.text_input('Search all text (case-insensitive)', key='ex_q')
+    c = st.columns(3)
+    themes = c[0].multiselect('Theme', sorted(df['theme'].unique()), key='ex_theme')
+    subs = c[1].multiselect('Sub-theme', sorted(df['subtheme'].unique()), key='ex_sub')
+    basis = c[2].multiselect('Matched by', sorted(df['theme_basis'].unique()), key='ex_basis')
+    c2 = st.columns(3)
     tags = c2[0].multiselect('Tag', sorted(state.tags_in(df)), key='ex_tag')
     low = c2[1].selectbox('No usable close note', ['any', 'only low-information', 'exclude'], key='ex_low',
-                      format_func=LOW_LABELS.get)
+                          format_func=LOW_LABELS.get)
     if themes:
         df = df[df['theme'].isin(themes)]
     if subs:
@@ -120,16 +122,16 @@ def render():
         df = df[hay.str.contains(q, case=False, regex=False)]
     df = df.sort_values('Created', ascending=False)
 
-    h1, h2 = st.columns([3, 1])
-    h1.write(f'**{len(df):,}** tickets. Select a row to read its full text below the table.')
-    h2.button('Clear explorer filters', on_click=_clear_own_filters,
+    head = st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center')
+    head.write(f'**{len(df):,}** tickets. Select a row to read its full text below the table.')
+    head.button('Clear explorer filters', on_click=_clear_own_filters,
               disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
     st.caption(BASIS_HELP)
     view = df[SHOW].copy()
     view['tags'] = view['tags'].map(', '.join)
     ev = st.dataframe(view, hide_index=True, width='stretch', height=420, on_select='rerun',
                       selection_mode='single-row', key='ex_table',
-                      column_config=state.column_config(view))
+                      column_config=state.column_config(view, pinned=('Number',)))
 
     rows = ev.selection.rows if ev and ev.selection else []
     # The selection survives a filter change, so its row number can point past the new table.

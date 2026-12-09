@@ -17,8 +17,9 @@ from ticket_analysis.app.screens import (explorer, export, focus, load_data, ove
                                        release_impact, repeat_devices, rule_tuning, theme_detail)
 
 st.set_page_config(page_title=APP_NAME, layout='wide')
-# Streamlit's default top padding pushes the first chart below the fold on a laptop screen.
-st.html('<style>.block-container{padding-top:2.5rem}</style>')
+# Streamlit's default top padding pushes the first chart below the fold on a laptop screen. Captions carry the
+# score, the filters and how to read each chart; at the default 0.6 opacity they were 3.8:1, under WCAG AA.
+st.html('<style>.block-container{padding-top:2.5rem} [data-testid="stCaptionContainer"]{opacity:.75}</style>')
 
 PAGES = {
     'load': st.Page(load_data.render, title='Load data', url_path='load', default=True),

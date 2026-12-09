@@ -121,7 +121,7 @@ def preview(df: pd.DataFrame, draft: dict[str, str]):
         .rename_axis('tag').reset_index()
     # Changes the theme/tag summary does not show: a mobile.yaml or low-information edit only moves these.
     other = {'Mobile theme': int((df['mobile_theme'] != new['mobile_theme']).sum()),
-             'Low-information flag': int((df['low_info'] != new['low_info']).sum())}
+             'No usable close note flag': int((df['low_info'] != new['low_info']).sum())}
     return int(moved.sum()), int(sub_moved.sum()), flows, sample, tag_delta, other
 
 
@@ -246,7 +246,8 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
             _show_problems(e)
             invalid = True
     if changed and not invalid:
-        c = st.columns(5)
+        # Two rows: five across cut the longer labels at laptop widths with the sidebar open.
+        c = st.columns(3) + st.columns(2)
         c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
                     delta_color='off', delta_arrow='off')
         c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')

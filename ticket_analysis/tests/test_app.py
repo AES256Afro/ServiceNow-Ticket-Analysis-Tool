@@ -834,7 +834,9 @@ def test_custom_label_matching_a_configured_release_keeps_both():
     assert not at.exception, [e.value for e in at.exception]
     figs = [json.loads(c.proto.spec) for c in at.get('plotly_chart')]
     notes = {a.get('text', '') for f in figs for a in f.get('layout', {}).get('annotations', [])}
-    assert {'▼ Release Bravo (custom)', '▼ Release Bravo'} <= notes
+    # A label right of the middle reads "name ▼" so it runs leftwards; either way both releases are named.
+    names = {t.replace('▼', '').strip() for t in notes}
+    assert {'Release Bravo (custom)', 'Release Bravo'} <= names
 
 
 def test_filter_does_not_move_the_saved_custom_date():

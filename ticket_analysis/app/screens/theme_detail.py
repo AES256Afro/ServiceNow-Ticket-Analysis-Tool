@@ -59,7 +59,7 @@ def render():
         sub = t['subtheme'].value_counts().rename_axis('subtheme').rename('tickets').reset_index()
         state.drill_bars(charts.hbar(sub, 'subtheme', 'tickets'), 'td_sub', 'subtheme', theme=theme)
         with st.expander('Sub-theme table'):
-            state.drill_table(sub, 'td_sub_tbl', 'subtheme', theme=theme)
+            state.drill_table(sub, 'td_sub_tbl', 'subtheme', pinned=('subtheme',), theme=theme)
     with right:
         st.subheader('Tag rates')
         st.caption('Share of the theme\'s tickets carrying each tag. Click a bar to open its tickets.')
@@ -67,9 +67,10 @@ def render():
         if tr.empty:
             st.info('No tags in this theme.')
         else:
-            state.drill_bars(charts.hbar(tr, 'tag', 'rate', '', '{:.0%}'), 'td_tag', 'tag', theme=theme)
+            # One decimal, as the table under it: at whole percents 6% and 5.7% read as equal bars.
+            state.drill_bars(charts.hbar(tr, 'tag', 'rate', '', '{:.1%}'), 'td_tag', 'tag', theme=theme)
             with st.expander('Tag table'):
-                state.drill_table(tr, 'td_tag_tbl', 'tag', theme=theme)
+                state.drill_table(tr, 'td_tag_tbl', 'tag', pinned=('tag',), theme=theme)
 
     st.subheader('Trend')
     # Seeded from a copy (see state.VIEW_KEYS), so a drill to the explorer and back keeps the interval.
@@ -81,12 +82,12 @@ def render():
     tr2 = M.trend(t, freq, start=start, end=end, ranges=state.coverage())
     st.plotly_chart(charts.trend(tr2, freq), width='stretch')
 
-    k1, k2 = st.columns(2)
+    k1, k2 = st.columns(2, gap='large')
     with k1:
         st.subheader('Knowledge articles cited')
         state.table(M.kb_table(t))
     with k2:
-        st.subheader('Classification basis')
+        st.subheader('How tickets were matched')
         state.table(t['theme_basis'].value_counts().rename_axis('basis').rename('tickets').reset_index())
 
     st.subheader('Evidence snippets')
@@ -97,6 +98,9 @@ def render():
             rows.append({'tag': tag, 'ticket': num, 'snippet': scrub(snip)})
     if rows:
         evd = pd.DataFrame(rows).groupby('tag').head(5).sort_values('tag')
-        state.table(evd)
+        # Equal widths cut every snippet while the tag and ticket columns stood half empty.
+        state.table(evd, column_config={'tag': st.column_config.TextColumn('Tag', width='small'),
+                                        'ticket': st.column_config.TextColumn('Ticket', width='small'),
+                                        'snippet': st.column_config.TextColumn('Snippet', width='large')})
     else:
         st.info('No evidence: no tags matched in this theme.')

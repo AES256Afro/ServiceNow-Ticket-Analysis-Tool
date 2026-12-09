@@ -43,7 +43,7 @@ def render():
     rules = state.current_rules()
     configured = list(rules.release_list)
 
-    c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
+    c1, c2, c3, c4 = st.columns([2, 1, 1, 1], vertical_alignment='bottom')
     names = [r['name'] for r in configured] + ['Custom date…']
     # Streamlit drops the state of widgets a screen does not draw, so a drill to the explorer and back would
     # reset every choice here. Each one keeps a copy that seeds the widget when it is drawn again: ri_*_value,
@@ -141,9 +141,12 @@ def render():
                                      'Excess tickets by theme (click for tickets)', '{:+,.0f}', diverging=True),
                          'ri_theme', 'theme', start=str(ph['window'][0]), end=str(ph['window'][-1]),
                          platform='macOS', business_days=True)
-        state.table(bt)
+        # The measures the chart plots sit next to the name, which stays in view on a narrow pane.
+        lead = ['theme', 'excess_tickets', 'pct_change']
+        state.table(bt[lead + [c for c in bt.columns if c not in lead]], pinned=('theme',))
         with st.expander('Change by sub-theme'):
-            state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], base_days, data_range=cov))
+            state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], base_days, data_range=cov),
+                        pinned=('theme', 'subtheme'))
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '
@@ -152,4 +155,4 @@ def render():
     rank = (rank_releases(release_impact(mac, configured, base_days, None, after_days,
                                          data_range=cov))
             if configured else pd.DataFrame())
-    state.table(rank)
+    state.table(rank, pinned=('rank', 'name'))

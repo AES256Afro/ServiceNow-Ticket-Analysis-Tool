@@ -58,7 +58,7 @@ def render():
 
     st.subheader('Top assets')
     top = M.top_assets(d, 50)
-    ev = state.table(top, on_select='rerun', selection_mode='single-row', key='rd_top')
+    ev = state.table(top, pinned=('asset_id',), on_select='rerun', selection_mode='single-row', key='rd_top')
     rows = ev.selection.rows if ev and ev.selection else []
     row_asset = top.iloc[rows[0]]['asset_id'] if rows and rows[0] < len(top) else None
 
@@ -117,8 +117,10 @@ def render():
                            f'It has {loaded:,} loaded ticket{"s" if loaded != 1 else ""}, all outside the window or '
                            'the filters.')
         else:
-            fig = px.scatter(tl, x='Created', y='theme', text='subtheme', hover_data=['Number', 'Short description'])
-            fig.update_traces(textposition='top center', marker=dict(size=11, color=charts.BAR))
+            # Sub-themes in the hover and the table below, not as point labels: near tickets printed over each other
+            # and labels at the left edge lost their start.
+            fig = px.scatter(tl, x='Created', y='theme', hover_data=['Number', 'subtheme', 'Short description'])
+            fig.update_traces(marker=dict(size=11, color=charts.BAR))
             charts.layout(fig, max(260, 50 * tl['theme'].nunique() + 120))
             st.plotly_chart(fig, width='stretch')
             state.table(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']])

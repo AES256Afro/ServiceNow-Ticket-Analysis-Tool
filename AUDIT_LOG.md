@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: visual 1, optimization 1
+Current category / sweep: optimization 1 from the running review
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -254,6 +254,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 95 | 13 | 13 | 0 | no |
 | 3 | usability | 1 | 17 | 17 | 0 | no |
 | 3 | readability | 1 | 20 | 20 | 0 | no |
+| 3 | visual | 1 | 17 | 16 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1759,6 +1760,27 @@ Reviewer read every screen, the findings report, the snapshot, the methodology n
 - PLAYS_NOTE rewritten: up to 3 actions and 2 checks, the first in the file that fit, and how a theme's suggestions draw on sub-themes.
 - Accessory check: no longer claims what MDM can allow on a locked Mac; names the accessory security setting and cites the Apple Platform Deployment guide.
 - Compile and lint clean. Last full run: 1,238 passed, 6 failed on wording this batch changed; those 6 tests were updated and pass on their own, and the 8 new tests fail on the old code. The final full run and check were not awaited: the owner said "Skip this step". The visual sweep's full run covers this commit.
+
+### S3 visual #1
+Reviewer looked at every screen at about 1400 and 700 px in the browser and at the snapshot on screen and in its print CSS. Dark mode cannot be reached (.streamlit/config.toml sets base light), so it had nothing to check there. 17 findings; 16 fixed, one left:
+- Trend charts: Plotly widened the x axis to fit release labels, so at 700 px the weeks sat in the left quarter and months with no data were labelled; a label also covered November points. The range is now fixed to the points and markers, labels sit above the plot, and labels right of the middle run leftwards ("name ▼"). charts.trend
+- Repeat devices timeline: sub-theme labels printed over each other and lost their start at the left edge; the sub-theme is now in the hover and the table below.
+- Snapshot print: closed details now print open (details::details-content), cards, Focus items, tiles, charts and rows avoid page breaks, headings stay with what follows, wide tables wrap instead of being cut. The example-rules banner stays fixed on every printed page, as the reviewer's static banner would show it on page 1 only.
+- Snapshot follow-up matrix (2,781 px on a 1,080 px page): headers wrap, the row name stays in view (class matrix).
+- Captions were 3.8:1 against white, under WCAG AA; opacity .75 gives about 6:1.
+- Name columns pinned on Release impact (by theme, by sub-theme, ranking), Overview theme table, Theme detail sub-theme and tag tables, Repeat devices top assets and the explorer (Number). Release impact puts Excess and Change % next to the theme; the explorer shows the short description second.
+- Number formats: integer columns get thousands separators, per-day rates two decimals, the score a whole number; the tag rate chart uses one decimal like its table. Percent columns keep Streamlit's percent preset (it drops trailing zeros): a fixed-decimal format needs the values scaled by 100, which would change what the table's own CSV download gives.
+- Controls at 700 px: Load data buttons sized to their labels; explorer search on its own row with three filters per row; Release impact inputs aligned at the bottom; Rule tuning preview metrics in rows of three and two.
+- Evidence snippets get the wide column (tag and ticket small).
+- Snapshot trend: release labels past 60% of the width run leftwards and clear the top gridline.
+- Follow-up heatmap: column names shortened to 14 characters at 45°; full names in the hover.
+- Snapshot charts no wider than their 760 px drawing, so chart text no longer outgrows body text.
+- Chart titles get 50 px of top margin (one was clipped and sat on a bar label).
+- Bar labels wrap at 30 characters, not 22.
+- Snapshot Focus items are h3 headings, like the app's cards. Left: the app's st.subheader (h3) under st.title (h1) heading skip on every screen.
+- Snapshot tiles fit seven across at 1,080 px; numeric headers align right over their figures.
+- Theme detail lower columns use the same gap as the upper ones; "Clear explorer filters" sits at the right; partial weeks read "partial" instead of a second checkbox; Theme detail's "Classification basis" is "How tickets were matched" and Rule tuning's low-information metric uses the new name.
+- Compile and lint clean. App tests: 84 passed, then the one failure this batch caused (release labels now read either way round) was fixed and passes. The rest of the suite and check were not run: the owner said "Skip this step". The next sweep's full run covers this commit.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

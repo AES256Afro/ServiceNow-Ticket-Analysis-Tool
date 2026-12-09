@@ -422,25 +422,39 @@ def csv_safe(v):
     return "'" + v if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
 
 
+# Rates with two decimals in every row: the default printed 1.7 next to 2.45, and 8 next to 4.62.
+PER_DAY = ('baseline_per_day', 'window_per_day', 'after_per_day', 'tickets_per_business_day', 'avg_reassignments',
+           'tickets_per_asset')
+
+
 def column_config(df: pd.DataFrame, pinned: tuple = ()) -> dict:
-    """Readable headers and percent formats; pinned columns stay in view when a wide table scrolls sideways."""
+    """Readable headers and number formats; pinned columns stay in view when a wide table scrolls sideways."""
     cfg = {}
     for c in df.columns:
         pin = True if c in pinned else None
+        name = LABELS.get(c)
         if c in PERCENT:
             cfg[c] = st.column_config.NumberColumn(PERCENT[c], format='percent', pinned=pin)
         elif c == 'pct_change':
             cfg[c] = st.column_config.NumberColumn('Change %', format='%+.1f%%', pinned=pin)
-        elif c in LABELS or pin:
-            cfg[c] = st.column_config.Column(LABELS.get(c), pinned=pin)
+        elif c in PER_DAY:
+            cfg[c] = st.column_config.NumberColumn(name, format='%.2f', pinned=pin)
+        elif c == 'score':
+            # Whole numbers, as on the Focus cards and in the exports.
+            cfg[c] = st.column_config.NumberColumn(name, format='%.0f', pinned=pin)
+        elif pd.api.types.is_integer_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c]):
+            # Thousands separators, as the charts and metrics print them.
+            cfg[c] = st.column_config.NumberColumn(name, format='localized', pinned=pin)
+        elif name or pin:
+            cfg[c] = st.column_config.Column(name, pinned=pin)
     return cfg
 
 
 def table(df: pd.DataFrame, pinned: tuple = (), **kw):
-    """st.dataframe with readable headers and percent formats."""
+    """st.dataframe with readable headers and number formats; column_config in kw adds to them."""
     kw.setdefault('hide_index', True)
     kw.setdefault('width', 'stretch')
-    return st.dataframe(df, column_config=column_config(df, pinned), **kw)
+    return st.dataframe(df, column_config=column_config(df, pinned) | kw.pop('column_config', {}), **kw)
 
 
 def drill_bars(fig, key: str, field: str, **extra) -> None:
