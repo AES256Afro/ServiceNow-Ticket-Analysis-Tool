@@ -156,7 +156,9 @@ FULL_DATE = re.compile(
     r'\d{4}[-/.]\d{1,2}[-/.]\d{1,2}'                              # 2031-01-06, 2031/1/6
     r'|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}'                             # 06/01/2031, 1-6-2031
     rf'|\d{{1,2}}(?:st|nd|rd|th)?[-\s/]*{_MONTH}[-\s/,]*\d{{4}}'   # 6 Jan 2031, 06-Jan-2031
-    rf'|{_MONTH}\s*\d{{1,2}}(?:st|nd|rd|th)?,?\s*\d{{4}}')          # Jan 6, 2031
+    # Starts only at the start of a word: from every letter of a long run the month part rescanned the rest of it,
+    # quadratic in the run (a 20,000-letter cell took seconds). Only a yes or no is read, which this keeps.
+    rf'|(?<![A-Za-z]){_MONTH}\s*\d{{1,2}}(?:st|nd|rd|th)?,?\s*\d{{4}}')   # Jan 6, 2031
 # FULL_DATE only tests that a date is there; this one captures day, month and year to rewrite them. It is anchored
 # and needs the same separator twice so a version or a phone number in the cell is not taken for a date, and stops
 # before whitespace, T or a comma so the time stays. A leading weekday (Mon 05/01/2031) is dropped with the rewrite.

@@ -95,9 +95,11 @@ def render():
     rows = []
     for num, ev in zip(t['Number'], t['tag_evidence']):
         for tag, snip in ev.items():
-            rows.append({'tag': tag, 'ticket': num, 'snippet': scrub(snip)})
+            rows.append({'tag': tag, 'ticket': num, 'snippet': snip})
     if rows:
+        # Scrubbed after the cut to five per tag: a large theme has thousands of snippets and shows a few dozen.
         evd = pd.DataFrame(rows).groupby('tag').head(5).sort_values('tag')
+        evd['snippet'] = evd['snippet'].map(scrub)
         # Equal widths cut every snippet while the tag and ticket columns stood half empty.
         state.table(evd, column_config={'tag': st.column_config.TextColumn('Tag', width='small'),
                                         'ticket': st.column_config.TextColumn('Ticket', width='small'),

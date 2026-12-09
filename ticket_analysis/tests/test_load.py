@@ -462,3 +462,15 @@ def test_two_unreadable_files_with_one_name_get_a_line_each():
     _, rep = load_exports([('x.xlsx', b'junk'), ('x.xlsx', b'')])
     assert list(rep.unreadable) == ['x.xlsx', 'x.xlsx (2)']
     assert len(rep.problems()) == 2
+
+
+def test_a_long_run_of_letters_is_searched_for_a_date_in_linear_time():
+    import time
+
+    from ticket_analysis.pipeline.load import FULL_DATE
+    t0 = time.perf_counter()
+    assert not FULL_DATE.search('a' * 20000)
+    # Quadratic before: 3 s here. Starting the month-first form only at a word start keeps every yes and no.
+    assert time.perf_counter() - t0 < 0.5
+    for s in ('Jan 6, 2031', 'xJan 6 2031', '6 Jan 2031', '6thJan 2031', 'Mon, Jan 6th 2031', 'ab1 2031'):
+        assert bool(FULL_DATE.search(s)) == (s != 'ab1 2031'), s

@@ -273,6 +273,45 @@ SCRUB_PATTERNS = {
         (?![\w-]|:\d{1,2}(?!\d))                         # stop before a time (12:30), not before "number: note"
         """, re.VERBOSE | re.IGNORECASE),
 }
+# A substring every match of a pattern contains, tested on the text as it stands when that pattern runs. Most
+# cells hold none of them, so most of the 25 patterns are skipped; a skipped pattern is one whose sub() would have
+# replaced nothing. Tests that read letters use the pattern's own IGNORECASE, which folds the same letters (the
+# long s, the Kelvin sign). A pattern with no entry always runs.
+_I = re.IGNORECASE
+_HAS_PASS = re.compile(r'pass|pw', _I).search
+_HAS_SECRET = re.compile(r'secret|key|token|psk|session', _I).search
+_HAS_BEARER = re.compile(r'authorization|bearer', _I).search
+_HAS_COOKIE = re.compile(r'cookie', _I).search
+_HAS_USER_SWITCH = re.compile(r'/user:', _I).search
+_HAS_CLI = re.compile(r'securestring|net|sshpass|dscl|security', _I).search
+_HAS_SERIAL = re.compile(r'\b(?:serial|s/n|sn)', _I).search
+_HAS_IP = re.compile(r'\d\.\d|::|(?:[0-9a-f]{1,4}:){7}', _I).search
+_HAS_DIGIT = re.compile(r'\d').search
+_HAS_HTTP = re.compile(r'https?://', _I).search
+NEEDS = {
+    'url_userinfo': lambda t: '@' in t and '://' in t,
+    'mount_userinfo': lambda t: '@' in t and '//' in t,
+    'url_query': lambda t: ('?' in t or '#' in t) and _HAS_HTTP(t) is not None,
+    'secret_param': lambda t: '=' in t,
+    'recovery_key': lambda t: '-' in t or _HAS_DIGIT(t) is not None,
+    'password': lambda t: _HAS_PASS(t) is not None,
+    'password_attr': lambda t: '<' in t and _HAS_PASS(t) is not None,
+    'secret_label': lambda t: _HAS_SECRET(t) is not None,
+    'bearer': lambda t: _HAS_BEARER(t) is not None,
+    'cookie': lambda t: ':' in t and _HAS_COOKIE(t) is not None,
+    'user_switch': lambda t: _HAS_USER_SWITCH(t) is not None,
+    'jwt': lambda t: 'eyJ' in t,
+    'aws_key': lambda t: 'AKIA' in t or 'ASIA' in t,
+    'cli_user': lambda t: '-u' in t and ':' in t,
+    'cli_password': lambda t: _HAS_CLI(t) is not None,
+    'user_path': lambda t: '/' in t or '\\' in t,
+    'user_path_encoded': lambda t: '%2' in t,
+    'account': lambda t: '@' in t or '\\' in t,
+    'ip': lambda t: _HAS_IP(t) is not None,
+    'serial': lambda t: _HAS_SERIAL(t) is not None,
+    'email': lambda t: '@' in t or '%40' in t,
+    'phone': lambda t: _HAS_DIGIT(t) is not None,
+}
 _URL_END = re.compile(r'[\s,;<>"\'()\[\]{}|`]')
 _URL_RUN = re.compile(r'https?://[^\s,;<>"\'()\[\]{}|`]*+', re.IGNORECASE)
 # Same class and flags as the serial pattern's codes, so every code it matched is replaced (IGNORECASE also
@@ -320,6 +359,10 @@ KEEP_PREFIX = {
     'mac_labelled': r'\1[MAC_ADDRESS]',
     'serial': _serial,
 }
+_ALWAYS = lambda t: True  # noqa: E731
+# (name, pattern, replacement, test) in scrub order.
+_PLAN = [(name, pat, KEEP_PREFIX.get(name, f'[{name.upper()}]'), NEEDS.get(name, _ALWAYS))
+         for name, pat in SCRUB_PATTERNS.items()]
 FREE_TEXT_COLUMNS = ['Short description', 'Description', 'Additional comments', 'Work notes', 'Close notes']
 # For the explorer's scrub help and the methodology note; README's Privacy section lists every form.
 SCRUB_SUMMARY = ('emails, accounts, phone numbers, ticket numbers, IP and MAC addresses, URL log-ins, queries and '
@@ -343,8 +386,9 @@ def scrub(text):
     # until nothing changes. Two passes settle every case found so far; the rest is a margin.
     for _ in range(5):
         before = text
-        for name, pat in SCRUB_PATTERNS.items():
-            text = pat.sub(KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
+        for _, pat, repl, needs in _PLAN:
+            if needs(text):
+                text = pat.sub(repl, text)
         if text == before:
             break
     return text
@@ -416,8 +460,9 @@ def _replay(text: str) -> tuple[str, list[tuple[int, int]]]:
     found = []
     for _ in range(5):
         before = cur
-        for name, pat in SCRUB_PATTERNS.items():
-            repl = KEEP_PREFIX.get(name, f'[{name.upper()}]')
+        for _, pat, repl, needs in _PLAN:
+            if not needs(cur):
+                continue
             parts, nlo, nhi, last = [], [], [], 0
             for m in pat.finditer(cur):
                 a, b = m.span()
@@ -483,4 +528,4 @@ def pii_in_text(text: str) -> dict[str, list[str]]:
     # finditer, not findall: findall returns the capture group of patterns that have one, not the match.
     text = text.translate(_SPACES)
     return {name: list(dict.fromkeys(m.group(0) for m in pat.finditer(text)))[:5]
-            for name, pat in SCRUB_PATTERNS.items() if pat.search(text)}
+            for name, pat, _, needs in _PLAN if needs(text) and pat.search(text)}

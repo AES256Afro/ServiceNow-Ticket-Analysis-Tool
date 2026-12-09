@@ -4,6 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from ... import example_notice as EX
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
 from .. import state
 from .export import filter_slug
@@ -185,8 +186,10 @@ def render():
     slug = filter_slug({**{k: [v] for k, v in drill.items() if k not in FLAGS}, **state.filter_values(),
                         **{k: st.session_state.get(k) or [] for k in ('ex_theme', 'ex_sub', 'ex_tag')}})
     stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}' + (f'_{slug}' if slug else '')
-    data, name = state.csv_export(_csv_rows(df, scrub_on), f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv')
-    st.download_button('Download filtered rows as CSV', data, name, 'text/csv')
+    on = state.example_rules()
+    # Built on click: the scrubbed CSV of every filtered row took most of each rerun while nobody downloaded it.
+    st.download_button('Download filtered rows as CSV', lambda: state.csv_bytes(_csv_rows(df, scrub_on), on),
+                       EX.file_name(f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', on), 'text/csv')
 
 
 FULL_COLUMNS = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']

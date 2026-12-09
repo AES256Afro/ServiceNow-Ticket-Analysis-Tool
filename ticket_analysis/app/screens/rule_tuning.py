@@ -124,8 +124,9 @@ def _next_version(v: str) -> str:
 
 def preview(df: pd.DataFrame, draft: dict[str, str]):
     rules = rules_from_texts(draft)
-    # analyze() overwrites every derived column, so the loaded frame can go in as it is.
-    new, _ = analyze(df, rules)
+    # analyze() overwrites every derived column, so the loaded frame can go in as it is. Nothing here reads the
+    # evidence snippets, which were three quarters of the time.
+    new, _ = analyze(df, rules, evidence=False)
     moved = df['theme'] != new['theme']
     sub_moved = (~moved) & (df['subtheme'] != new['subtheme'])
     moves = pd.DataFrame({'from': df.loc[moved, 'theme'], 'to': new.loc[moved, 'theme']})

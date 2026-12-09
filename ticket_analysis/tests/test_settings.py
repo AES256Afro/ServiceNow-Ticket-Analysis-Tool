@@ -251,3 +251,23 @@ def test_cli_refuses_an_output_it_cannot_write_before_loading(tmp_path, capsys):
     (tmp_path / 'f').write_text('')
     assert main(['all', '--export', str(EXPORT), '--out-dir', str(tmp_path / 'f')]) == 2
     assert 'is a file, not a folder' in capsys.readouterr().err
+
+
+def test_reclassifying_reuses_the_loaded_frame_and_gives_what_a_fresh_load_gives(monkeypatch):
+    from ticket_analysis import PROJECT_DIR
+    from ticket_analysis.app import state
+    from ticket_analysis.pipeline.rules import load_rules
+    files = [(EXPORT.name, EXPORT.read_bytes())]
+    loaded, _, rep = state.load_and_analyze(files, load_rules(DEFAULT_RULES_DIR))
+    other = load_rules(PROJECT_DIR / 'rules_example')
+    fresh, info, _ = state.load_and_analyze(files, other)
+    for p in state.CACHE_DIR.glob('*.pkl'):
+        if p.name != state.LAST_FILES:
+            p.unlink()
+
+    def no_excel(_files):
+        raise AssertionError('the export was read again')
+    monkeypatch.setattr(state, 'load_exports', no_excel)
+    again, info2, _ = state.load_and_analyze(files, other, (loaded, rep))
+    assert again.equals(fresh) and list(again.columns) == list(fresh.columns)
+    assert {**vars(info), 'seconds': 0} == {**vars(info2), 'seconds': 0}

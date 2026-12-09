@@ -145,14 +145,14 @@ def top_assets(df: pd.DataFrame, n: int = 25) -> pd.DataFrame:
     if d.empty:
         return pd.DataFrame(columns=['asset_id', 'model', 'tickets', 'themes', 'first', 'last'])
     g = d.groupby('asset_id')
-    t = pd.DataFrame({
-        'model': g['model'].first(),
-        'tickets': g.size(),
-        'themes': g['theme'].agg(lambda s: '; '.join(f'{k} ({v})' for k, v in s.value_counts().items())),
-        'first': g['Created'].min(),
-        'last': g['Created'].max(),
-    })
-    return t.sort_values(['tickets', 'last'], ascending=[False, False]).head(n).reset_index()
+    t = pd.DataFrame({'model': g['model'].first(), 'tickets': g.size(), 'first': g['Created'].min(),
+                      'last': g['Created'].max()})
+    t = t.sort_values(['tickets', 'last'], ascending=[False, False]).head(n)
+    # The theme list only for the assets kept: built for every asset it took most of the time.
+    kept = d[d['asset_id'].isin(t.index)].groupby('asset_id')['theme']
+    t.insert(2, 'themes', kept.agg(lambda s: '; '.join(f'{k} ({v})' for k, v in s.value_counts().items()))
+             .reindex(t.index))
+    return t.reset_index()
 
 
 def followup_pairs(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme') -> pd.DataFrame:

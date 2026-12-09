@@ -910,3 +910,48 @@ def test_snapshot_without_mac_tickets_says_so_in_the_theme_card(analyzed, packag
     df, info = analyzed
     ctx = ExportContext.build(df[df['platform'] != 'macOS'], info, package_rules)
     assert 'No Mac tickets in this selection.' in build_snapshot(ctx)
+
+
+def _string_constants() -> set[str]:
+    """Every string written in the tests: the hand-made hard cases for the scrub."""
+    import ast
+    from pathlib import Path
+    out = set()
+    for f in Path(__file__).parent.glob('test_*.py'):
+        for node in ast.walk(ast.parse(f.read_text())):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and len(node.value) < 4000:
+                out.add(node.value)
+    return out
+
+
+def test_scrub_skips_only_patterns_that_cannot_match(raw):
+    """Each pattern runs only on text holding what all its matches hold (privacy.NEEDS), so a skip never changes
+    the result."""
+    import random
+
+    from ticket_analysis.pipeline import privacy as P
+    frags = ['@', '://', '//', '?', '#', '=', ':', ' is ', '-', 'password', 'pw', 'secret', 'KEY', 'token',
+             'session_id', 'Authorization: ', 'Bearer ', 'Cookie: ', '/user:', 'eyJ', 'AKIA', '-u ', 'net use ',
+             'sshpass -p ', '/Users/', 'C:\\Users\\', '%2fUsers%2f', '%40', 'CORP\\', '10.0.0.1', '::1', 'serial',
+             'S/N ', 'C02ZQ5SER5', '555-012-3456', '123456-123456', 'ABCD-EFGH', ' ', '\n', '\xa0', 'ſ', 'K',
+             'https://', 'Ab1!xyz9', '<password ', 'value="']
+    rng = random.Random(7)
+    texts = _string_constants() | {''.join(rng.choice(frags) for _ in range(rng.randint(1, 10))) for _ in range(4000)}
+    texts |= set(raw['Close notes'].head(2000)) | set(raw['Work notes'].head(1000))
+
+    def every_pattern(text):
+        text = text.translate(P._SPACES)
+        for _ in range(5):
+            before = text
+            for name, pat in P.SCRUB_PATTERNS.items():
+                text = pat.sub(P.KEEP_PREFIX.get(name, f'[{name.upper()}]'), text)
+            if text == before:
+                break
+        return text
+
+    for t in texts:
+        flat = t.translate(P._SPACES)
+        for name, needs in P.NEEDS.items():
+            for m in P.SCRUB_PATTERNS[name].finditer(flat):
+                assert needs(m.group(0)), (name, m.group(0))
+        assert P.scrub(t) == every_pattern(t), t

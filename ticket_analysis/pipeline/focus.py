@@ -83,6 +83,11 @@ COLUMNS = ['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'escalation
            'model', 'model_share', 'model_fleet_share', 'model_lift', 'kb', 'why', 'drivers', 'suggestions']
 
 
+# The columns problems() reads from the window's Mac tickets.
+USED = ['Created', 'theme', 'subtheme', 'model', 'asset_id', 'tags', 'kb_articles', 'escalated', 'repeat_30d',
+        'reopens', 'low_info']
+
+
 def _keys(by: str) -> list[str]:
     if by not in LEVELS:
         raise ValueError(f'by must be one of {LEVELS}, got {by!r}')
@@ -149,10 +154,11 @@ def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None =
     if 'repeat_30d' not in df:
         df = df.join(full['repeat_30d']) if full.index.is_unique and df.index.isin(full.index).all() \
             else M.add_repeat_flags(df)
-    mac = df[df['platform'] == 'macOS']
+    # Only the columns read below: copying the note fields of every Mac ticket cost more than the scoring.
+    mac = df.loc[df['platform'] == 'macOS', [c for c in USED if c in df]]
     if mac.empty:
         return pd.DataFrame(columns=COLUMNS)
-    all_mac = full[full['platform'] == 'macOS']
+    all_mac = full.loc[full['platform'] == 'macOS', ['Created'] + keys]
     ranges = as_ranges(ranges, full)
     end = pd.Timestamp(end).date() if end is not None else mac['Created'].max().date()
     start = mac['Created'].min().date()

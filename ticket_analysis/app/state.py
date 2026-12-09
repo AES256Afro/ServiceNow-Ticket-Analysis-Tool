@@ -144,8 +144,12 @@ def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
     return h.hexdigest()[:24]
 
 
-def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
-    """Load, validate and classify. Results are cached in the project folder, never in system temp."""
+def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules, loaded=None):
+    """Load, validate and classify. Results are cached in the project folder, never in system temp.
+
+    loaded, (frame, load report) of these same files analyzed with other rules, saves reading the Excel again:
+    analyze() rewrites every column it derives, so the result is the one a fresh load gives.
+    """
     key = _cache_key(files, rules)
     path = CACHE_DIR / f'{key}.pkl'
     if path.exists():
@@ -159,7 +163,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules):
         if hit is not None:
             path.touch()  # recently used entries survive pruning
             return hit
-    df, rep = load_exports(files)
+    df, rep = loaded if loaded is not None else load_exports(files)
     if df is None:
         return None, None, rep
     out, info = analyze(df, rules, rep.files)
@@ -307,7 +311,8 @@ def reanalyze() -> None:
     files = st.session_state.get('files')
     if not files:
         return
-    df, info, rep = load_and_analyze(files, current_rules())
+    loaded = (data(), st.session_state['report']) if data() is not None and st.session_state.get('report') else None
+    df, info, rep = load_and_analyze(files, current_rules(), loaded)
     if df is not None:
         set_data(df, info, rep, files)
 
@@ -622,10 +627,15 @@ def csv_export(df: pd.DataFrame, name: str) -> tuple[bytes, str]:
     other data both carry the notice: a first column on every row, since a CSV has no title and a comment line
     would break the programs that read it."""
     on = example_rules()
+    return csv_bytes(df, on), EX.file_name(name, on)
+
+
+def csv_bytes(df: pd.DataFrame, notice: bool) -> bytes:
+    """csv_export's bytes. Reads no session state, so a download can build them when it is clicked."""
     df = df.map(csv_safe)
-    if on:
+    if notice:
         df.insert(0, EX.CSV_COLUMN, EX.MARK)
-    return df.to_csv(index=False).encode(), EX.file_name(name, on)
+    return df.to_csv(index=False).encode()
 
 
 def _pct_above(share: float, limit: float) -> str:

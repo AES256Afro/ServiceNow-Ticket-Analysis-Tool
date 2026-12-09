@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import pandas as pd
 
@@ -133,11 +134,13 @@ class ExportContext:
                    data_range=as_ranges(data_range, full) or None, asset_ids=ids,
                    focus_by=focus_by, focus_top=max(1, int(focus_top)), example_rules=bool(example_rules))
 
-    @property
+    # Cached: each access copied every Mac ticket with its note fields, and one export reads them a dozen times.
+    # Nothing writes to a context after build(), nor to these frames.
+    @cached_property
     def mac(self) -> pd.DataFrame:
         return self.df[self.df['platform'] == 'macOS']
 
-    @property
+    @cached_property
     def mac_all(self) -> pd.DataFrame:
         """Mac tickets in all loaded data: release baselines and after-phases can reach outside the window."""
         return self.full[self.full['platform'] == 'macOS']
@@ -165,7 +168,12 @@ class ExportContext:
         return self._release_breakdown(['theme', 'subtheme'])
 
     def focus(self) -> pd.DataFrame:
-        """Top Mac problems with reasons, suggested actions and checks (pipeline.focus)."""
+        """Top Mac problems with reasons, suggested actions and checks (pipeline.focus). Worked out once: the
+        snapshot reads it for its tables and again for its cards."""
+        return self._focus
+
+    @cached_property
+    def _focus(self) -> pd.DataFrame:
         return F.focus(self.df, self.full, self.rules, end=self.end, ranges=self.data_range,
                        top=self.focus_top, by=self.focus_by,
                        baseline_days=self.baseline_days, window_days=self.window_days)

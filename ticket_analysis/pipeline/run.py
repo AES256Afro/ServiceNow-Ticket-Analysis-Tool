@@ -77,11 +77,12 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
 
 
 def analyze(df: pd.DataFrame, rules: Rules,
-            source_files: list[str] | None = None) -> tuple[pd.DataFrame, RunInfo]:
+            source_files: list[str] | None = None, evidence: bool = True) -> tuple[pd.DataFrame, RunInfo]:
     """Classify, clean and tag every ticket.
 
     source_files is every loaded file (the load report's list). Without it the list comes from the
-    surviving rows, which leaves out a file whose rows were all duplicates of another's.
+    surviving rows, which leaves out a file whose rows were all duplicates of another's. evidence=False leaves
+    tag_evidence empty, for a run whose snippets nobody reads (the Rule tuning preview).
     """
     t0 = time.perf_counter()
     out = df.copy()
@@ -90,7 +91,7 @@ def analyze(df: pd.DataFrame, rules: Rules,
     tc = rules.themes['template_cleaning']
     tmpl = find_template_lines(out, tc)
     cleaner = Cleaner(tmpl, tc)
-    tagger = Tagger(rules.tags)
+    tagger = Tagger(rules.tags, evidence)
     def text(col: str) -> list[str]:
         clean = cleaner if col in tc['applies_to'] else (lambda v: str(v or ''))
         return [clean(v) for v in out[col]]

@@ -551,3 +551,24 @@ def test_tag_matrix_keeps_a_theme_without_tags():
     df = pd.DataFrame({'theme': ['A', 'A', 'B'], 'tags': [('x',), (), ()]})
     m = M.tag_matrix(df)
     assert m.index.tolist() == ['A', 'B'] and m.loc['B', 'x'] == 0.0
+
+
+def test_analyze_without_evidence_tags_the_same(raw, package_rules):
+    from ticket_analysis.pipeline.run import analyze
+    head = raw.head(1500)
+    full, _ = analyze(head, package_rules)
+    fast, _ = analyze(head, package_rules, evidence=False)
+    assert fast['tags'].equals(full['tags']) and fast['low_info'].equals(full['low_info'])
+    assert full['tag_evidence'].map(bool).any() and not fast['tag_evidence'].map(bool).any()
+
+
+def test_top_assets_lists_themes_for_the_assets_it_keeps(analyzed):
+    df = M.add_repeat_flags(analyzed[0])
+    got = M.top_assets(df, 10)
+    d = df[df['asset_id'] != '']
+    for r in got.itertuples():
+        counts = d.loc[d['asset_id'] == r.asset_id, 'theme'].value_counts()
+        assert r.themes == '; '.join(f'{k} ({v})' for k, v in counts.items())
+        assert r.tickets == counts.sum()
+    assert list(got.columns) == ['asset_id', 'model', 'tickets', 'themes', 'first', 'last']
+    assert got['tickets'].is_monotonic_decreasing

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: optimization sweep 1
+Current category / sweep: stage 3: new features sweep 1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -256,6 +256,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | readability | 1 | 20 | 20 | 0 | no |
 | 3 | visual | 1 | 17 | 16 | 0 | no |
 | 3 | qol | 1 | 16 | 16 | 0 | no |
+| 3 | optimization | 1 | 9 | 9 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1804,6 +1805,20 @@ Reviewer walked the monthly run (new export, same report as last month) and movi
 - Also in this commit: three snapshot markup assertions brought up to visual sweep 1's markup (th class num, score line, print CSS).
 - Tests: test_settings.py (14) and 4 in test_app.py, each failing on the old code; the drill, clear-cache, missing-folder and example-refusal tests extended. Browser: reopen from Focus and Export, Build all and the zip, Rank by saved and restored in a new session (the settings file the check wrote was removed).
 - Status: 1,262 tests pass, check passes, lint clean.
+
+### S3 optimization #1
+Reviewer profiled analyze, the screens and the exports at 6k, 12k and 50k rows, with prototypes checked for identical output. 8 findings and one extra, all fixed. Times on the 6,000-row bundled export, before and after: analyze 1.79 s to 0.97 s, Rule tuning preview 1.84 s to 0.44 s, snapshot 0.22 s to 0.16 s, workbook 0.29 s to 0.14 s, top assets 0.10 s to 0.004 s.
+- The explorer built and scrubbed the CSV of every filtered row on each rerun (0.67 s at 6k, 5.6 s at 50k) whether or not anyone downloaded it; the download now builds it when clicked (state.csv_bytes, which reads no session state; csv_export uses it too).
+- Scrub: each of the 25 patterns ran on every text. privacy.NEEDS names a substring every match of a pattern holds, tested on the text as it stands when that pattern runs, so a skipped pattern is one that would have replaced nothing; scrub, _replay and pii_in_text use it. Scrubbing the export's 30,000 free-text cells: 1.87 s to 0.71 s. Compared with the old functions on 68,670 texts (every export cell, every string in the tests, 60,000 fuzzed): 0 differences.
+- The Rule tuning preview classified with tag evidence (the scrub ranges of every tagged text), which it never reads: analyze(..., evidence=False).
+- A rules save or folder switch read the Excel again: reanalyze passes the loaded frame and report to load_and_analyze (analyze rewrites every column it derives; the result equals a fresh load, columns and run info included).
+- metrics.top_assets built the theme list of every asset, then kept 25: the list is built for the kept assets only.
+- Theme detail scrubbed every evidence snippet of the theme, then showed five per tag: the cut comes first.
+- focus.problems copied every Mac ticket with its note fields twice; it takes the 11 columns it reads. ExportContext.mac and mac_all, copied on every access (a dozen per export), are cached.
+- The snapshot worked out the Focus list twice (its tables, then its cards): ExportContext.focus() is computed once.
+- load.FULL_DATE's month-first form rescanned a run of letters from each letter: 3.05 s on a 20,000-letter cell, now 0.001 s. It starts only at a word start; only a yes or no is read, and 200,000 random strings give the same answers.
+- Tests: scrub skips (every match of every pattern satisfies its NEEDS test, and the scrub equals running every pattern, on the test strings, 4,000 fuzzed and 3,000 export cells), the date search time, analyze without evidence, reclassifying without reading the export, the cached context (each fails on the old code), and top assets against a direct count (an equivalence check: same output, so it passes on both). Browser: explorer download button and Theme detail evidence render, no server errors; the download itself was not clicked, as that saves a file on this machine.
+- Status: 1,268 tests pass (the suite itself ran in 123 s, from 212 s), check passes, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.
