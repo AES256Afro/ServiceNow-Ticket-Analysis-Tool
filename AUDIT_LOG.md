@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: readability 1
+Current category / sweep: visual 1, optimization 1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -253,6 +253,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 87 | 6 | 6 | 0 | no |
 | 2 | code quality | 95 | 13 | 13 | 0 | no |
 | 3 | usability | 1 | 17 | 17 | 0 | no |
+| 3 | readability | 1 | 20 | 20 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1734,6 +1735,30 @@ Reviewer walked six tasks end to end in AppTest (first run, monthly use, playboo
 - README: Rule tuning row, filter reset and file names, nearest-name and YAML messages, names refused at save
 - Not done: drawing only the open tab of Rule tuning (a tab left undrawn drops its editors' unapplied edits)
 - 1,236 tests pass; check PASS; lint clean; Focus, Load data and Rule tuning checked in the browser
+
+### S3 readability #1
+Reviewer read every screen, the findings report, the snapshot, the methodology note and playbook.yaml as a helpdesk lead would. 20 findings, all fixed. Rules saved as example-15 (playbook.yaml in the bump and in history/example-14):
+- The score had no worked meaning. SCORE_NOTE now says it is a weighted ticket count and what doubles it; the findings report and snapshot add a Score column and a worked example for item 1 (F.score_example, F.trend_factor); the Focus expander shows the same example; scores print as whole numbers everywhere. Tests
+- Keychain resets play reworded, with a Must keep and reference. Forced password changes no longer fits on keychain resets alone (tags password_out_of_sync, filevault_recovery). Test
+- Hardware replacements fit any theme with device_replaced; it now needs the hardware theme. Test
+- Smart card after a badge update: says paired with the Mac, and when to pair at the badge desk.
+- Evidence line: tag names with spaces and "tagged" (a tag is a cause, fix or status, not always "resolved with"); "daily rate up X% in the last 28 days against the 84 before"; "on a Mac that had another ticket in the 30 days before"; a release is named only from 10 extra tickets ("+3 during Release Bravo" on a 200-ticket theme read as blame), as "N more than the baseline during R". Test
+- "Problem" replaced by the level noun: "Themes to show" / "Sub-themes to show", "How themes are ranked", NO_PLAY "No suggestion in playbook.yaml fits this item.", NO_PLAYBOOK, load screen and CLI help. Test
+- Theme and sub-theme plays moved to right after the release play, so an area's own checks are not crowded out by generic tag plays. Test
+- Duplicate plays merged: Rising and A recent change of ours are one check; the two privilege group plays are one action. Test
+- A suggestion drawn from a sub-theme gives its ticket count ("Restore (30 tickets). 100% reimaged"), and the sub-theme line reads "Largest sub-themes (share of this theme)". Test
+- Vague actions name the step: Self Service item linked from the error, portal and auto-reply; problem record owner asked for a fix date; a Self Service item that runs the compliance scan; sysdiagnose and logs before the next reimage; Repeat devices close notes for a fix not holding; release play compares what the release changed.
+- One name per measure: "Suggested actions" in the report too; "Repeats (30 days before)"; "Trend, last 28 days"; "No usable close note" for the low-information flag (labels, theme detail, explorer filter with stored values kept, workbook summary, methodology, README). Tests
+- Snapshot Focus heading "What to work on first: top 10 themes", a ranked summary table, and the method notes as a bulleted "How this list was built". Test
+- Release text: rates said to be per business day (Monday to Friday) on the screen and snapshot; the Excess formula written out in the snapshot and methodology; "After phase vs baseline" metric with units and help. Test
+- "Basis" is "Matched by" in tables, the explorer filter and help; the snapshot explains its values under the table. Test
+- Theme detail gave a Mac theme's share of all tickets (mobile and Windows included), so it disagreed with Focus; it is now "Share of Mac tickets" for a Mac theme. Test
+- A theme with one sub-theme no longer lists it ("Apps 432 (100%)"). The catch-all sub-theme Apps is now Other apps, and the catch-all play says what to do in Rule tuning. Test
+- Export screen: findings caption says suggested actions; methodology caption says what the note holds and to send it with the report. Load data rules-folder help names playbook.yaml.
+- Findings report points to the methodology note on the Export screen or the methodology command.
+- PLAYS_NOTE rewritten: up to 3 actions and 2 checks, the first in the file that fit, and how a theme's suggestions draw on sub-themes.
+- Accessory check: no longer claims what MDM can allow on a locked Mac; names the accessory security setting and cites the Apple Platform Deployment guide.
+- Compile and lint clean. Last full run: 1,238 passed, 6 failed on wording this batch changed; those 6 tests were updated and pass on their own, and the 8 new tests fail on the old code. The final full run and check were not awaited: the owner said "Skip this step". The visual sweep's full run covers this commit.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

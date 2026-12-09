@@ -73,11 +73,11 @@
   note: 'Fixes found against hand-written titles, now kept in ticket_analysis/tests/test_rule_corpus.py.
     Follow-up: takes status on, for and check, order and replacement status, any updates,
     and for/checking/get/need/the status; checking/get/need status of the battery,
-    FileVault or disk is not a follow-up. Dock: takes docked, undock and redock. Printing: takes reprint
-    and ePrint, and runs before Network so a network printer is a printing ticket.
-    Account: a whole word (account, accounts) plus loginwindow; accounts payable is
-    not lockout. Network: hardwired counts. Pin to the dock is not a smart card PIN;
-    update display name is not a macOS update. Sub-themes: "Linked to macOS update"
+    FileVault or disk is not a follow-up. Dock: takes docked, undock and redock. Printing:
+    takes reprint and ePrint, and runs before Network so a network printer is a printing
+    ticket. Account: a whole word (account, accounts) plus loginwindow; accounts payable
+    is not lockout. Network: hardwired counts. Pin to the dock is not a smart card
+    PIN; update display name is not a macOS update. Sub-themes: "Linked to macOS update"
     takes macOS names and updated overnight; Refresh skips refresh rate. Tags: smartcard_pairing
     takes a repaired CAC, PIV or card and any unpair; account_unlock needs the account,
     so FileVault, disk and keychain unlocks do not count. Mobile: chat with support
@@ -89,11 +89,23 @@
   note: Fixes found against more hand-written titles. Office the place (in the office,
     home office, office printer) is not Microsoft 365. Login and lock screens are
     account problems, not hardware; locked out and lockout count. Status bar, light,
-    icon, menu and indicator are not follow-ups, "the status" alone no longer counts, and "any
-    updates" is a follow-up only at the start or before on, for or a question mark.
-    Status of the or my battery, FileVault or disk is excluded after status, after
-    checking/get/need/for status and after a leading Status. SD, memory, camera and
-    CF card readers are hardware, not smart cards. Patch cables, panels
-    and cords are network, not patching. An updated password or phone number and "name
-    update" are not macOS updates. Mobile compliance takes jailbroken. No synthetic
-    ticket changes.
+    icon, menu and indicator are not follow-ups, "the status" alone no longer counts,
+    and "any updates" is a follow-up only at the start or before on, for or a question
+    mark. Status of the or my battery, FileVault or disk is excluded after status,
+    after checking/get/need/for status and after a leading Status. SD, memory, camera
+    and CF card readers are hardware, not smart cards. Patch cables, panels and cords
+    are network, not patching. An updated password or phone number and "name update"
+    are not macOS updates. Mobile compliance takes jailbroken. No synthetic ticket
+    changes.
+- version: example-15
+  previous: example-14
+  author: audit
+  saved: '2026-12-08T21:57:12'
+  note: 'Playbook reworded for readers: theme and sub-theme plays now come right after
+    the release play, so an area''s own checks are not crowded out by tag plays. Rising
+    and A recent change of ours are one check; the two privilege group plays are one
+    action. Forced password changes no longer fit on keychain resets alone, Hardware
+    replacements fits only the hardware theme, and the accessory check no longer claims
+    what MDM can allow. Vaguer actions (Self Service, known problem, compliance scan,
+    reimages, fix not holding) name the step to take. The catch-all sub-theme Apps
+    is now Other apps. No synthetic ticket changes theme.'

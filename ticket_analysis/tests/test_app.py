@@ -946,7 +946,7 @@ def test_focus_names_the_window_and_filters_it_ranks_on():
     # The score is a caption under the heading, not a metric column that a narrow pane cuts.
     assert not any(m.label == 'Score' for m in at.metric)
     assert any(c.value.startswith('Score ') for c in at.caption)
-    ranking = next(e for e in at.expander if e.label.startswith('How problems are ranked'))
+    ranking = next(e for e in at.expander if e.label.startswith('How themes are ranked'))
     assert any('business days before the rollout, set on Release impact' in m.value for m in ranking.markdown)
 
 
@@ -995,8 +995,10 @@ def test_versions_list_newest_first_and_replacing_a_draft_says_so(tmp_path):
     at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.session_state['rules_dir'] = str(_rules_copy(tmp_path))
     _rt(at)
+    from ticket_analysis.pipeline.rules import history_versions
+    newest = history_versions(at.session_state['rules_dir'])[-1]
     box = next(s for s in at.selectbox if s.label == 'Earlier version')
-    assert box.value == 'example-13' and box.options[0].startswith('example-13 · 20')
+    assert box.value == newest and box.options[0].startswith(f'{newest} · 20')
     at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
     next(b for b in at.button if b.label == 'Apply YAML to draft').click()
     at.run()
@@ -1056,3 +1058,38 @@ def test_export_file_names_carry_the_filters():
     assert filter_slug({}) == ''
     assert filter_slug({'Location': ['Site H'], 'tag': ['vpn_reinstall']}) == 'Site-H-vpn-reinstall'
     assert len(filter_slug({'Location': [f'Site {c}' for c in 'ABCDEFGHIJKLMNOP']})) <= 40
+
+
+def test_focus_labels_follow_the_ranking_level_and_show_a_worked_score():
+    at = AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert [n.label for n in at.number_input] == ['Themes to show']
+    ranking = next(e for e in at.expander if e.label.startswith('How themes are ranked'))
+    assert any(m.value.startswith('For example, Item 1: ') for m in ranking.markdown)
+    at.session_state['focus_by'] = 'subtheme'
+    at.run()
+    assert [n.label for n in at.number_input] == ['Sub-themes to show']
+    assert any(e.label.startswith('How sub-themes are ranked') for e in at.expander)
+
+
+def test_theme_detail_gives_a_mac_theme_share_of_mac_tickets():
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    labels = [m.label for m in at.metric]
+    assert 'Share of Mac tickets' in labels and 'Repeats (30 days before)' in labels
+    assert 'No usable close note' in labels and 'Low-info tickets' not in labels
+
+
+def test_explorer_and_release_impact_name_their_measures():
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert 'Matched by' in [m.label for m in at.multiselect]
+    low = next(s for s in at.selectbox if s.label == 'No usable close note')
+    assert low.options == ['any', 'only these', 'leave these out']
+    low.select('only low-information').run()
+    assert not at.exception, [e.value for e in at.exception]
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at.run()
+    after = next(m for m in at.metric if m.label == 'After phase vs baseline')
+    assert after.value == 'n/a' or after.value.endswith(' tickets/day')

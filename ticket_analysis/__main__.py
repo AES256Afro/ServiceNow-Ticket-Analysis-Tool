@@ -154,7 +154,7 @@ def _main(argv=None):
                                       'needed when the source has none)')
     cv.add_argument('--overwrite', action='store_true', help='replace converted files already in --to')
 
-    for name, hlp in (('findings', 'write the findings report: top problems, proposed actions, settings to check'),
+    for name, hlp in (('findings', 'write the findings report: top themes, suggested actions, settings to check'),
                       ('snapshot', 'write the aggregates-only static HTML snapshot'),
                       ('workbook', 'write the multi-sheet xlsx of every table'),
                       ('methodology', 'write the methodology note')):

@@ -179,7 +179,7 @@ class ExportContext:
             ('Unique Mac assets', stats['unique_mac_assets']), ('Mobile tickets', stats['mobile_tickets']),
             *[(f'Mobile: {k}', v) for k, v in sorted(stats['mobile_by_device'].items())],
             ('Windows tickets', stats['windows_tickets']), ('Share escalated', stats['escalated_share']),
-            ('Low-information tickets', stats['low_info_tickets']),
+            ('Tickets with no usable close note', stats['low_info_tickets']),
         ], columns=['measure', 'value'])
         mob = df[df['platform'] == 'mobile']
         subthemes = mac.groupby(['theme', 'subtheme']).size().rename('tickets').reset_index() \

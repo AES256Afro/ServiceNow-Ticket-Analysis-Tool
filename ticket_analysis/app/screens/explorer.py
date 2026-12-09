@@ -7,9 +7,11 @@ import streamlit as st
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
 from .. import state
 
-BASIS_HELP = ('Basis: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
+BASIS_HELP = ('Matched by: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
               'description; **keyword-long** = keyword rule on description + close notes; **none** = nothing '
               'matched; **platform** = mobile or Windows, fixed theme.')
+# The stored values stay as they were: a filter saved in session state keeps working.
+LOW_LABELS = {'any': 'any', 'only low-information': 'only these', 'exclude': 'leave these out'}
 SHOW = ['Number', 'Created', 'platform', 'theme', 'subtheme', 'mobile_theme', 'theme_basis', 'tags', 'low_info',
         'Short description', 'Category 3', 'Location', 'Assignment Group', 'model', 'asset_id', 'source_file']
 
@@ -97,10 +99,11 @@ def render():
     q = c[0].text_input('Search all text (case-insensitive)', key='ex_q')
     themes = c[1].multiselect('Theme', sorted(df['theme'].unique()), key='ex_theme')
     subs = c[2].multiselect('Sub-theme', sorted(df['subtheme'].unique()), key='ex_sub')
-    basis = c[3].multiselect('Basis', sorted(df['theme_basis'].unique()), key='ex_basis')
+    basis = c[3].multiselect('Matched by', sorted(df['theme_basis'].unique()), key='ex_basis')
     c2 = st.columns([1, 1, 2])
     tags = c2[0].multiselect('Tag', sorted(state.tags_in(df)), key='ex_tag')
-    low = c2[1].selectbox('Low-information', ['any', 'only low-information', 'exclude'], key='ex_low')
+    low = c2[1].selectbox('No usable close note', ['any', 'only low-information', 'exclude'], key='ex_low',
+                      format_func=LOW_LABELS.get)
     if themes:
         df = df[df['theme'].isin(themes)]
     if subs:
@@ -140,7 +143,7 @@ def render():
         st.caption(state.md(' · '.join(meta)))
         st.write(f'**Platform** {r["platform"]} · **Theme** {state.md(r["theme"])} ({r["theme_basis"]}) · '
                  f'**Sub-theme** {state.md(r["subtheme"])} · **Tags** {state.md(", ".join(r["tags"])) or "none"}'
-                 + (' · **low-information**' if r['low_info'] else ''))
+                 + (' · **no usable close note**' if r['low_info'] else ''))
         if r['tag_evidence']:
             lines = [f'- `{k}`: {state.md(v)}' for k, v in r['tag_evidence'].items()]
             st.markdown('**Tag evidence**\n' + '\n'.join(lines))

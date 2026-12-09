@@ -1,0 +1,363 @@
+# Suggestions for the Focus screen and the findings report. Each play is tested against every ranked problem: a
+# Mac theme, or a theme and sub-theme when ranking by sub-theme. A theme is also tested through its three largest
+# sub-themes. A problem shows the first three actions and the first two checks that match, in the order written
+# here, so put the most specific plays first.
+#
+# name: a short label for the play; validation messages use it to say which play is wrong.
+# kind: action (default) is a fix. check names a setting or process of our own that may be producing the tickets:
+#   it is a question to answer, not a finding.
+# when: every condition must hold. Leave it out for a play that fits any problem.
+#   theme, subtheme      a name or a list of names from themes.yaml / subthemes.yaml
+#   tag                  a tag or a list from tags.yaml; matches when the share of the problem's tickets carrying
+#                        it is at least min_tag_rate (default 0.2)
+#   min_tickets, min_escalation_rate, min_repeat_share, min_reopen_rate, min_low_info_share,
+#   min_growth           (change over the last 28 days, 0.3 = +30%), min_release_excess (extra tickets during a
+#                        release in the window), min_model_lift (top model's share of the problem divided by its
+#                        share of all Mac tickets)
+# suggest: the text shown.
+# keeps: the security requirement the change must not weaken. Shown as "Must keep".
+# guidance: the publication and control behind it, one text or a list. Public guidance only in this file; put
+#   organization policy and internal playbooks in a rules folder kept outside the repository. The references
+#   name a publication and control from memory of the public documents: confirm the current revision before
+#   quoting one.
+# Placeholders in suggest and keeps: {tickets} {item} {theme} {subtheme} {tag} {tag_rate} {escalation_rate}
+#   {repeat_share} {reopen_rate} {low_info_share} {growth} {release} {release_excess} {model} {model_share}
+#   {model_fleet_share} {kb}. {item} is the sub-theme, or the theme when ranking by theme.
+version: 'example-14'
+plays:
+  # A release in the window that added tickets comes first: it names the change to look at.
+  - name: Rise during a release
+    when: {min_release_excess: 10}
+    suggest: >-
+      {release} added {release_excess} tickets here during its rollout. Check what it changed for {item} and fix
+      or document it before the next rollout wave.
+    keeps: The release's security content (patches, baseline settings) still ships on its required date.
+    guidance:
+      - 'NIST SP 800-40 Rev. 4 (enterprise patch management: phased rollout and testing)'
+      - NIST SP 800-53 CM-3 (configuration change control)
+
+  # Resolution tags: the fix the desk keeps repeating is the thing to automate or prevent.
+  - name: Self Service already fixes it
+    when: {tag: self_service_fix, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} were fixed by running a Self Service item. Put that item where users meet the problem (the
+      error message, the portal, the ticket form's auto-reply) so they fix it without a ticket.
+    keeps: Self Service runs only approved, signed items, and nobody gains admin rights to use it.
+    guidance: NIST SP 800-53 CM-11 (user-installed software)
+
+  - name: Missing privilege group
+    when: {tag: privilege_group_fix, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} ended with adding the user to the privilege group. Add the group at provisioning or through an
+      approval workflow, so users have it before they need it.
+    keeps: Least privilege. Elevation stays approved, time-limited and logged, with no standing admin accounts.
+    guidance:
+      - NIST SP 800-53 AC-6 (least privilege)
+      - NIST SP 800-53 AC-2 (account management)
+  - name: How users get the privilege group
+    kind: check
+    when: {tag: privilege_group_fix, min_tag_rate: 0.5}
+    suggest: >-
+      Check how users get into the privilege group. If membership is added by hand after a ticket, or lost when
+      a Mac is refreshed or re-enrolled, our own provisioning is producing these tickets.
+
+  - name: VPN client reinstalls
+    when: {tag: vpn_reinstall, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} were fixed by reinstalling the VPN client. Find the client version or profile that breaks and
+      push the fix through MDM instead of one reinstall per ticket.
+    keeps: Remote access still goes through the approved VPN with certificate or smart card authentication.
+    guidance:
+      - NIST SP 800-53 AC-17 (remote access)
+      - NIST SP 800-46 Rev. 2 (telework and remote access security)
+  - name: What breaks the VPN client
+    kind: check
+    when: {tag: vpn_reinstall, min_tag_rate: 0.5}
+    suggest: >-
+      Check whether the reinstalls follow a macOS update, a client update or a profile change. A client that
+      breaks after each macOS update points at the order we ship them in, not at users.
+
+  - name: Network access profile resets
+    when: {tag: network_profile_reset, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} needed the network access profile or certificate reset. Renew it through MDM before it expires
+      and alert on failed renewals.
+    keeps: Device certificates stay required for network access. Nothing falls back to an open or shared-password network.
+    guidance:
+      - NIST SP 800-53 IA-3 (device identification and authentication)
+      - NIST SP 800-53 SC-17 (public key infrastructure certificates)
+  - name: Certificate lifetime and renewal path
+    kind: check
+    when: {tag: network_profile_reset, min_tag_rate: 0.5}
+    suggest: >-
+      Check the certificate lifetime in the network access profile and where renewal can happen. A short
+      lifetime, or a renewal that only works on the internal network, strands laptops that were away when the
+      certificate expired.
+
+  - name: FileVault recovery key
+    when: {tag: filevault_recovery, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} were solved with the FileVault recovery key. Check that every key is escrowed and offer users a
+      way to retrieve their own key, so they are not locked out while a ticket waits.
+    keeps: Full-disk encryption stays on every Mac, key retrieval needs strong authentication, and a used key is rotated.
+    guidance:
+      - NIST SP 800-53 SC-28 (protection of information at rest)
+      - NIST SP 800-111 (storage encryption for end user devices)
+  - name: Password out of sync
+    when: {tag: password_out_of_sync, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} had a local password out of sync with the directory. Check the password sync setup on these
+      Macs and tell users to change their password while connected to the network.
+    keeps: Smart card login stays the primary sign-in, and passwords still meet the length and blocklist rules.
+    guidance:
+      - NIST SP 800-63B (passwords and authenticator management)
+      - NIST SP 800-53 IA-5 (authenticator management)
+  - name: Keychain resets
+    when: {tag: keychain_reset, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} needed the keychain reset, usually after a password change the login keychain did not follow.
+      Fix the password sync so the keychain stays unlocked, rather than resetting it ticket by ticket.
+  - name: Forced password changes
+    kind: check
+    when: {tag: [password_out_of_sync, keychain_reset, filevault_recovery], min_tag_rate: 0.3}
+    suggest: >-
+      Check whether the directory forces password changes on a schedule. Every forced change can leave the Mac's
+      login, FileVault and keychain passwords out of step. Federal guidance is to change a password on evidence
+      of compromise, not on a calendar.
+    keeps: A password is still changed at once when there is evidence it was compromised.
+    guidance:
+      - NIST SP 800-63B (no periodic password change; change on evidence of compromise)
+      - OMB M-22-09 (remove password rotation and special-character rules)
+
+  - name: Smart card after a badge update
+    when: {tag: [badge_update, smartcard_pairing], min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} needed the smart card paired again, most often after a badge was reissued. Ask the badge office
+      to hand out pairing steps with every new badge, or pair cards at the badge desk.
+    keeps: Smart card login stays mandatory, and the new certificate is bound to the same account.
+    guidance:
+      - HSPD-12 and FIPS 201-3 (PIV credentials)
+      - NIST SP 800-53 IA-2(12) (acceptance of PIV credentials)
+  - name: How the Mac maps a card to an account
+    kind: check
+    when: {tag: [badge_update, smartcard_pairing], min_tag_rate: 0.3}
+    suggest: >-
+      Check how these Macs tie a smart card to an account. Fixed pairing to one certificate breaks each time a
+      badge is reissued. Attribute mapping, which matches a certificate field to the directory account, keeps
+      working with a new card.
+    guidance: Apple Platform Deployment guide (smart card attribute mapping)
+  - name: Card reader replacements
+    when: {tag: reader_replaced, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended with a new card reader. Check whether one reader model fails more than others and stock
+      spares at the desk.
+
+  - name: Waiting on the compliance agent
+    when: {tag: compliance_scan_wait, min_tag_rate: 0.5}
+    suggest: >-
+      {tag_rate} only needed the compliance agent to report again. Give users a button that starts a scan, and
+      say in the compliance notice how long a fresh scan takes.
+    keeps: A non-compliant Mac still loses access until it reports compliant. Only the wait gets shorter.
+    guidance:
+      - NIST SP 800-53 CA-7 (continuous monitoring)
+      - NIST SP 800-53 CM-6 (configuration settings)
+  - name: Compliance check-in interval
+    kind: check
+    when: {tag: compliance_scan_wait, min_tag_rate: 0.5}
+    suggest: >-
+      Check the compliance agent's check-in interval and what the block notice tells users. If a fixed Mac stays
+      blocked until a scan that runs once a day, the interval we chose is producing the tickets.
+  - name: Waiting on MDM commands
+    when: {tag: mdm_policy_wait, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} were waiting on pending MDM commands. Look for commands that stay pending on these devices and
+      add a check-in prompt users can run themselves.
+  - name: MDM commands stuck in the queue
+    kind: check
+    when: {tag: mdm_policy_wait, min_tag_rate: 0.3}
+    suggest: >-
+      Check whether one failed command holds up the ones behind it, and whether our own network blocks the push
+      notification service these Macs need to hear from MDM.
+
+  - name: Exemptions
+    when: {tag: exemption_granted, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended with an exemption. Make the exemption a request users can file without a support ticket.
+    keeps: Every exemption stays approved, time-limited and logged, with a second factor still required.
+    guidance:
+      - NIST SP 800-53 IA-2 (identification and authentication of organizational users)
+      - OMB M-22-09 (phishing-resistant multi-factor authentication)
+  - name: Exemption length
+    kind: check
+    when: {tag: exemption_granted, min_tag_rate: 0.3}
+    suggest: >-
+      Check how long an exemption lasts against how long a replacement badge or reader takes to arrive. An
+      exemption that expires first comes back as a second ticket.
+
+  - name: Self-service account unlock
+    when: {tag: account_unlock, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended with the desk unlocking or reinstating the account. Offer an unlock users can do
+      themselves after proving who they are with their smart card.
+    keeps: Lockout stays on, and an unlock needs proof of identity at least as strong as login.
+    guidance: NIST SP 800-53 AC-7 (unsuccessful logon attempts)
+  - name: Lockout threshold and saved passwords
+    kind: check
+    when: {tag: account_unlock, min_tag_rate: 0.3}
+    suggest: >-
+      Check the lockout threshold and the inactivity suspension period. A low threshold, plus a Mac that keeps
+      retrying an old saved password for Wi-Fi or mail, locks accounts with no attack behind it. Accounts
+      suspended during ordinary leave also return as tickets.
+    keeps: Lockout and inactivity controls stay on. Only the threshold and the way back in change.
+    guidance:
+      - NIST SP 800-53 AC-7 (unsuccessful logon attempts)
+      - NIST SP 800-53 AC-2(3) (disable accounts)
+
+  - name: Known problem record
+    when: {tag: known_problem, min_tag_rate: 0.2}
+    suggest: >-
+      {tag_rate} cite a problem record. Push for its fix, and until then publish the workaround where users and
+      the service desk see it.
+  - name: Reimages
+    when: {tag: reimage, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended in a reimage, the most expensive fix. Collect logs before the next one to find the cause.
+    keeps: A reimaged Mac comes back enrolled, encrypted and on the current baseline before the user gets it.
+    guidance: NIST SP 800-219 (macOS Security Compliance Project baselines)
+  - name: Hardware replacements
+    when: {tag: device_replaced, min_tag_rate: 0.3}
+    suggest: >-
+      {tag_rate} ended with a replacement or loaner. Check whether the failures cluster by model, age or batch.
+    keeps: A returned device is wiped before it is reused or disposed of.
+    guidance: NIST SP 800-88 (media sanitization)
+
+  # Theme and sub-theme plays.
+  - name: Catch-all bucket
+    when: {theme: [Other applications, Other / unclassified]}
+    suggest: >-
+      This is a catch-all bucket, so its rank says little about any one cause. Open its tickets in the explorer
+      and add sub-theme rules for the apps that come up most, so each can rank on its own.
+  - name: Users chasing tickets
+    when: {subtheme: Status inquiry}
+    suggest: >-
+      {tickets} tickets only ask for a status. Send status updates when a ticket waits on another team, and
+      give the expected time in the first reply.
+  - name: Update blocked by a password prompt
+    kind: check
+    when: {subtheme: Password prompt blocks update}
+    suggest: >-
+      Check that every Mac has a bootstrap token escrowed to MDM and that its user holds a secure token. Without
+      them macOS asks for a password before it installs an update, and managed updates stall.
+    guidance: Apple Platform Deployment guide (bootstrap token and secure token)
+  - name: Update deadlines and restarts
+    kind: check
+    when: {theme: macOS updates & compliance}
+    suggest: >-
+      Check the update deadline and deferral settings. A forced restart in working hours, or a short deadline
+      with little notice, produces tickets. Longer notice with the same final deadline keeps the patch date.
+    keeps: Patch deadlines stay as required, including the shorter ones for vulnerabilities under active attack.
+    guidance:
+      - NIST SP 800-40 Rev. 4 (enterprise patch management)
+      - CISA BOD 22-01 (known exploited vulnerabilities)
+      - NIST SP 800-53 SI-2 (flaw remediation)
+  - name: Admin tasks that need a ticket
+    kind: check
+    when: {subtheme: [Elevation not working, Request process help]}
+    suggest: >-
+      Check which everyday tasks need admin rights and a ticket. Time-limited, logged elevation that users start
+      themselves for a defined list of tasks removes the queue without handing out admin accounts.
+    keeps: No standing admin rights. Each elevation is time-limited, has a stated reason and is logged.
+    guidance:
+      - NIST SP 800-53 AC-6 (least privilege)
+      - NIST SP 800-53 AC-6(9) (log use of privileged functions)
+  - name: Gaps in the Self Service catalog
+    kind: check
+    when: {subtheme: Software install help}
+    suggest: >-
+      Check what users ask for that is approved but missing from Self Service. Approved software that needs a
+      ticket to install is a queue we built.
+    keeps: Only approved software is installable, and unapproved software still needs a review.
+    guidance: NIST SP 800-53 CM-11 (user-installed software)
+  - name: Sign-in prompts in Microsoft 365 apps
+    kind: check
+    when: {subtheme: [Outlook, Teams, OneDrive / SharePoint]}
+    suggest: >-
+      Check the sign-in frequency and device-compliance rules for the Microsoft 365 apps. Frequent
+      re-authentication, or access cut the moment a Mac reports late, shows up as app tickets.
+    keeps: Access still needs a managed, compliant Mac and phishing-resistant sign-in.
+    guidance:
+      - NIST SP 800-207 (zero trust architecture)
+      - NIST SP 800-63B (reauthentication)
+  - name: Single sign-on off the network
+    kind: check
+    when: {subtheme: Kerberos / SSO}
+    suggest: >-
+      Check whether single sign-on needs the internal network or VPN at login. A laptop that cannot reach a
+      domain controller loses its Kerberos ticket and asks for a password in every app.
+  - name: Certificate expiry
+    kind: check
+    when: {subtheme: Certificate errors}
+    suggest: >-
+      Check when user and device certificates expire and whether renewal is automatic. Certificates issued in
+      one batch expire in one batch, and the tickets arrive together.
+    guidance: NIST SP 800-53 SC-17 (public key infrastructure certificates)
+  - name: Accessory approval
+    kind: check
+    when: {subtheme: Docks / monitors / peripherals}
+    suggest: >-
+      Check whether an accessory restriction makes users approve each dock or display. On Apple silicon laptops
+      MDM can allow accessories while the Mac is unlocked, which stops the prompt without opening a locked Mac.
+    keeps: Accessories still cannot connect while the Mac is locked, and removable storage rules are unchanged.
+    guidance: NIST SP 800-53 SC-41 (port and I/O device access)
+  - name: Adding a printer needs admin rights
+    kind: check
+    when: {theme: Printing (Mac side)}
+    suggest: >-
+      Check whether adding a printer needs admin rights on these Macs. If it does, every new printer is a ticket.
+      Publish printers through Self Service, or let standard users add printers only.
+    keeps: Standard users gain the right to add printers and nothing else.
+    guidance: NIST SP 800-53 AC-6 (least privilege)
+  - name: Backup client permissions
+    kind: check
+    when: {theme: Backup}
+    suggest: >-
+      Check whether the backup client waits for the user to grant disk access or to sign in again after a
+      password change. A privacy profile from MDM can grant the access in advance.
+    keeps: Backups stay encrypted, and the profile grants access to the backup client only.
+    guidance: NIST SP 800-53 CP-9 (system backup)
+
+  # Generic plays: they fit any problem, so they come last.
+  - name: One model stands out
+    when: {min_model_lift: 1.5, min_tickets: 10}
+    suggest: >-
+      {model_share} of these tickets are on {model}, against {model_fleet_share} of all Mac tickets. Check that
+      model's firmware, drivers or batch.
+  - name: Rising
+    when: {min_growth: 0.3, min_tickets: 10}
+    suggest: >-
+      {growth} over the last 28 days against the 84 before. Look for a recent change (an update, a certificate,
+      a policy) that lines up with the rise.
+  - name: Fix not holding
+    when: {min_repeat_share: 0.35}
+    suggest: >-
+      {repeat_share} are on a device that had another ticket within 30 days, so the first fix is not holding.
+      Read the repeat devices' close notes (Repeat devices screen) for the underlying cause.
+  - name: Mostly escalated
+    when: {min_escalation_rate: 0.7}
+    suggest: >-
+      {escalation_rate} were escalated. Give the service desk a runbook or the access to close these at first
+      contact.
+    keeps: Desk staff get only the rights the runbook needs, and their use is logged.
+    guidance: NIST SP 800-53 AC-6 (least privilege)
+  - name: Cause not recorded
+    when: {min_low_info_share: 0.15}
+    suggest: >-
+      {low_info_share} were closed without a usable note, so their cause is unknown. Require a resolution note
+      for this category.
+  - name: A recent change of ours
+    kind: check
+    when: {min_growth: 0.3, min_tickets: 10}
+    suggest: >-
+      Check the change calendar for the last 28 days: a new profile, a baseline update, a certificate rollover
+      or a vendor update on these Macs. A rise this size usually follows a change we made.
+    guidance: NIST SP 800-53 CM-3 (configuration change control)

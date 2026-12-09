@@ -39,11 +39,16 @@ def render():
     row = M.theme_table(t).iloc[0]
     c = st.columns(5)
     c[0].metric('Tickets', f'{len(t):,}')
-    c[1].metric('Share', f'{len(t) / len(df):.1%}', help='Share of all tickets that match the filters.')
+    # A Mac theme's share is of Mac tickets, as on Focus and Overview, so the two screens give the same figure.
+    mac = (t['platform'] == 'macOS').all()
+    base = df[df['platform'] == 'macOS'] if mac else df
+    c[1].metric('Share of Mac tickets' if mac else 'Share of all tickets', f'{len(t) / len(base):.1%}',
+                help=('Share of the Mac tickets' if mac else 'Share of all tickets') + ' that match the filters.')
     c[2].metric('Escalated', f'{row["escalation_rate"]:.1%}', help=state.ESCALATED_HELP)
-    c[3].metric('Repeat 30d', f'{row["repeat_share"]:.1%}', help=state.REPEAT_HELP)
-    c[4].metric('Low-info tickets', f'{int(t["low_info"].sum()):,}',
-                help='Close notes say nothing and no tag was found; these are not guessed.')
+    c[3].metric('Repeats (30 days before)', f'{row["repeat_share"]:.1%}', help=state.REPEAT_HELP)
+    c[4].metric('No usable close note', f'{int(t["low_info"].sum()):,}',
+                help='Tickets whose close notes say nothing ("Resolved.") and carry no tag. Their cause is not '
+                     'guessed.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):
         state.drill(theme=theme)
 

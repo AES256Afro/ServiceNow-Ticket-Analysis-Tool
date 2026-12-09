@@ -38,7 +38,7 @@ def _show_report(rep, info=None):
 GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to try the tool.\n'
          '2. Check the validation summary: analysis is blocked if a required column is missing.\n'
          '3. Use the sidebar filters (window, site, group, model, platform, tag) on the other screens.\n'
-         '4. **Focus** lists the problems to work on first, why each ranks there, and suggested actions.\n'
+         '4. **Focus** lists the themes or sub-themes to work on first, why each ranks there, and suggested actions.\n'
          '5. **Overview** ranks themes; click any bar or point to open the tickets behind it.\n'
          '6. **Rule tuning** changes the classification and the suggestions without code; **Export** writes the '
          'findings report, the workbook, the aggregates-only snapshot and the methodology note.')
@@ -93,8 +93,8 @@ def render():
         # and drops the next edit.
         st.session_state.setdefault('ld_rules_dir', str(state.rules_dir()))
         d = st.text_input('Rules folder', key='ld_rules_dir',
-                          help='Folder holding themes.yaml, tags.yaml, subthemes.yaml, releases.yaml '
-                               '(and optional mobile.yaml).')
+                          help='Folder holding themes.yaml, tags.yaml, subthemes.yaml and releases.yaml, plus '
+                               'the optional mobile.yaml and playbook.yaml (the Focus suggestions).')
         if st.button('Use this rules folder'):
             try:
                 st.session_state['rules'] = load_rules(d)
@@ -159,7 +159,7 @@ def render():
                  'because baselines '
                  'reach back before the window.')
         go_focus, go_overview, _ = st.columns([1, 1, 3])
-        if go_focus.button('Go to Focus', type='primary', help='The problems to work on first, with suggested actions.'):
+        if go_focus.button('Go to Focus', type='primary', help='The themes to work on first, with suggested actions.'):
             st.switch_page(st.session_state['pages']['focus'])
         if go_overview.button('Go to the overview'):
             st.switch_page(st.session_state['pages']['overview'])

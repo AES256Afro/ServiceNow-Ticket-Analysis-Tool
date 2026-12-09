@@ -1,6 +1,6 @@
 # Ordered per theme; matched against short description + first 400 chars of description.
 # '.*' is the fallback. Mobile sub-theme is the device type parsed from the description.
-version: 'example-14'
+version: 'example-15'
 device_pattern: 'Type of Device \(iPad \| iPhone \| Android\):\s*(\w+)'
 subthemes:
   Smart card login & exemptions:
@@ -50,6 +50,6 @@ subthemes:
     - {name: Certificate errors,         pattern: '(?i)certificate'}
     - {name: Keychain password prompts,  pattern: '.*'}
   Ticket follow-up & admin: [{name: Status inquiry, pattern: '.*'}]
-  Other applications:       [{name: Apps,           pattern: '.*'}]
+  Other applications:       [{name: Other apps,     pattern: '.*'}]
   Printing (Mac side):      [{name: Printing,       pattern: '.*'}]
   Backup:                   [{name: Backup,         pattern: '.*'}]

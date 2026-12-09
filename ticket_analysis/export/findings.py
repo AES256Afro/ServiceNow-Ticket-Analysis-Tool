@@ -1,4 +1,4 @@
-"""Findings report: the top Mac problems with evidence, proposed actions and settings of our own to check.
+"""Findings report: the top Mac themes or sub-themes with evidence, suggested actions and settings to check.
 
 Markdown, aggregates only. It holds the same Focus list as the app, laid out to hand to someone who decides what
 gets fixed: each proposal carries the security requirement it must keep and the guidance behind it.
@@ -39,9 +39,9 @@ def _item(r: dict, example_rules: bool = False, has_playbook: bool = True) -> st
         parts.append(f'Theme: {_md(r["theme"])}')
     parts.append(f'Evidence: {_md(r["why"])}.')
     if r['drivers']:
-        parts.append(f'Largest sub-themes: {_md(F.drivers_text(r["drivers"]))}.')
+        parts.append(f'{F.DRIVERS_LABEL}: {_md(F.drivers_text(r["drivers"]))}.')
     if actions:
-        parts.append('### Proposed actions\n' + _suggestions(actions, numbered=True))
+        parts.append('### Suggested actions\n' + _suggestions(actions, numbered=True))
     if checks:
         parts.append('### Our own setup to check\n' + _suggestions(checks, numbered=False))
     if not r['suggestions'] and has_playbook:
@@ -73,12 +73,13 @@ def findings_report(ctx: ExportContext) -> str:
 """
     if not rows:
         return checked(head + f'\n{F.nothing_ranked(ctx.focus_by)}\n', ctx.asset_ids, real, WHAT, 'md')
-    table = ['| # | Item | Tickets | Share of Mac tickets | Escalated | Repeat within 30 days | '
-             f'Change, last {F.RECENT_DAYS} days |',
-             '|---|---|---|---|---|---|---|']
+    table = ['| # | Item | Score | Tickets | Share of Mac tickets | Escalated | Repeats (30 days before) | '
+             f'Trend, last {F.RECENT_DAYS} days |',
+             '|---|---|---|---|---|---|---|---|']
     for r in rows:
-        table.append(f'| {r["rank"]} | {_md(F.item(r)).replace("|", "/")} | {r["tickets"]:,} | {F.pct(r["share"])} | '
-                     f'{F.pct(r["escalation_rate"])} | {F.pct(r["repeat_share"])} | {F.signed_pct(r["growth"])} |')
+        table.append(f'| {r["rank"]} | {_md(F.item(r)).replace("|", "/")} | {r["score"]:,.0f} | {r["tickets"]:,} | '
+                     f'{F.pct(r["share"])} | {F.pct(r["escalation_rate"])} | {F.pct(r["repeat_share"])} | '
+                     f'{F.signed_pct(r["growth"])} |')
     held = f'The {noun} below holds' if len(rows) == 1 else f'The {len(rows)} {noun} below hold'
     # No playbook, no suggestions, so nothing for the references note to qualify.
     refs = f'- {F.REFERENCE_NOTE}\n' if ctx.rules.playbook else ''
@@ -89,7 +90,7 @@ def findings_report(ctx: ExportContext) -> str:
 
 {chr(10).join(table)}
 
-Each item lists its evidence, proposed actions and settings of our own to check. An action names the security
+Each item lists its evidence, suggested actions and settings of our own to check. An action names the security
 requirement it must keep and the guidance behind it. A check is a question about our configuration or process
 that may be producing the tickets. It is not a finding until someone has looked.
 
@@ -98,8 +99,10 @@ that may be producing the tickets. It is not a finding until someone has looked.
 ## How this list was built
 
 - Ranking: {m['focus_score']}
+- Worked example: {_md(F.score_example(rows[0]))}
 - {m['focus_suggestions']}
-{refs}- Classification, tags and repeat counts are described in the methodology note exported with this report.
+{refs}- Classification, tags and repeat counts are described in the methodology note (Export screen, or the
+  methodology command).
 
 ## Before acting
 

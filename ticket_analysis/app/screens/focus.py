@@ -1,4 +1,4 @@
-"""Focus: the Mac problems to work on first, why they rank there, and what to do about them."""
+"""Focus: the Mac themes or sub-themes to work on first, why they rank there, and what to do about them."""
 from __future__ import annotations
 
 import pandas as pd
@@ -8,7 +8,7 @@ from ...pipeline import focus as F
 from .. import state
 from . import release_impact, theme_detail
 
-# How many problems the screen offers to show; the CLI's --top allows more for a file.
+# How many items the screen offers to show; the CLI's --top allows more for a file.
 SHOWN = (3, 30)
 
 
@@ -25,8 +25,8 @@ def top_n() -> int:
 
 def render():
     st.title('Focus')
-    st.caption('The Mac problems to work on first in the analysis window, with suggested actions and settings of '
-               'our own to check, from playbook.yaml in the rules folder. Sidebar filters apply.')
+    st.caption('The Mac themes or sub-themes to work on first in the analysis window, with suggested actions and '
+               'settings of our own to check, from playbook.yaml in the rules folder. Sidebar filters apply.')
     df = state.filtered()
     if df.empty:
         state.no_match()
@@ -42,7 +42,8 @@ def render():
     c.segmented_control('Rank by', list(F.LEVELS), format_func=F.LEVEL_LABELS.get, key='w_focus_by',
                         on_change=state.copy_back, args=('focus_by', 'w_focus_by'), required=True,
                         help='Themes cover more tickets per item. Sub-themes are narrower.')
-    c.number_input('Problems to show', min_value=SHOWN[0], max_value=SHOWN[1], step=1, key='w_focus_top',
+    c.number_input(f'{F.LEVEL_NOUNS[level()][1].capitalize()} to show', min_value=SHOWN[0], max_value=SHOWN[1],
+                   step=1, key='w_focus_top',
                    on_change=state.copy_back, args=('focus_top', 'w_focus_top'), width=180)
     by = level()
     p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by,
@@ -60,11 +61,14 @@ def render():
     if not rules.playbook:
         st.info(F.NO_PLAYBOOK + ' Add one in Rule tuning (Raw YAML, file playbook) or copy the shipped '
                 'ticket_analysis/rules/playbook.yaml.')
-    with st.expander('How problems are ranked' + (' and where suggestions come from' if rules.playbook else '')):
+    with st.expander(f'How {F.LEVEL_NOUNS[by][1]} are ranked'
+                     + (' and where suggestions come from' if rules.playbook else '')):
         st.write(F.SCORE_NOTE)
+        st.write('For example, ' + F.score_example(p.iloc[0].to_dict()))
         st.write(f'A release is linked when a {F.level_noun(by, 1)} had at least {F.MIN_RELEASE_EXCESS} more tickets '
                  'during the rollout than its baseline predicts. The baseline is the '
-                 f'{release_impact.baseline_days()} business days before the rollout, set on Release impact.')
+                 f'{release_impact.baseline_days()} business days before the rollout, set on Release impact. '
+                 f'The evidence line names the release from {F.EVIDENCE_RELEASE_EXCESS} extra tickets.')
         if rules.playbook:
             st.write(F.suggestions_note(rules.playbook) + ' Edit or add plays in Rule tuning; they are versioned '
                      'with the other rule files.')
@@ -84,7 +88,8 @@ def render():
 
 
 def _suggestion(s: dict) -> str:
-    out = f'- **{state.md(s["source"])}.** {state.md(s["text"])}' if s['source'] else f'- {state.md(s["text"])}'
+    out = (f'- **{state.md(s["source"])}** ({s["tickets"]:,} tickets). {state.md(s["text"])}' if s['source']
+           else f'- {state.md(s["text"])}')
     return out + ''.join(f'\n    - **{name}:** {state.md(text)}' for name, text in F.details(s))
 
 
@@ -95,10 +100,11 @@ def _card(r: dict, has_playbook: bool) -> None:
         # stacked below 640 px it took a row of its own on every card.
         st.markdown(f'#### {r["rank"]}. {state.md(F.item(r))}')
         st.caption(f'Score {r["score"]:,.0f}' + (f' · {state.md(r["theme"])}' if r['subtheme'] else ''),
-                   help='Weighted tickets; see "How problems are ranked".')
+                   help=f'Tickets weighted by escalation, repeats and trend; see "How {F.LEVEL_NOUNS[level()][1]} '
+                        'are ranked" above.')
         st.markdown(state.md(r['why']) + '.')
         if r['drivers']:
-            st.caption('Largest sub-themes: ' + state.md(F.drivers_text(r['drivers'])))
+            st.caption(f'{F.DRIVERS_LABEL}: ' + state.md(F.drivers_text(r['drivers'])))
         if actions:
             st.markdown('**Suggested actions**\n\n' + '\n'.join(_suggestion(s) for s in actions))
         if checks:

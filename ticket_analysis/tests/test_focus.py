@@ -141,7 +141,7 @@ def test_ranking_by_theme_pools_suggestions_from_its_largest_subthemes():
     # 60% of the theme carries the tag, under the play's 90%, but all of its largest sub-theme does.
     assert [(s['source'], s['text']) for s in backup['suggestions']] == [
         ('Restore', '100% of Restore reimaged'), ('Schedule', 'check Schedule'), ('', '50 in Backup')]
-    assert F.lead(backup['suggestions'][0]) == 'Restore. 100% of Restore reimaged'
+    assert F.lead(backup['suggestions'][0]) == 'Restore (30 tickets). 100% of Restore reimaged'
     by_sub = F.focus(df, df, rules, by='subtheme')
     assert list(by_sub['subtheme']) == ['Restore', 'Schedule', 'Printing'] and by_sub.iloc[0]['drivers'] == []
     with pytest.raises(ValueError, match='by must be one of'):
@@ -262,12 +262,13 @@ def test_focus_screen_without_a_playbook_does_not_describe_plays(package_rules):
     assert sum(F.NO_PLAYBOOK in i.value for i in at.info) == 1
     shown = ' '.join([m.value for m in at.markdown] + [c.value for c in at.caption])
     assert F.NO_PLAY not in shown and 'Each problem shows' not in shown and F.REFERENCE_NOTE not in shown
-    assert 'How problems are ranked' in [e.label for e in at.expander]
+    assert 'How themes are ranked' in [e.label for e in at.expander]
 
 
 def test_suggestions_note_counts_plays():
-    assert F.suggestions_note({'plays': [{'name': 'a'}]}).startswith('Suggestions come from the 1 play in ')
-    assert F.suggestions_note({'plays': []}).startswith('Suggestions come from the 0 plays in ')
+    assert F.suggestions_note({'plays': [{'name': 'a'}]}).startswith('Suggestions come from the 1 play (suggestion '
+                                                                     'rules) in ')
+    assert F.suggestions_note({'plays': []}).startswith('Suggestions come from the 0 plays (suggestion rules) in ')
     assert F.suggestions_note(None) == F.NO_PLAYBOOK
 
 
@@ -275,7 +276,7 @@ def test_snapshot_says_when_no_play_matches(analyzed, package_rules):
     out, info = analyzed
     html = build_snapshot(ExportContext.build(out, info, _with_playbook(
         package_rules, f"version: '{package_rules.version}'\nplays: []\n")))
-    assert html.count(F.NO_PLAY) == F.TOP and 'the 0 plays in playbook.yaml' in html
+    assert html.count(F.NO_PLAY) == F.TOP and 'the 0 plays (suggestion rules) in playbook.yaml' in html
 
 
 def test_playbook_must_share_the_rules_version(package_rules):
@@ -314,7 +315,7 @@ def test_shipped_playbook_text_passes_the_export_privacy_check(package_rules, an
     def text(play, r, source):
         tag = F.play_matches(play, r) or ''
         refs = F._as_list(play.get('guidance'))
-        return F.as_text({'source': source, 'text': F.fill(play['suggest'], r, tag),
+        return F.as_text({'source': source, 'tickets': r['tickets'], 'text': F.fill(play['suggest'], r, tag),
                           'keeps': F.fill(play.get('keeps', ''), r, tag), 'guidance': refs})
     for play in package_rules.playbook['plays']:
         # Each group's own figures, then each name in front of one group's text: the two ways text varies.
@@ -339,18 +340,19 @@ def test_exports_carry_the_focus_list(analyzed, package_rules):
     ctx = ExportContext.build(out, info, package_rules, start='2031-07-05', end='2031-12-31')
     html = build_snapshot(ctx)
     assert 'id="focus"' in html and '<ol class="focus">' in html
-    assert 'Focus: what to work on first (themes)' in html
+    assert 'What to work on first: top 10 themes' in html
     assert '<b>Must keep:</b>' in html and '<b>Reference:</b>' in html and 'Our own setup to check' in html
     sheet = pd.read_excel(io.BytesIO(build_workbook(ctx)), sheet_name='Focus')
     assert list(sheet['rank'][:3]) == [1, 2, 3]
-    assert 'subtheme' not in sheet and sheet['largest_subthemes'].notna().all()
+    # A theme with a single sub-theme has no list: it would only repeat the theme.
+    assert 'subtheme' not in sheet and sheet['largest_subthemes'].notna().sum() >= 7
     assert sheet['actions'].notna().sum() >= 8 and sheet['checks'].notna().sum() >= 5
     assert sheet['actions'].str.contains('Must keep: ').sum() >= 5
     by_sub = ExportContext.build(out, info, package_rules, start='2031-07-05', end='2031-12-31',
                                  focus_by='subtheme', focus_top=5)
     sheet = pd.read_excel(io.BytesIO(build_workbook(by_sub)), sheet_name='Focus')
     assert len(sheet) == 5 and 'subtheme' in sheet and 'largest_subthemes' not in sheet
-    assert 'Focus: what to work on first (sub-themes)' in build_snapshot(by_sub)
+    assert 'What to work on first: top 5 sub-themes' in build_snapshot(by_sub)
     with pytest.raises(ValueError, match='focus_by'):
         ExportContext.build(out, info, package_rules, focus_by='asset')
 
@@ -363,9 +365,9 @@ def test_findings_report_lists_evidence_actions_and_checks(analyzed, package_rul
     assert '2031-07-05 to 2031-12-31 (180 days)' in doc and f'Rules version: {package_rules.version}' in doc
     assert doc.count('\n## ') == 5 + 3   # five items, Summary, How this list was built, Before acting
     assert '- Suggestions come from the' in doc
-    assert '### Proposed actions' in doc and '### Our own setup to check' in doc
+    assert '### Suggested actions' in doc and '### Our own setup to check' in doc
     assert '    - Must keep: ' in doc and '    - Reference: ' in doc
-    assert 'Largest sub-themes: ' in doc
+    assert 'Largest sub-themes (share of this theme): ' in doc
     # Parentheses stay as written in the raw file: escaped, they showed as \( in mail and plain-text viewers.
     assert '% of Mac tickets)' in doc and '\\(' not in doc
     assert 'mobile and Windows tickets in the same window are out of scope)' in doc
@@ -413,7 +415,7 @@ def test_findings_report_with_a_password_word_in_a_lead(analyzed, package_rules)
     out, info = analyzed
     doc = findings_report(ExportContext.build(out, info, package_rules, start='2031-12-18', end='2031-12-31',
                                               focus_top=30))
-    assert 'Keychain password prompts. ' in doc and '**Keychain' not in doc
+    assert 'Keychain password prompts (5 tickets). ' in doc and '**Keychain' not in doc
 
 
 def test_cli_findings_and_last_days(tmp_path, capsys):
@@ -447,15 +449,15 @@ def test_focus_screen_ranks_themes_first_and_switches_to_subthemes():
     assert '#### 1. Microsoft 365 apps on Mac' in text
     assert '**Suggested actions**' in text and '**Our own setup to check**' in text
     assert '**Must keep:**' in text and '**Reference:**' in text
-    assert any('Largest sub-themes: ' in c.value for c in at.caption)
+    assert any('Largest sub-themes (share of this theme): ' in c.value for c in at.caption)
     assert any(c.value.startswith('The 10 shown hold 86% of Mac tickets') for c in at.caption)
     at.session_state['focus_by'] = 'subtheme'
     at.session_state['focus_top'] = 4
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     text = _markdown(at)
-    assert '#### 1. Apps' in text and '#### 4.' in text and '#### 5.' not in text
-    assert not any('Largest sub-themes: ' in c.value for c in at.caption)
+    assert '#### 1. Other apps' in text and '#### 4.' in text and '#### 5.' not in text
+    assert not any('Largest sub-themes' in c.value for c in at.caption)
 
 
 def test_focus_screen_uses_the_release_impact_baseline(package_rules):
@@ -516,3 +518,74 @@ def test_export_screen_builds_the_findings_report_at_the_focus_level():
     at.session_state['focus_by'] = 'theme'
     at.run()
     assert not any(b.label == 'Download findings report' for b in at.get('download_button'))
+
+
+def test_evidence_line_reads_tags_trend_and_releases_in_plain_words():
+    r = _problem(growth=0.4, escalation_rate=0.6, repeat_share=0.3, release='Release Bravo', release_excess=4,
+                 top_tag='vpn_reinstall', top_tag_rate=0.6)
+    why = F.why(r)
+    assert 'daily rate up 40% in the last 28 days against the 84 before' in why
+    assert '30% on a Mac that had another ticket in the 30 days before' in why
+    # A tag records a cause, a fix or a status, so "resolved with" was wrong for most of them.
+    assert '60% tagged vpn reinstall' in why and 'resolved with' not in why and 'vpn_reinstall' not in why
+    # "+4 during Release Bravo" on a large item read as blaming the release.
+    assert 'Release Bravo' not in why
+    assert '12 more than the baseline during Release Bravo' in F.why({**r, 'release_excess': 12})
+
+
+def test_subtheme_leads_carry_their_ticket_count_and_a_lone_subtheme_is_not_listed():
+    df = pd.concat([_tickets(30, 'Backup', 'Restore', tags=('reimage',)),
+                    _tickets(20, 'Backup', 'Schedule', asset_prefix='S'),
+                    _tickets(12, 'Printing (Mac side)', 'Printing', asset_prefix='P')], ignore_index=True)
+    book = {'plays': [{'name': 'tag', 'when': {'tag': 'reimage', 'min_tag_rate': 0.9}, 'suggest': '{tag_rate} reimaged'}]}
+    rules = type('R', (), {'release_list': [], 'playbook': book})()
+    f = F.focus(df, df, rules, by='theme').set_index('theme')
+    # "100% reimaged" is 30 tickets, not the theme's 50.
+    assert F.lead(f.loc['Backup', 'suggestions'][0]) == 'Restore (30 tickets). 100% reimaged'
+    # Printing has one sub-theme holding all its tickets: "Printing 12 (100%)" would only repeat the theme.
+    assert f.loc['Printing (Mac side)', 'drivers'] == [] and len(f.loc['Backup', 'drivers']) == 2
+
+
+def test_score_example_works_out_the_score_shown():
+    old = _tickets(42, start='2031-01-01', every_days=2, escalated=True)
+    new = _tickets(28, start='2031-03-26', asset_prefix='B')
+    df = pd.concat([old, new], ignore_index=True)
+    r = F.problems(df, df, end=dt.date(2031, 4, 22), by='theme').to_dict('records')[0]
+    # 70 tickets, 42 escalated (0.6), no repeats, growth capped at 1.5.
+    assert F.score_example(r) == 'Item 1: 70 × 1.600 × 1.000 × 1.500 = 168.'
+    assert F.trend_factor(None) == 1.0 and F.trend_factor(-0.9) == F.GROWTH_CLIP[0]
+    assert F.SCORE_NOTE.startswith('The score is a weighted ticket count')
+
+
+def test_shipped_playbook_order_and_conditions(package_rules, analyzed):
+    plays = package_rules.playbook['plays']
+    names = [p['name'] for p in plays]
+    # The theme and sub-theme plays come right after the release play, before any tag play can crowd them out.
+    first_tag = next(i for i, p in enumerate(plays) if 'tag' in (p.get('when') or {}))
+    assert names[0] == 'Rise during a release'
+    assert all('tag' not in (p.get('when') or {}) and ('theme' in p['when'] or 'subtheme' in p['when'])
+               for p in plays[1:first_tag])
+    # One play per idea: the rise and the change calendar were two plays on one condition.
+    assert 'Rising' not in names and 'How users get the privilege group' not in names
+    forced = plays[names.index('Forced password changes')]
+    assert forced['when']['tag'] == ['password_out_of_sync', 'filevault_recovery']
+    hardware = plays[names.index('Hardware replacements')]
+    assert hardware['when']['theme'] == 'Hardware, peripherals & refresh'
+    out, _ = analyzed
+    shown = {s['text'] for ss in F.focus(out, out, package_rules, by='theme')['suggestions'] for s in ss}
+    assert any('collects the tickets no more specific rule matched' in t for t in shown)
+
+
+def test_findings_report_and_snapshot_show_the_score_and_how_it_was_built(analyzed, package_rules):
+    out, info = analyzed
+    ctx = ExportContext.build(out, info, package_rules, start='2031-07-05', end='2031-12-31', focus_top=5)
+    first = ctx.focus().iloc[0]
+    doc = findings_report(ctx)
+    assert '| # | Item | Score | Tickets |' in doc and f'| {first["score"]:,.0f} |' in doc
+    assert '- Worked example: Item 1: ' in doc and doc.count('Worked example') == 1
+    assert 'methodology note (Export screen, or the\n  methodology command)' in doc
+    html = build_snapshot(ctx)
+    assert '<h2 id="focus">What to work on first: top 5 themes</h2>' in html
+    assert f'score {first["score"]:,.0f}</span>' in html and '<h3>How this list was built</h3>' in html
+    assert '<th scope="col">Share of Mac tickets</th>' in html and 'Worked example: Item 1: ' in html
+    assert 'Matched by: category = a specific Category 3 value' in html

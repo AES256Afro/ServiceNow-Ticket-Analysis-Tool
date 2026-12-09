@@ -261,7 +261,7 @@ def test_export_uses_after_days(analyzed, package_rules):
 def test_snapshot_states_after_days(analyzed, package_rules):
     out, info = analyzed
     doc = build_snapshot(ExportContext.build(out, info, package_rules, baseline_days=30, after_days=12))
-    assert 'after phase 12 business days' in doc
+    assert 'The after phase is the 12 business days after the window' in ' '.join(doc.split())
     # The release table shows the baseline days actually used; the methodology line counts distinct templates.
     assert '>Baseline days</th>' in doc and 'template lines found)' in doc
 
@@ -315,7 +315,7 @@ def test_methodology_defines_repeat_share(ctx):
 
 def test_snapshot_and_workbook_define_repeat_share(ctx):
     from ticket_analysis.pipeline.metrics import REPEAT_DEFINITION
-    assert 'Repeat 30d: ' + REPEAT_DEFINITION.split(';')[0] in build_snapshot(ctx)
+    assert 'Repeats (30 days before): ' + REPEAT_DEFINITION.split(';')[0] in build_snapshot(ctx)
     ws = openpyxl.load_workbook(io.BytesIO(build_workbook(ctx)))['Methodology']
     assert any(r[0].value == 'repeat_30d' and r[1].value == REPEAT_DEFINITION for r in ws.iter_rows())
 

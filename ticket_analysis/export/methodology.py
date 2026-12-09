@@ -38,7 +38,8 @@ def methodology_note(ctx: ExportContext) -> str:
    themes moves to that platform.{mobile}{ignore}
 2. Theme (macOS): a specific Category 3 value from category_map wins. Generic or blank categories
    fall through to ordered keyword rules on the short description, then on description plus close
-   notes. First match wins. The basis (category, keyword-short, keyword-long, none) is kept per ticket.
+   notes. First match wins. How each ticket matched (category, keyword-short, keyword-long, none) is kept per
+   ticket and shown as Matched by.
 3. Sub-theme: ordered per-theme rules on the short description plus the first 400 characters of the
    description; first match wins, and a ticket no rule matches gets Unspecified. Mobile sub-theme is the
    device type.
@@ -49,15 +50,16 @@ def methodology_note(ctx: ExportContext) -> str:
    {close}
 5. Tags: regex rules over {field_list(ctx.rules.tag_fields)}, each cleaned as in step 4 where
    that step names it. Tickets whose close notes say nothing
-   ("Resolved.") and that carry no tag are counted as low-information, not guessed.
+   ("Resolved.") and that carry no tag are counted as having no usable close note, not guessed.
 6. Release impact (macOS tickets): rollout window from the release date for the configured number of
    business days ({m['release_window_days']}); baseline is the {m['release_baseline_days']} business days
    before it, skipping days inside any other release window; the after phase is the
-   {m['release_after_days']} business days that follow the window, skipping the same days. Excess = window tickets minus baseline per
-   day times window days. Release baselines use all loaded data, not only the analysis window.
-7. Repeat share (repeat_share, "Repeat 30d"): {m['repeat_30d']}. All loaded data is used because
+   {m['release_after_days']} business days that follow the window, skipping the same days. Rates are tickets per
+   business day. Excess tickets = window tickets - (baseline tickets per business day × business days in the
+   window). Release baselines use all loaded data, not only the analysis window.
+7. Repeat share (repeat_share, "Repeats (30 days before)"): {m['repeat_30d']}. All loaded data is used because
    a repeat describes the device's history.
-8. Focus (the problems to work on first): Mac {m['focus_level']} ranked by score. {m['focus_score']}
+8. Focus (what to work on first): Mac {m['focus_level']} ranked by score. {m['focus_score']}
    {m['focus_suggestions']}
 
 ## Privacy

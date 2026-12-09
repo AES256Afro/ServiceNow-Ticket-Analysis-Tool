@@ -37,11 +37,11 @@ python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
 python -m ticket_analysis methodology --export export.xlsx --out methodology.md
 ```
 
-`findings` writes the report this tool exists for: the top problems, the evidence for each, proposed actions
+`findings` writes the report this tool exists for: the top themes, the evidence for each, suggested actions
 with what each must keep and its reference, and settings of our own to check. The window is all loaded data
 unless `--start`/`--end` or `--last-days N` (the N days up to `--end`, or up to the last ticket) narrow it;
 the app's default window is the last 180 days. `--focus-by subtheme` ranks sub-themes instead of themes, and
-`--top` sets how many problems are listed. All three options also apply to `snapshot` and `workbook`, and
+`--top` sets how many items are listed. All three options also apply to `snapshot` and `workbook`, and
 the window and `--focus-by` to `methodology`.
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
@@ -62,7 +62,7 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
 | Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days (pick a pair to list its tickets), timeline for any asset. Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
-| Ticket explorer | Search and filter; shows platform, theme, sub-theme, basis, tags; full text of a selected row; CSV export scrubbed by default. |
+| Ticket explorer | Search and filter; shows platform, theme, sub-theme, how the theme matched (Matched by), tags; full text of a selected row; CSV export scrubbed by default. |
 | Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, and for a playbook edit which Focus items each new play shows on, then save as a new version or load an earlier one into the draft. Spot-check mode for accuracy on real data, over one sample or every sample marked. |
 | Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
 
@@ -98,13 +98,13 @@ Order of evaluation:
    description and close notes before steps 3, 4 and the mobile rules read them. The active rules remove email addresses and empty
    "Email:" contact labels, which otherwise match the email keyword of the Microsoft 365 rules.
 3. Theme for macOS: specific `Category 3` from `category_map`, then ordered `keyword_rules` on the short
-   description, then on description plus close notes. The basis is kept per ticket.
+   description, then on description plus close notes. How each ticket matched is kept per ticket (Matched by).
 4. Sub-theme: ordered per-theme rules on short description plus the first 400 characters of the description.
 5. By default, template cleaning of work notes and comments, then tags over close notes plus cleaned notes.
    Both lists are settings: `template_cleaning.applies_to` in `themes.yaml` names the fields cleaned before
    tagging and `tag_fields` in `tags.yaml` the fields the tag rules read, each from Short description,
    Description, Close notes, Work notes and Additional comments. Cleaning changes only what the tag rules read.
-6. Close notes that say nothing ("Resolved.") with no tag are reported as low-information, not guessed. The flag
+6. Close notes that say nothing ("Resolved.") with no tag are reported as "No usable close note", not guessed. The flag
    reads the close note as written, cleaned or not.
 
 A category or keyword rule that names the mobile or Windows platform theme moves its tickets to that platform, so
@@ -123,14 +123,16 @@ Focus ranks every Mac theme with at least 5 tickets in the analysis window, or e
 when ranking by sub-theme:
 
 ```
-score = tickets × (1 + escalation rate) × (1 + 30-day repeat share) × growth factor
+score = tickets × (1 + escalation rate) × (1 + repeat share) × trend factor
 ```
 
-The growth factor compares tickets per covered day in the last 28 days with the 84 days before, capped
-to 0.75 to 1.5, and is 1 when the earlier period has fewer than 10 tickets. A release whose rollout
-window falls in the analysis window and added 3 or more tickets to the group is named in the reasons; the
-excess is measured against the baseline set on Release impact (20 business days unless changed there), as
-in the exports.
+The repeat share is the share of tickets on a Mac that had another ticket in the 30 days before. The trend
+factor compares tickets per covered day in the last 28 days with the 84 days before, capped to 0.75 to 1.5,
+and is 1 when the earlier period has fewer than 10 tickets. The score is shown as a whole number, and the
+findings report and snapshot work out the top item's score as an example. A release whose rollout window
+falls in the analysis window and added 3 or more tickets to the group is linked to it (the release columns);
+the evidence line names it from 10. The excess is measured against the baseline set on Release impact (20
+business days unless changed there), as in the exports.
 On the synthetic export the top 10 themes hold 86% of Mac tickets in the window; the top 10 sub-themes hold 40%.
 
 `playbook.yaml` holds the suggestions. A play is one of two kinds:
@@ -143,13 +145,14 @@ On the synthetic export the top 10 themes hold 86% of Mac tickets in the window;
 
 Each play has a `when` (theme, sub-theme, a tag at a minimum share, or minimum escalation, repeat, reopen,
 low-information, growth, release excess or model lift) and a `suggest` text with placeholders such as
-`{tag_rate}` and `{release}`. A problem shows the first three actions and the first two checks it matches, in
-file order. A theme is also tested through its three largest sub-themes, where a repeated fix is not diluted,
-and a suggestion drawn from one is led by its name. Validation refuses unknown themes, sub-themes, tags,
+`{tag_rate}` and `{release}`. An item shows the first three actions and the first two checks it matches, in
+file order, so the shipped file puts the release play first, then the plays for one theme or sub-theme, then
+the tag plays and last the plays that fit any item. A theme is also tested through its three largest sub-themes, where a repeated fix is not diluted,
+and a suggestion drawn from one is led by its name and ticket count. Validation refuses unknown themes, sub-themes, tags,
 conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire. It also
 refuses a condition with an empty list of names and a `min_tag_rate` that is not above 0 and at most 1, and
 offers the nearest name for a misspelt one. A YAML syntax error names the line and what to change there. Without
-`playbook.yaml` problems are ranked with no suggestions; Rule tuning's Raw YAML tab offers a starter file.
+`playbook.yaml` items are ranked with no suggestions; Rule tuning's Raw YAML tab offers a starter file.
 Loading an earlier rules version that has no playbook into the draft keeps the current one.
 
 The shipped playbook cites public guidance only (NIST SP 800-53, 800-63B, 800-40, 800-219, OMB M-22-09 and

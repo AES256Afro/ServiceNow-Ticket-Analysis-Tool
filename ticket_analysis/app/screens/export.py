@@ -62,7 +62,7 @@ def render():
     # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
     with st.container(border=True):
         st.markdown('#### Findings report')
-        st.caption('The Focus list as a document: evidence, proposed actions with the security requirement each '
+        st.caption('The Focus list as a document: evidence, suggested actions with the security requirement each '
                    'must keep and its reference, and settings of our own to check. Markdown, aggregates only.')
         if st.button('Build findings report'):
             try:
@@ -101,7 +101,8 @@ def render():
                                EX.file_name(f'ticket_snapshot_{stamp}.html', ctx.example_rules), 'text/html')
     with st.container(border=True):
         st.markdown('#### Methodology note')
-        st.caption('Rules version, data window and source files.')
+        st.caption('How tickets were classified, tagged and ranked, with the rules version, data window and '
+                   'source files. Send it with the findings report or the snapshot.')
         note = methodology_note(ctx)
         st.download_button('Download methodology', note.encode(),
                            EX.file_name(f'methodology_{stamp}.md', ctx.example_rules), 'text/markdown')

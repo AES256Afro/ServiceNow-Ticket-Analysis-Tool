@@ -38,7 +38,8 @@ def render():
     if mac.empty:
         state.no_match('Mac tickets', 'Release impact counts Mac tickets only.', use_window=False)
         st.stop()
-    st.caption('Mac tickets per business day. Uses all loaded dates; site, group, model and tag filters apply.')
+    st.caption('Rates are Mac tickets per business day (Monday to Friday). Uses all loaded dates, not only the '
+               'analysis window; the site, group, model and tag filters apply.')
     rules = state.current_rules()
     configured = list(rules.release_list)
 
@@ -109,8 +110,9 @@ def render():
     m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if pd.notna(me['pct_change']) else 'n/a')
     m[1].metric('Excess tickets in window',
                 f'{int(me["excess_tickets"]):+,}' if pd.notna(me['excess_tickets']) else 'n/a')
-    m[2].metric('After vs baseline per day', f'{me["after_per_day"] - me["baseline_per_day"]:+.1f}'
-                if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a')
+    m[2].metric('After phase vs baseline', f'{me["after_per_day"] - me["baseline_per_day"]:+.1f} tickets/day'
+                if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a',
+                help='Tickets per business day after the rollout window, minus the baseline rate.')
 
     span = ph['baseline'] + ph['window'] + ph['after']
     if ph['window']:

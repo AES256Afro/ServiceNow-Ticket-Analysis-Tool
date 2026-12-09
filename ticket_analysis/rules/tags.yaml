@@ -1,5 +1,5 @@
 # Root-cause / resolution tags. Regex over cleaned notes. A ticket can carry several.
-version: 'example-14'
+version: 'example-15'
 # smartcard_pairing: "repaired" spells re-paired, so it needs the card, reader, CAC or PIV after it (optionally the
 # user's); any unpair counts. account_unlock needs the account or access, so "disk unlocked" and "reinstated the
 # Dock layout" do not count.

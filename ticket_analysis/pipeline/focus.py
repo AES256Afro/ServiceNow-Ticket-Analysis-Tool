@@ -28,6 +28,9 @@ MIN_PRIOR_TICKETS = 10
 GROWTH_CLIP = (0.75, 1.5)
 # A release counts as linked to a problem when the problem gained at least this many tickets in its window.
 MIN_RELEASE_EXCESS = 3
+# The evidence line names a linked release only from this many: "+3 during Release Bravo" on a 219-ticket theme read
+# as blaming the release. The same threshold as the shipped release play.
+EVIDENCE_RELEASE_EXCESS = 10
 MAX_ACTIONS = 3
 MAX_CHECKS = 2
 # A theme's suggestions also draw on its largest sub-themes, where the repeated fix is not diluted.
@@ -38,17 +41,21 @@ LEVEL_NOUNS = {'theme': ('theme', 'themes'), 'subtheme': ('sub-theme', 'sub-them
 LEVEL_LABELS = {k: many.capitalize() for k, (_, many) in LEVEL_NOUNS.items()}
 KINDS = ('action', 'check')
 
-SCORE_NOTE = ('Score = tickets in the window × (1 + escalation rate) × (1 + 30-day repeat share) × growth factor. '
-              f'The growth factor compares the last {RECENT_DAYS} days with the {PRIOR_DAYS} days before them, per '
-              f'covered day, and stays between {GROWTH_CLIP[0]} and {GROWTH_CLIP[1]}; it is 1 when the earlier period '
-              f'has fewer than {MIN_PRIOR_TICKETS} tickets. Groups with fewer than {MIN_TICKETS} tickets are left out.')
-PLAYS_NOTE = (f'Each problem shows the first {MAX_ACTIONS} actions and the first {MAX_CHECKS} checks in playbook.yaml '
+SCORE_NOTE = ('The score is a weighted ticket count: tickets × (1 + escalation rate) × (1 + repeat share) × trend '
+              'factor. A theme whose tickets were all escalated scores twice its ticket count, and repeats (tickets on '
+              'a Mac that had another ticket in the 30 days before) raise it the same way. The trend factor compares '
+              f'tickets per day in the last {RECENT_DAYS} days with the {PRIOR_DAYS} days before, which can reach back '
+              'before the window and count only days the loaded files cover. It stays between '
+              f'{GROWTH_CLIP[0]} and {GROWTH_CLIP[1]}, and is 1 when those {PRIOR_DAYS} days hold fewer than '
+              f'{MIN_PRIOR_TICKETS} tickets. Themes and sub-themes with fewer than {MIN_TICKETS} tickets are not '
+              'ranked.')
+PLAYS_NOTE = (f'Each item shows up to {MAX_ACTIONS} actions and up to {MAX_CHECKS} checks: the first ones in the file '
               'whose conditions it meets. An action is a fix, with the security requirement it must keep and the '
-              'guidance behind it. A check names a setting or process of our own that may be producing the tickets. '
-              f'A theme is also tested through its {DRIVERS} largest sub-themes, and a suggestion that comes from '
-              'one names it.')
-NO_PLAY = 'No play in playbook.yaml matches this problem.'
-NO_PLAYBOOK = 'No playbook.yaml in the rules folder, so problems are ranked without suggestions.'
+              'guidance behind it. A check is a setting or process of our own that may be producing the tickets. A '
+              f"theme's suggestions can also come from its {DRIVERS} largest sub-themes; those start with the "
+              "sub-theme's name and ticket count.")
+NO_PLAY = 'No suggestion in playbook.yaml fits this item.'
+NO_PLAYBOOK = 'No playbook.yaml in the rules folder, so items are ranked without suggestions.'
 REFERENCE_NOTE = ('References name public guidance by publication and control. Confirm the current revision and the '
                   'organization\'s own policy before changing a control.')
 
@@ -186,7 +193,7 @@ def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None =
             'kb': kbs.most_common(1)[0][0] if kbs else '',
             'tag_rates': {t: c / n for t, c in tags.items()},
         }
-        factor = 1.0 if gr is None else min(max(1 + gr, GROWTH_CLIP[0]), GROWTH_CLIP[1])
+        factor = trend_factor(gr)
         row['score'] = round(n * (1 + row['escalation_rate']) * (1 + row['repeat_share']) * factor, 1)
         rows.append(row)
     if not rows:
@@ -226,12 +233,27 @@ def suggestions_note(playbook: dict | None) -> str:
     if not playbook:
         return NO_PLAYBOOK
     n = len(playbook.get('plays') or [])
-    return f'Suggestions come from the {n} play{"" if n == 1 else "s"} in playbook.yaml. {PLAYS_NOTE}'
+    return (f'Suggestions come from the {n} play{"" if n == 1 else "s"} (suggestion rules) in playbook.yaml. '
+            f'{PLAYS_NOTE}')
 
 
 def signed_pct(x: float | None) -> str:
     """A growth figure as +40% or -12%; blank when there is none."""
     return '' if x is None else f'{x:+.0%}'
+
+
+DRIVERS_LABEL = 'Largest sub-themes (share of this theme)'
+
+
+def trend_factor(growth: float | None) -> float:
+    """The score's trend factor for a growth figure."""
+    return 1.0 if growth is None else min(max(1 + growth, GROWTH_CLIP[0]), GROWTH_CLIP[1])
+
+
+def score_example(r: dict) -> str:
+    """The score of item r worked out, for the "How this list was built" notes."""
+    return (f'Item {r["rank"]}: {r["tickets"]:,} × {1 + r["escalation_rate"]:.3f} × {1 + r["repeat_share"]:.3f} × '
+            f'{trend_factor(r["growth"]):.3f} = {r["score"]:,.0f}.')
 
 
 def drivers_text(drivers: list[dict]) -> str:
@@ -247,15 +269,17 @@ def why(r: dict) -> str:
     """The reasons behind a problem's rank, in plain words."""
     parts = [f'{r["tickets"]:,} tickets ({pct(r["share"])} of Mac tickets)']
     if r['growth'] is not None and abs(r['growth']) >= 0.15:
-        parts.append(f'{"up" if r["growth"] > 0 else "down"} {pct(abs(r["growth"]))} in the last {RECENT_DAYS} days')
+        parts.append(f'daily rate {"up" if r["growth"] > 0 else "down"} {pct(abs(r["growth"]))} in the last '
+                     f'{RECENT_DAYS} days against the {PRIOR_DAYS} before')
     if r['escalation_rate'] >= 0.5:
         parts.append(f'{pct(r["escalation_rate"])} escalated')
     if r['repeat_share'] >= 0.2:
-        parts.append(f'{pct(r["repeat_share"])} on a device with another ticket in 30 days')
-    if r['release']:
-        parts.append(f'+{r["release_excess"]:,} during {r["release"]}')
+        parts.append(f'{pct(r["repeat_share"])} on a Mac that had another ticket in the 30 days before')
+    if r['release'] and r['release_excess'] >= EVIDENCE_RELEASE_EXCESS:
+        parts.append(f'{r["release_excess"]:,} more than the baseline during {r["release"]}')
     if r['top_tag'] and r['top_tag_rate'] >= DEFAULT_TAG_RATE:
-        parts.append(f'{pct(r["top_tag_rate"])} resolved with {r["top_tag"]}')
+        # A tag records a cause, a fix or a status, so the line says only that tickets carry it.
+        parts.append(f'{pct(r["top_tag_rate"])} tagged {r["top_tag"].replace("_", " ")}')
     if r['model_lift'] >= 1.5:
         parts.append(f'{pct(r["model_share"])} on {r["model"]} ({pct(r["model_fleet_share"])} of all Mac tickets)')
     if r['low_info_share'] >= 0.2:
@@ -308,8 +332,8 @@ def suggestions(r: dict, playbook: dict | None, drivers: list[dict] | tuple = ()
 
     drivers are the problem's largest sub-themes when r is a whole theme. A play is tried on r first and then on
     each driver, and is used once, with the figures of the row it matched.
-    Each suggestion is {'kind', 'source', 'text', 'keeps', 'guidance'}: source is the driver's sub-theme or '',
-    keeps is '' and guidance [] when the play has none.
+    Each suggestion is {'kind', 'source', 'tickets', 'text', 'keeps', 'guidance'}: source is the driver's sub-theme
+    or '' and tickets its ticket count (0 for r itself), keeps is '' and guidance [] when the play has none.
     """
     out, left = [], {'action': MAX_ACTIONS, 'check': MAX_CHECKS}
     for play in (playbook or {}).get('plays') or []:
@@ -324,6 +348,7 @@ def suggestions(r: dict, playbook: dict | None, drivers: list[dict] | tuple = ()
             continue
         left[kind] -= 1
         out.append({'kind': kind, 'source': '' if row is r else item(row),
+                    'tickets': 0 if row is r else row['tickets'],
                     'text': fill(play['suggest'], row, tag),
                     'keeps': fill(play['keeps'], row, tag) if play.get('keeps') else '',
                     'guidance': [' '.join(str(g).split()) for g in _as_list(play.get('guidance'))]})
@@ -339,7 +364,8 @@ def lead(s: dict) -> str:
     value), so the report writes it plain. The screen and the snapshot write it in their own markup with the same
     full stop.
     """
-    return f'{s["source"]}. {s["text"]}' if s['source'] else s['text']
+    # The count says what a percentage in the text is a share of: "69% ended in a reimage" can be 9 of 13.
+    return f'{s["source"]} ({s["tickets"]:,} tickets). {s["text"]}' if s['source'] else s['text']
 
 
 def details(s: dict) -> list[tuple[str, str]]:
@@ -403,7 +429,10 @@ def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, ba
     tickets); it is empty when ranking by sub-theme.
     """
     p, rows, lists = _ranked(df, full, rules, end, ranges, baseline_days, window_days, top, by)
-    p['drivers'] = [[{'subtheme': d['subtheme'], 'tickets': d['tickets'], 'share': round(d['tickets'] / r['tickets'], 3)}
+    # A theme with one sub-theme ("Apps 432 (100%)") gets no list: it would repeat the theme. Suggestions still
+    # draw on it.
+    p['drivers'] = [[] if len(ds) == 1 and ds[0]['tickets'] == r['tickets'] else
+                    [{'subtheme': d['subtheme'], 'tickets': d['tickets'], 'share': round(d['tickets'] / r['tickets'], 3)}
                      for d in ds] for r, ds in zip(rows, lists)]
     p['suggestions'] = [suggestions(r, rules.playbook, ds) for r, ds in zip(rows, lists)]
     return p.drop(columns=['tag_rates'], errors='ignore')[COLUMNS]

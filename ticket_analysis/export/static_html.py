@@ -188,15 +188,15 @@ def _focus_item(r: dict, has_playbook: bool) -> str:
         rows = []
         for s in items:
             extra = ''.join(f'<li><b>{name}:</b> {esc(text)}</li>' for name, text in F.details(s))
-            src = f'<b>{esc(s["source"])}.</b> ' if s['source'] else ''
+            src = f'<b>{esc(s["source"])}</b> ({s["tickets"]:,} tickets). ' if s['source'] else ''
             rows.append(f'<li>{src}{esc(s["text"])}{f"<ul>{extra}</ul>" if extra else ""}</li>')
         return f'<p><b>{title}</b></p><ul>{"".join(rows)}</ul>'
     actions, checks = F.split(r['suggestions'])
     under = f'{esc(r["theme"])} · ' if r['subtheme'] else ''
     drivers = F.drivers_text(r['drivers'])
-    return (f'<li><b>{fmt(r["rank"])}. {esc(F.item(r))}</b> <span class="muted">{under}score {fmt(r["score"])}</span>'
+    return (f'<li><b>{fmt(r["rank"])}. {esc(F.item(r))}</b> <span class="muted">{under}score {r["score"]:,.0f}</span>'
             f'<p>{esc(r["why"])}.</p>'
-            + (f'<p class="muted">Largest sub-themes: {esc(drivers)}</p>' if drivers else '')
+            + (f'<p class="muted">{F.DRIVERS_LABEL}: {esc(drivers)}</p>' if drivers else '')
             + block('Suggested actions', actions) + block('Our own setup to check', checks)
             + ('' if r['suggestions'] or not has_playbook else f'<p class="muted">{esc(F.NO_PLAY)}</p>') + '</li>')
 
@@ -237,11 +237,24 @@ def build_snapshot(ctx: ExportContext) -> str:
         sub_sections.append(f'<details><summary>{esc(theme)}</summary><div class="card">'
                             f'{table(subs, "Sub-themes")}{table(tg, "Tag rates")}</div></details>')
 
-    focus_items = ''.join(_focus_item(r, bool(ctx.rules.playbook)) for r in ctx.focus().to_dict('records'))
-    focus = (f'<ol class="focus">{focus_items}</ol><p class="muted">{esc(meth["focus_score"])} '
-             f'{esc(meth["focus_suggestions"])}{" " + esc(F.REFERENCE_NOTE) if ctx.rules.playbook else ""}</p>'
-             if focus_items
-             else f'<p class="muted">{esc(F.nothing_ranked(ctx.focus_by))}</p>')
+    focus_rows = ctx.focus().to_dict('records')
+    focus_items = ''.join(_focus_item(r, bool(ctx.rules.playbook)) for r in focus_rows)
+    noun = F.level_noun(ctx.focus_by, len(focus_rows))
+    focus_title = f'What to work on first: top {len(focus_rows)} {noun}' if len(focus_rows) > 1 else \
+        f'What to work on first: the top {noun}'
+    if focus_items:
+        # Written out as the findings report writes them: the table's own percent format drops the sign of a rise.
+        summary_rows = pd.DataFrame([{'rank': r['rank'], 'item': F.item(r), 'score': round(r['score']),
+                                      'tickets': r['tickets'], 'Share of Mac tickets': F.pct(r['share']),
+                                      f'Trend, last {F.RECENT_DAYS} days': F.signed_pct(r['growth'])}
+                                     for r in focus_rows])
+        notes = [meth['focus_score'], 'Worked example: ' + F.score_example(focus_rows[0]), meth['focus_suggestions']]
+        notes += [F.REFERENCE_NOTE] if ctx.rules.playbook else []
+        focus = (table(summary_rows.rename(columns={'item': F.LEVEL_LABELS[ctx.focus_by][:-1]}), 'Ranked items')
+                 + f'<ol class="focus">{focus_items}</ol><h3>How this list was built</h3><ul class="muted">'
+                 + ''.join(f'<li>{esc(n)}</li>' for n in notes) + '</ul>')
+    else:
+        focus = f'<p class="muted">{esc(F.nothing_ranked(ctx.focus_by))}</p>'
 
     rel_detail = []
     bt = tables['Release by theme']
@@ -259,7 +272,7 @@ def build_snapshot(ctx: ExportContext) -> str:
 {gap_note}
 <section class="tiles" aria-label="Key figures">{tiles}</section>
 
-<h2 id="focus">Focus: what to work on first ({esc(meth['focus_level'])})</h2>
+<h2 id="focus">{esc(focus_title)}</h2>
 {focus}
 
 <h2 id="themes">Mac themes</h2>
@@ -272,9 +285,11 @@ def build_snapshot(ctx: ExportContext) -> str:
 <details><summary>Weekly data</summary>{table(weekly)}</details>
 
 <h2 id="releases">Release impact</h2>
-<p class="muted">Tickets per business day. Baseline up to {esc(meth['release_baseline_days'])} business days before
-the rollout window, skipping other release windows and days no file covers (the Baseline days column gives the
-days used); after phase {esc(meth['release_after_days'])} business days. Ranked by excess tickets.</p>
+<p class="muted">Rates are Mac tickets per business day (Monday to Friday). The baseline is up to
+{esc(meth['release_baseline_days'])} business days before the rollout window, skipping other releases' windows and
+days no loaded file covers (Baseline days gives the number used). The after phase is the
+{esc(meth['release_after_days'])} business days after the window. Excess tickets = window tickets minus the baseline
+rate times the window's business days. Ranked by excess tickets.</p>
 {table(tables['Releases'])}
 {''.join(rel_detail)}
 
@@ -295,8 +310,10 @@ days used); after phase {esc(meth['release_after_days'])} business days. Ranked 
 <p>Rules version {esc(meth['rules_version'])}; source files: {esc(', '.join(meth['source_files']))};
 {fmt(meth['rows_loaded'])} tickets loaded; lines matching a template in {esc(meth['cleaned_fields'])} were removed
 before tagging ({fmt(meth['template_lines'])} template lines found).
-Repeat 30d: {esc(meth['repeat_30d'])}.</p>
-{table(tables['Classification basis'], 'Classification basis per theme')}
+Repeats (30 days before): {esc(meth['repeat_30d'])}.</p>
+{table(tables['Classification basis'], 'How tickets were matched to each theme')}
+<p class="muted">Matched by: category = a specific Category 3 value; keyword-short = a keyword rule on the short
+description; keyword-long = a keyword rule on the description and close notes; none = no rule matched.</p>
 {table(tables['KB articles'], 'Knowledge articles cited (Mac)')}
 </div>
 </main>"""
