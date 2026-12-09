@@ -1,4 +1,6 @@
 """Headless render of every screen with the synthetic export loaded."""
+import datetime
+
 import pytest
 
 from .conftest import APP_TIMEOUT, app_screen
@@ -44,6 +46,28 @@ def test_screen_renders_with_mobile_only_filter(name):
     at = AppTest.from_function(app_screen, args=(name, {'f_platform': ['mobile']}), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
+
+
+NOTHING_LEFT = {'f_Location': ['Site D'], 'f_Assignment Group': ['Field Support - Site G'], 'f_tag': ['account_unlock']}
+
+
+@pytest.mark.parametrize('name', SCREENS)
+def test_screen_renders_when_a_tag_filter_meets_no_tickets(name):
+    """A tag filter over a selection other filters already emptied."""
+    at = AppTest.from_function(app_screen, args=(name, NOTHING_LEFT), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert '0 of 6,000 loaded tickets' in at.sidebar.caption[0].value
+
+
+def test_tag_masks_keep_the_columns_of_an_empty_frame():
+    import pandas as pd
+
+    from ticket_analysis.app import state
+    from ticket_analysis.app.screens.explorer import apply_drill
+    empty = pd.DataFrame({'theme': pd.Series(dtype=str), 'tags': pd.Series(dtype=object)})
+    assert list(empty[state.carries(empty, ['a'])].columns) == ['theme', 'tags']
+    assert list(apply_drill(empty, {'tag': 'a', 'theme': 'x'}).columns) == ['theme', 'tags']
 
 
 def test_reset_filters_clears_selection():
@@ -97,12 +121,16 @@ def test_filters_reset_only_when_the_file_content_changes(same_bytes):
     at.session_state['files'] = [(SAMPLE.name, before)]
     at.session_state['file_hashes'] = [EX.sha256(before)]
     at.session_state['f_Location'] = ['Site H']
+    picked = (datetime.date(2031, 9, 1), datetime.date(2031, 9, 30))
+    at.session_state['window'] = picked
     at.run()
     next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     kept = at.session_state['f_Location'] if 'f_Location' in at.session_state else None
     assert kept == (['Site H'] if same_bytes else None)
+    # Reset filters treats the window as a filter, so a reload that keeps the filters keeps it too.
+    assert (at.session_state['window'] == picked) is same_bytes
 
 
 def test_load_sample_hides_first_run_guide():
@@ -181,7 +209,17 @@ def test_no_match_lists_filters_and_offers_reset():
     at = AppTest.from_function(app_screen, args=('overview', {'f_platform': ['mobile']}), default_timeout=APP_TIMEOUT)
     at.run()
     assert any('Platform: mobile' in w.value.replace('\\', '') for w in at.warning)  # md() escapes
+    assert any('Window:' in w.value for w in at.warning)
     assert any(b.label == 'Reset filters' for b in at.button)
+
+
+def test_release_impact_no_match_leaves_out_the_window():
+    """The window does not apply on Release impact, so it is not one of the filters to blame."""
+    at = AppTest.from_function(app_screen, args=('release_impact', {'f_platform': ['mobile']}),
+                               default_timeout=APP_TIMEOUT)
+    at.run()
+    warning = next(w.value for w in at.warning if 'match the current filters' in w.value)
+    assert 'Platform: mobile' in warning.replace('\\', '') and 'Window:' not in warning
 
 
 def test_reopen_last_files_after_refresh(tmp_path, monkeypatch):
@@ -415,6 +453,25 @@ def _save(at, note):
     next(b for b in at.button if b.label == 'Save rules').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
+
+
+def _dropped_tag_screen():
+    import pandas as pd
+    import streamlit as st
+
+    from ticket_analysis.app.screens import rule_tuning
+    st.session_state['data'] = pd.DataFrame({'tags': [['vpn'], []]})
+    st.session_state['f_tag'] = ['vpn', 'retired_tag']
+    st.write('flash:' + rule_tuning._dropped_tag_filter())
+
+
+def test_save_says_when_a_filtered_tag_is_gone():
+    at = AppTest.from_function(_dropped_tag_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    flash = next(m.value for m in at.markdown if m.value.startswith('flash:'))
+    assert flash.replace('\\', '') == ('flash: No ticket carries retired_tag now, so the tag filter no longer '
+                                        'includes it.')
 
 
 def test_save_note_starts_empty_after_a_save(tmp_path):

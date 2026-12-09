@@ -12,7 +12,7 @@ def methodology_note(ctx: ExportContext) -> str:
     n_ignore = len(ctx.rules.themes.get('ignore_patterns') or [])
     ignore = (f'\n   Before the theme, sub-theme and mobile theme rules, text matching {n_ignore} ignore pattern(s) in '
               'themes.yaml (contact details such as email addresses) was removed from the short description, '
-              'description and close notes; platform, device type and tags read the text as written.'
+              'description and close notes; platform, device type and tags read the text with these patterns left in.'
               if n_ignore else '')
     tc = ctx.rules.themes['template_cleaning']
     mobile = ' Mobile tickets also get a mobile theme from mobile.yaml.' if ctx.rules.mobile else ''

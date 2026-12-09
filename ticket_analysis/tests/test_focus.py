@@ -250,6 +250,7 @@ def test_focus_screen_without_a_playbook_does_not_describe_plays(package_rules):
     assert sum(F.NO_PLAYBOOK in i.value for i in at.info) == 1
     shown = ' '.join([m.value for m in at.markdown] + [c.value for c in at.caption])
     assert F.NO_PLAY not in shown and 'Each problem shows' not in shown and F.REFERENCE_NOTE not in shown
+    assert 'How problems are ranked' in [e.label for e in at.expander]
 
 
 def test_suggestions_note_counts_plays():
@@ -388,6 +389,16 @@ def test_findings_report_with_nothing_to_rank(analyzed, package_rules):
     one_day = findings_report(ExportContext.build(out, info, package_rules, start='2031-03-10', end='2031-03-10',
                                                   focus_by='subtheme'))
     assert '(1 day)' in one_day
+
+
+def test_findings_report_with_a_password_word_in_a_lead(tmp_path):
+    """The sub-theme "Keychain password prompts" leads a suggestion in this window. In bold, "prompts.**" read
+    to the privacy check as a disclosed password and the whole report was refused."""
+    target = tmp_path / 'findings.md'
+    assert main(['findings', '--export', 'synthetic_data/synthetic_export.xlsx', '--last-days', '14', '--top', '30',
+                 '--out', str(target)]) == 0
+    doc = target.read_text(encoding='utf-8')
+    assert 'Keychain password prompts. ' in doc and '**Keychain' not in doc
 
 
 def test_cli_findings_and_last_days(tmp_path, capsys):

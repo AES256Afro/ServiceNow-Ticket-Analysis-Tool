@@ -33,7 +33,7 @@ def classify_themes(df: pd.DataFrame, rules: Rules) -> pd.DataFrame:
     mob = mobile_classifier(rules.mobile)
     # Contact details (an "Email:" line, an address) say nothing about the subject but match subject
     # keywords; the rules may name text to remove from all three text fields before the theme, sub-theme and
-    # mobile theme rules read them. Platform, device type and the tags read the text as written.
+    # mobile theme rules read them. Platform, device type and the tags read the text with these patterns left in.
     ignore = [re.compile(p) for p in th.get('ignore_patterns') or []]
     # A category or keyword rule may name a platform's theme. The ticket then belongs to that platform: left on
     # macOS it would count as a Mac ticket and put an out-of-scope theme in the Mac ranking.

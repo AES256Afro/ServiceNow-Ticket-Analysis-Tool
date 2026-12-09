@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 86
+Current category / sweep: code quality 94
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -248,6 +248,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 92 | 11 | 11 | 0 | no |
 | 2 | bugs | 85 | 3 | 3 | 0 | no |
 | 2 | code quality | 93 | 14 | 14 | 0 | no |
+| 2 | bugs | 86 | 2 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1654,6 +1655,14 @@ Review of the bugs 61 narrowing for holes it opened.
 - README: the window options and --focus-by apply to methodology too; charts.py docstring no longer claims labels on every mark
 - Checked clean: CLI _date and the check --json guard; findings title for 0, 1 and many and the day count; Export screen "ranks up to"; NO_PLAYBOOK once per export and NO_PLAY kept for an empty playbook; session keys set and read; example_notice.py; the classifiers; RunInfo source-file fallback; CLI help against README; TOP_RANGE against the Focus screen; the findings report's long column headers (the app shortened its own on purpose)
 - 1,068 tests pass; check PASS; lint clean
+
+### S2 bugs #86
+- A root-cause tag filter over a selection other filters had already emptied crashed Theme detail, Release impact, Repeat devices, the Ticket explorer and Export (KeyError 'theme', 'platform', 'asset_id'). On no rows the tag mask came out as an object Series, which pandas reads as a list of column names, so the frame lost every column. Same in the explorer's drill (a Theme detail tag drill plus a sidebar group) and its own Tag box. One helper, state.carries, builds the mask as bool for all three. Pre-existing since 929dfbd. Tests: every screen with Site D, Field Support - Site G and a tag; the mask and apply_drill on an empty frame (both fail on the old code)
+- The findings report was refused ("personal data found {'password': ['password prompts.**']}") whenever "Keychain password prompts" led a suggestion: the bold lead "**Keychain password prompts.**" reads as a password value to the check. With one filter in the default window this blocked the report for five sites, Service Desk, one Field Support group and one model. The report writes the lead plain with F.lead, as the workbook does. Pre-existing since dfc8525. Test: findings --last-days 14 --top 30 exits 0 (fails on the old code)
+- Minor, fixed: Release impact's no-match warning listed the window, which does not apply there (test). Methodology note and run.py: tags read the text with ignore patterns left in, not "as written" (they read template-cleaned notes). The Focus expander is titled "How problems are ranked" when there is no playbook (test). A reload of the same files kept the filters but reset the window; it keeps the window too, and reanalyze no longer restores it by hand (test). A rules save that leaves no ticket with a filtered tag says the tag filter no longer includes it (test)
+- Not changed: the explorer's own Theme, Sub-theme, Basis and Tag picks are dropped by Streamlit when a filter takes the value out of the options; the box shows it empty
+- Checked clean: set_data's filter reset from every caller (same-name upload, reanalyze, Use this rules folder, failed load); Clear cached data keeping a draft, then preview and save against new data; _restore with a failed changelog; suggestions and references notes with and without a playbook; Theme detail tag drill without the group column; new labels; drill counts against the explorer in 160 random windows and filters; a 2,300-step random walk over all 9 screens (only bug 1); 780 steps over loads, clears, folder switches and saves with the example notice and sidebar rules caption always right; a model filter that is an asset ID in exports; windows inside and across a gap between files
+- 1,081 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

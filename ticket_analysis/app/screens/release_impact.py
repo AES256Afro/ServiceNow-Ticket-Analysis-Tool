@@ -36,7 +36,7 @@ def render():
     # Phases are trimmed to the loaded export, not to the first and last ticket the filters leave.
     cov = state.coverage()
     if mac.empty:
-        state.no_match('Mac tickets', 'Release impact counts Mac tickets only.')
+        state.no_match('Mac tickets', 'Release impact counts Mac tickets only.', use_window=False)
         st.stop()
     st.caption('Mac tickets per business day. Uses all loaded dates; site, group, model and tag filters apply.')
     rules = state.current_rules()

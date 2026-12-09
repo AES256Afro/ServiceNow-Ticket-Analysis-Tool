@@ -26,7 +26,7 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
         if drill.get(key):
             out = out[out[col] == drill[key]]
     if drill.get('tag'):
-        out = out[out['tags'].map(lambda ts: drill['tag'] in ts)]
+        out = out[state.carries(out, [drill['tag']])]
     if drill.get('week'):
         out = out[out['week'] == pd.Timestamp(drill['week'])]
     if drill.get('start'):
@@ -91,7 +91,7 @@ def render():
     if basis:
         df = df[df['theme_basis'].isin(basis)]
     if tags:
-        df = df[df['tags'].map(lambda ts: bool(set(tags) & set(ts)))]
+        df = df[state.carries(df, tags)]
     if low != 'any':
         df = df[df['low_info'] == (low == 'only low-information')]
     if q:

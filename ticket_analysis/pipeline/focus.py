@@ -331,11 +331,13 @@ def suggestions(r: dict, playbook: dict | None, drivers: list[dict] | tuple = ()
 
 
 def lead(s: dict) -> str:
-    """A suggestion's text, led by the sub-theme it was drawn from, for the workbook (as_text).
+    """A suggestion's text, led by the sub-theme it was drawn from, for the workbook (as_text) and the findings
+    report.
 
     A full stop, not a colon: the workbook's scrub reads "Forgot password: 86% ..." as a disclosed password and
-    writes "Forgot password: [SECRET]". The screen, the snapshot and the findings report write the same lead in
-    their own markup and follow the same rule, or the snapshot and the report would be refused.
+    writes "Forgot password: [SECRET]". Markdown around the lead has the same effect ("prompts.**" looks like a
+    value), so the report writes it plain. The screen and the snapshot write it in their own markup with the same
+    full stop.
     """
     return f'{s["source"]}. {s["text"]}' if s['source'] else s['text']
 

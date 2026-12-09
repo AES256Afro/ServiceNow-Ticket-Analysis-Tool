@@ -23,8 +23,8 @@ def _md(text) -> str:
 def _suggestions(items: list[dict], numbered: bool) -> str:
     out = []
     for i, s in enumerate(items, 1):
-        src = f'**{_md(s["source"])}.** ' if s['source'] else ''
-        out.append(f'{f"{i}." if numbered else "-"} {src}{_md(s["text"])}')
+        # No bold: "**Keychain password prompts.**" reads to the privacy check as a password, "prompts.**".
+        out.append(f'{f"{i}." if numbered else "-"} {_md(F.lead(s))}')
         out += [f'    - {name}: {_md(text)}' for name, text in F.details(s)]
     return '\n'.join(out)
 

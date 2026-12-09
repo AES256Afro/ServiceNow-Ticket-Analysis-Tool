@@ -32,6 +32,18 @@ def _reset_editors() -> None:
     st.session_state['editor_gen'] = st.session_state.get('editor_gen', 0) + 1
 
 
+def _dropped_tag_filter() -> str:
+    """The sidebar drops a tag filter value no ticket carries any more; a save is when that happens."""
+    df = state.data()
+    picked = st.session_state.get(f'f_{state.TAG_FILTER[0]}') or []
+    left = {t for ts in df['tags'] for t in ts} if df is not None else set()
+    gone = [t for t in picked if t not in left]
+    if not gone:
+        return ''
+    return (f' No ticket carries {", ".join(state.md(t) for t in gone)} now, so the tag filter no longer '
+            f'includes {"it" if len(gone) == 1 else "them"}.')
+
+
 def _next_version(v: str) -> str:
     m = re.search(r'(\d+)$', v)
     return v[:m.start()] + str(int(m.group(1)) + 1) if m else f'{v}-1'
@@ -205,7 +217,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
             _reset_editors()
             state.reanalyze()
             st.session_state['rt_flash'] = (f'Saved version {state.md(new.version)}; data reclassified. '
-                                            'Previous version kept in history.')
+                                            'Previous version kept in history.' + _dropped_tag_filter())
             st.rerun()
         except RulesError as e:
             st.error(str(e))

@@ -61,7 +61,7 @@ def render():
     if not rules.playbook:
         st.info(F.NO_PLAYBOOK + ' Add one in Rule tuning (Raw YAML, file playbook) or copy the shipped '
                 'ticket_analysis/rules/playbook.yaml.')
-    with st.expander('How problems are ranked and where suggestions come from'):
+    with st.expander('How problems are ranked' + (' and where suggestions come from' if rules.playbook else '')):
         st.write(F.SCORE_NOTE)
         if rules.playbook:
             st.write(F.suggestions_note(rules.playbook) + ' Edit or add plays in Rule tuning; they are versioned '

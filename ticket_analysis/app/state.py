@@ -177,8 +177,10 @@ def set_data(df, info, rep, files) -> None:
     hashes = [EX.sha256(data) for _, data in files]
     # Other files start unfiltered, even where a filtered site or model is in both: a filter set for one export
     # would quietly hide tickets in the next. Compared by content: every ServiceNow incident export is called
-    # incident.xlsx, so next month's file has last month's name. A reload of the same files keeps them.
-    if hashes != st.session_state.get('file_hashes'):
+    # incident.xlsx, so next month's file has last month's name. A reload of the same files keeps the filters and
+    # the window, which reanalyze relies on after a rules save.
+    same = hashes == st.session_state.get('file_hashes') and st.session_state.get('window')
+    if not same:
         reset_filters()
     st.session_state['data'] = df
     st.session_state['info'] = info
@@ -186,8 +188,9 @@ def set_data(df, info, rep, files) -> None:
     st.session_state['files'] = files
     # Hashed once per load: example_rules() compares them with the bundled export on every run.
     st.session_state['file_hashes'] = hashes
-    st.session_state['window'] = default_window(df)
-    st.session_state.pop('window_input', None)
+    if not same:
+        st.session_state['window'] = default_window(df)
+        st.session_state.pop('window_input', None)
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
     # and the Export screen's signature cannot see a change inside the rules.
     for k in DERIVED_KEYS:
@@ -199,12 +202,9 @@ def reanalyze() -> None:
     files = st.session_state.get('files')
     if not files:
         return
-    window = st.session_state.get('window')
     df, info, rep = load_and_analyze(files, current_rules())
     if df is not None:
         set_data(df, info, rep, files)
-        if window:
-            st.session_state['window'] = window
 
 
 DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window') + DERIVED_KEYS
@@ -277,9 +277,9 @@ def reset_filters() -> None:
         st.session_state['window'] = default_window(df)
 
 
-def no_match(what: str = 'tickets', note: str = '') -> None:
+def no_match(what: str = 'tickets', note: str = '', use_window: bool = True) -> None:
     """Say which filters left nothing to show, and offer the reset, instead of a bare warning."""
-    win = st.session_state.get('window')
+    win = st.session_state.get('window') if use_window else None
     parts = active_filters() + ([f'Window: {win[0]} to {win[1]}'] if win else [])
     st.warning(f'No {what} match the current filters. {note}'.strip() + '\n\n' + '\n'.join(f'- {md(p)}' for p in parts))
     st.button('Reset filters', on_click=reset_filters, key='no_match_reset')
@@ -335,9 +335,16 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
             out = out[out[col].isin(sel)]
     tags = st.session_state.get(f'f_{TAG_FILTER[0]}')
     if tags:
-        want = set(tags)
-        out = out[out['tags'].map(lambda ts: bool(want.intersection(ts)))]
+        out = out[carries(out, tags)]
     return out
+
+
+def carries(df: pd.DataFrame, tags) -> pd.Series:
+    """Rows carrying any of the tags."""
+    want = set(tags)
+    # astype: on no rows map gives an object Series, which pandas reads as a list of column names and returns a
+    # frame with no columns, so the next screen fails on a missing 'theme'.
+    return df['tags'].map(lambda ts: bool(want.intersection(ts))).astype(bool)
 
 
 ESCALATED_HELP = 'Tickets with a value in "Time to first escalation".'
