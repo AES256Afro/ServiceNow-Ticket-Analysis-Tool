@@ -1,6 +1,6 @@
 # Audit Log
-Current stage: 6
-Current category / sweep: stage 7: final mural
+Current stage: 7 (done)
+Current category / sweep: audit finished; every stage checked off, final mural built (audit-mural-final.html). main not pushed (push hold).
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -18,7 +18,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 - [x] Stage 4 Midpoint review: skipped on owner instruction (same message). No "What you might be missing" section and no audit-mural-midpoint.html.
 - [x] Stage 5 Re-audit: skipped on owner instruction (same message). The Stage 2 categories were not rerun and the milestones below were not carried out; each is marked BLOCKED on that decision, except M3 and M4, which earlier sweeps had built.
 - [x] Stage 6 Close the Gaps: 13 gaps found by reviewing the log and the code, all fixed with tests that fail on the old code (see Close the Gaps); M4 found built and its test added. 1,440 tests pass, check passes, lint clean.
-- [ ] Stage 7 Final mural
+- [x] Stage 7 Final mural: audit-mural-final.html in the repo root, built from this log and git (Done by stage, Changed, Planned, Suggested, Held / Blocked, Stats); checked in a browser in light and dark.
 
 ## Sweep history
 | Stage | Category | Sweep # | Issues found | Fixed | Blocked | Clean? |
@@ -2218,4 +2218,4 @@ the test its done-when asks for was added here, so M4 is checked off above.
 
 ## Blocked (with reason)
 - Linter: `uvx ruff` was denied by the auto-mode permission classifier. Lint stays at compileall plus tests.
-- Follow-up to code quality #31 (90af655): the scratchpad lint check no longer falls back to a text search, which had hidden unused imports whose name appears elsewhere in the file (`dt` vs pandas `.dt`). It found one more, `pandas` in the app test harness; removed.
+- Resolved, kept for the record: follow-up to code quality #31 (90af655): the scratchpad lint check no longer falls back to a text search, which had hidden unused imports whose name appears elsewhere in the file (`dt` vs pandas `.dt`). It found one more, `pandas` in the app test harness; removed.
