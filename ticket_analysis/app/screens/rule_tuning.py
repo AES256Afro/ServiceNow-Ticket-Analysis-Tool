@@ -149,7 +149,9 @@ def _with_version_of(themes: str, text: str) -> str:
 
 
 def _raw_tab(draft: dict[str, str], gen: int) -> None:
-    name = st.selectbox('File', FILES, format_func=lambda n: n if n in draft else f'{n} (not in the rules yet)')
+    # Keyed: the label of a file changes once it is applied, which would otherwise reset the choice to themes.
+    name = st.selectbox('File', FILES, format_func=lambda n: n if n in draft else f'{n} (not in the rules yet)',
+                        key='rt_raw_file')
     value = draft[name] if name in draft else _with_version_of(draft.get('themes', ''), STARTERS[name])
     txt = st.text_area(f'{name}.yaml', value=value, height=480,
                        key=f'raw_{name}_{gen}')
@@ -160,14 +162,18 @@ def _raw_tab(draft: dict[str, str], gen: int) -> None:
 
 
 def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[str]) -> None:
+    invalid = False
     if not changed:
         st.info('Edit the draft in the first two tabs, then preview here.')
     else:
         try:
             moved, sub_moved, flows, sample, tag_delta, other = preview(df, draft)
         except RulesError as e:
+            # Save stays off, but Discard and the earlier versions stay in reach: a draft no rule check accepts
+            # (an earlier version with the current playbook, say) must not leave only the Raw YAML tab.
             st.error(str(e))
-            st.stop()
+            invalid = True
+    if changed and not invalid:
         c = st.columns(5)
         c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
                     delta_color='off', delta_arrow='off')
@@ -191,7 +197,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
     # Keyed by version so the note starts empty again once a save moves the version on.
     note = c2.text_input('What changed and why', key=f'rt_note_{rules.version}')
     b1, b2 = st.columns([1, 1])
-    if b1.button('Save rules', type='primary', disabled=not changed):
+    if b1.button('Save rules', type='primary', disabled=not changed or invalid):
         try:
             new = save_rules(draft, state.rules_dir(), ver, note, base_version=rules.version)
             st.session_state['rules'] = new

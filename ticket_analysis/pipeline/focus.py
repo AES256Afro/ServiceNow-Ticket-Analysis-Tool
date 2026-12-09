@@ -152,6 +152,9 @@ def problems(df: pd.DataFrame, full: pd.DataFrame, releases: list[dict] | None =
     # A fleet that is mostly one model puts most of every problem on it; only a share well above the model's
     # share of all Mac tickets points at the hardware. Both shares count tickets with no model in the
     # denominator, as the text says "of all Mac tickets".
+    # An Asset cell with no " - " part gives the cell as the model too (load.split_asset). When that is the
+    # asset ID it names one device, not hardware, and an asset ID in the reasons would block the exports.
+    mac = mac.assign(model=mac['model'].where(mac['model'].str.upper() != mac['asset_id'], ''))
     fleet = mac['model'].value_counts(normalize=True)
     rows = []
     for key, g in mac.groupby(keys, sort=False):

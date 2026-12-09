@@ -410,6 +410,40 @@ def test_save_note_starts_empty_after_a_save(tmp_path):
     assert next(t for t in at.text_input if t.label == 'What changed and why').value == ''
 
 
+def test_an_older_version_the_playbook_does_not_fit_can_be_discarded(tmp_path):
+    """The kept playbook names a tag the older version lacks: the draft is invalid, but the way out stays."""
+    import re
+    rules = _rules_copy(tmp_path)
+    tags = rules / 'history' / 'example-13' / 'tags.yaml'
+    tags.write_text(re.sub(r'(?m)^  vpn_reinstall:.*\n', '', tags.read_text()))
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.session_state['rules_dir'] = str(rules)
+    at.run()
+    next(s for s in at.selectbox if s.label == 'Earlier version').select('example-13').run()
+    next(b for b in at.button if b.label == 'Load this version into the draft').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("'vpn_reinstall' is not a tag" in e.value for e in at.error)
+    assert next(b for b in at.button if b.label == 'Save rules').disabled
+    assert any(s.label == 'Earlier version' for s in at.selectbox)
+    assert any(r.label == 'Mark' for r in at.radio)   # the Spot-check tab is still drawn
+    next(b for b in at.button if b.label == 'Discard draft').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not at.error and at.session_state['draft_texts'] == at.session_state['rules'].texts
+
+
+def test_raw_yaml_file_choice_survives_applying_a_new_file(tmp_path):
+    rules = _rules_copy(tmp_path, drop=('playbook',))
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.session_state['rules_dir'] = str(rules)
+    at.run()
+    next(s for s in at.selectbox if s.label == 'File').select('playbook').run()
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    assert next(s for s in at.selectbox if s.label == 'File').value == 'playbook'
+
+
 def test_a_missing_playbook_can_be_added_in_raw_yaml(tmp_path):
     rules = _rules_copy(tmp_path, drop=('playbook',))
     at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
@@ -687,6 +721,30 @@ def test_saved_custom_date_outside_the_data_is_not_used():
     assert not at.exception, [e.value for e in at.exception]
     hi = at.session_state['report'].coverage[-1][1]
     assert at.date_input(key='ri_date').value == hi - dt.timedelta(days=60)
+
+
+def test_default_custom_date_is_inside_a_file_with_room_for_a_baseline():
+    import datetime as dt
+
+    from ticket_analysis.app.screens.release_impact import _default_date
+    d = dt.date
+    assert _default_date([(d(2031, 1, 6), d(2031, 12, 31))]) == d(2031, 11, 1)
+    # The last file covers six weeks: counted back from its end, the date would fall in the gap.
+    assert _default_date([(d(2031, 1, 6), d(2031, 4, 30)), (d(2031, 11, 20), d(2031, 12, 31))]) == d(2031, 3, 1)
+    assert _default_date([(d(2031, 11, 20), d(2031, 12, 31))]) == d(2031, 11, 20)
+
+
+def test_custom_label_matching_a_configured_release_keeps_both():
+    import datetime as dt
+    import json
+    at = AppTest.from_function(app_screen, args=('release_impact', {
+        'ri_pick_value': 'Custom date…', 'ri_date_value': dt.date(2031, 5, 28), 'ri_label_value': 'Release Bravo'}),
+        default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    figs = [json.loads(c.proto.spec) for c in at.get('plotly_chart')]
+    notes = {a.get('text', '') for f in figs for a in f.get('layout', {}).get('annotations', [])}
+    assert {'▼ Release Bravo (custom)', '▼ Release Bravo'} <= notes
 
 
 def test_filter_does_not_move_the_saved_custom_date():

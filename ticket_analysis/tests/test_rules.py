@@ -124,6 +124,22 @@ def test_rule_shapes_that_would_crash_analysis_are_rejected(package_rules, edit)
         rules_from_texts(t)
 
 
+@pytest.mark.parametrize('name, old, new, message', [
+    ('themes', 'unclassified_theme: ', 'unclassified_theme: month\nold_unclassified: ', "'month' is a column name"),
+    ('themes', 'unclassified_theme: ', 'unclassified_theme: partial\nold_unclassified: ', "'partial' is a column"),
+    ('themes', 'unclassified_theme: ', "unclassified_theme: 'from'\nold_unclassified: ", "'from' is a column"),
+    ('themes', 'unclassified_theme: ', "unclassified_theme: ' '\nold_unclassified: ", 'theme name must not be blank'),
+    ('tags', 'tags:\n', "tags:\n  theme: 'x'\n", "'theme' is a column name in the exported workbook; rename the tag"),
+])
+def test_names_the_exports_cannot_hold_are_refused(package_rules, name, old, new, message):
+    """A theme named like a row-label column overwrote it (partial) or stopped the workbook (month, from)."""
+    t = dict(package_rules.texts)
+    assert old in t[name]
+    t[name] = t[name].replace(old, new, 1)
+    with pytest.raises(RulesError, match=re.escape(message)):
+        rules_from_texts(t)
+
+
 def test_tags_as_a_list_is_a_rules_error(package_rules):
     t = dict(package_rules.texts, tags=package_rules.texts['tags'].replace('tags:', 'tags: [a, b]\nold_tags:', 1))
     with pytest.raises(RulesError):

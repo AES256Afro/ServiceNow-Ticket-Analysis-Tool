@@ -17,6 +17,15 @@ def baseline_days() -> int:
     return st.session_state.get('ri_base_value', DEFAULT_BASELINE_DAYS)
 
 
+def _default_date(cov: list) -> dt.date:
+    """60 days before the end of the latest file range that leaves a month before that for a baseline. With
+    files months apart, a date counted back from the last day can land in the gap, with nothing to compare."""
+    for a, b in reversed(cov):
+        if (b - a).days >= 90:
+            return b - dt.timedelta(days=60)
+    return max(cov[0][0], cov[-1][1] - dt.timedelta(days=60))
+
+
 def render():
     st.title('Release impact')
     df = state.require_data()
@@ -46,12 +55,15 @@ def render():
         lo, hi = cov[0][0], cov[-1][1]
         # A date saved against other data is not clamped onto this data's edge, which would leave no baseline.
         saved_date = st.session_state.get('ri_date_value')
-        d0 = saved_date if saved_date and lo <= saved_date <= hi else max(lo, hi - dt.timedelta(days=60))
+        d0 = saved_date if saved_date and lo <= saved_date <= hi else _default_date(cov)
         d = c1.date_input('Release or change date', value=d0, min_value=lo, max_value=hi, key='ri_date')
         st.session_state['ri_date_value'] = d
         label = c1.text_input('Label', value=st.session_state.get('ri_label_value', 'Custom change'), key='ri_label')
         st.session_state['ri_label_value'] = label
         cname = label.strip() or 'Custom change'
+        # Releases are told apart by name below; a configured one with this name would be left out.
+        if cname in names:
+            cname += ' (custom)'
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)

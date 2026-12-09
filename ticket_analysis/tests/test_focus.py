@@ -164,6 +164,9 @@ def _with_playbook(rules, text):
     ({'name': 'x', 'when': {'min_escalation': 0.5}, 'suggest': 's'}, "unknown condition 'min_escalation'"),
     ({'name': 'x', 'when': {'min_tickets': 'ten'}, 'suggest': 's'}, 'must be a number'),
     ({'name': 'x', 'when': {'min_tag_rate': 0.5}, 'suggest': 's'}, 'min_tag_rate needs a tag'),
+    ({'name': 'x', 'when': {'tag': 'reimage', 'min_tag_rate': 0}, 'suggest': 's'}, 'a share above 0 and at most 1'),
+    ({'name': 'x', 'when': {'tag': 'reimage', 'min_tag_rate': 1.5}, 'suggest': 's'}, 'a share above 0 and at most 1'),
+    ({'name': 'x', 'when': {'theme': []}, 'suggest': 's'}, 'name at least one theme'),
     ({'name': 'x', 'suggest': 'see {ticket}'}, 'unknown placeholder {ticket}'),
     ({'name': 'x', 'suggest': ''}, 'suggest must be non-empty text'),
     ({'name': 'x', 'suggest': 's', 'kind': 'idea'}, 'kind must be one of action, check'),
@@ -176,6 +179,22 @@ def test_playbook_problems_are_named(package_rules, play, message):
     text = yaml.safe_dump({'version': package_rules.version, 'plays': [play]})
     with pytest.raises(RulesError, match=message.replace('{', r'\{').replace('}', r'\}')):
         _with_playbook(package_rules, text)
+
+
+def test_asset_id_in_the_model_field_is_not_a_model(analyzed, package_rules):
+    """An Asset cell with only the ID gives the ID as the model; Focus must not report it as hardware."""
+    out, info = analyzed
+    ids_only = out.assign(model=out['asset_id'].str.lower())
+    f = F.focus(ids_only, ids_only, package_rules)
+    assert (f['model'] == '').all()
+    findings_report(ExportContext.build(ids_only, info, package_rules))   # no asset ID, so no privacy refusal
+
+
+def test_findings_report_for_one_item_reads_in_the_singular(analyzed, package_rules):
+    out, info = analyzed
+    doc = findings_report(ExportContext.build(out, info, package_rules, focus_top=1))
+    assert doc.startswith('# Mac helpdesk tickets: the top theme to address')
+    assert '\nThe theme below holds ' in doc
 
 
 def test_playbook_messages_name_the_play(package_rules):

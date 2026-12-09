@@ -64,10 +64,11 @@ def findings_report(ctx: ExportContext) -> str:
     level = m['focus_level']
     mac = len(ctx.mac)
     other = len(ctx.df) - mac
-    head = f"""# {EX.title(f'Mac helpdesk tickets: the top {len(rows)} {level} to address', ctx.example_rules)}
+    top = f'the top {len(rows)} {level}' if len(rows) != 1 else f'the top {level[:-1]}'
+    head = f"""# {EX.title(f'Mac helpdesk tickets: {top} to address', ctx.example_rules)}
 {EX.markdown_notice(ctx.example_rules)}
 - Data window: {m['data_window']} ({(ctx.end - ctx.start).days + 1} days)
-- Tickets: {mac:,} Mac tickets ranked; {other:,} mobile and Windows tickets in the window are out of scope
+- Tickets: {mac:,} Mac tickets in the window; its {other:,} mobile and Windows tickets are out of scope
 - Rules version: {m['rules_version']}
 - Filters applied: {_md('; '.join(m['filters']))}
 - Generated: {m['generated']}
@@ -81,10 +82,11 @@ def findings_report(ctx: ExportContext) -> str:
     for r in rows:
         table.append(f'| {r["rank"]} | {_md(F.item(r)).replace("|", "/")} | {r["tickets"]:,} | {_pct(r["share"])} | '
                      f'{_pct(r["escalation_rate"])} | {_pct(r["repeat_share"])} | {F.signed_pct(r["growth"])} |')
+    held = f'The {level[:-1]} below holds' if len(rows) == 1 else f'The {len(rows)} {level} below hold'
     doc = f"""{head}
 ## Summary
 
-The {len(rows)} {level} below hold {_pct(float(f['share'].sum()))} of Mac tickets in the window.
+{held} {_pct(float(f['share'].sum()))} of Mac tickets in the window.
 
 {chr(10).join(table)}
 

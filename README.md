@@ -107,6 +107,10 @@ Order of evaluation:
 A category or keyword rule that names the mobile or Windows platform theme moves its tickets to that platform, so
 they leave the Mac counts.
 
+Theme, sub-theme and tag names must be text and not blank. The rule check refuses the theme names `month`,
+`partial` and `from` and the tag name `theme`: the workbook sheets that have a column per theme or tag use them
+for their own columns.
+
 Mobile tickets keep the out-of-scope platform theme in `theme` and get a `mobile_theme` (enrollment,
 compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
 
@@ -139,7 +143,8 @@ low-information, growth, release excess or model lift) and a `suggest` text with
 `{tag_rate}` and `{release}`. A problem shows the first three actions and the first two checks it matches, in
 file order. A theme is also tested through its three largest sub-themes, where a repeated fix is not diluted,
 and a suggestion drawn from one is led by its name. Validation refuses unknown themes, sub-themes, tags,
-conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire. Without
+conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire, and a
+`min_tag_rate` outside 0 (exclusive) to 1. Without
 `playbook.yaml` problems are ranked with no suggestions; Rule tuning's Raw YAML tab offers a starter file.
 Loading an earlier rules version that has no playbook into the draft keeps the current one.
 

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 84
+Current category / sweep: code quality 92
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -244,6 +244,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 90 | 10 | 10 | 0 | no |
 | 2 | bugs | 83 | 3 | 3 | 0 | no |
 | 2 | code quality | 91 | 13 | 13 | 0 | no |
+| 2 | bugs | 84 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1597,6 +1598,17 @@ Review of the bugs 61 narrowing for holes it opened.
 - Docstrings: load_exports lists every case where the frame is None; phase_days says the after phase skips release windows too
 - Checked clean: _TextLoader and check_destination after bugs 83; releases.py coverage, as_ranges, free days, rounding, rank and empty breakdown columns; metrics.py trend, partial and coverage logic, repeat flags and follow-up pairs; load.py comments against the code; app and export figures that agree (Overview tiles and Summary sheet, weekly trend, theme table, follow-up matrix, tickets per asset, release ranking and Releases sheet, phase rate and ranking); workbook.py scrubbing, header, formula guard and widths; state.py VIEW_KEYS comments
 - 1,045 tests pass; check PASS; lint clean
+
+### S2 bugs #84
+- A theme named "partial" lost its counts on the workbook's "Monthly by theme" sheet: the partial-month flag overwrote its column (regression from 66fd211). A theme named "month" or "from", or a tag named "theme", stopped the workbook and the snapshot with "cannot insert ..., already exists" (pre-existing). The rule check refuses those names as column names of the sheets that have a column per theme or tag; README says so. Tests added (fail on the old code)
+- A play with min_tag_rate 0 or below passed the rule check and then crashed Focus and every export with a KeyError; above 1 it could never match. The rule check requires a share above 0 and at most 1, and refuses an empty list of themes, sub-themes or tags in a condition. Tests added (fail on the old code)
+- Rule tuning: loading an earlier version that the kept playbook does not fit (a tag it names is missing) stopped the screen at the preview error, hiding Save, Discard draft, the earlier-version picker and the Spot-check tab. The error is shown, Save is disabled and the rest stays. Test added (fails on the old code)
+- Focus reported asset IDs as hardware models when the Asset field held only the ID (split_asset gives the cell as the model too): the reasons named a device, the model play fired on it, and the findings report and snapshot were refused for carrying asset IDs. A model equal to the asset ID counts as no model. Test added (fails on the old code)
+- Low: the default custom release date (60 days before the data's end) could land in a gap between files when the last file covers less than that, so the screen opened with nothing to compare. It is taken from the latest file range with room for a baseline. Test added (fails on the old code)
+- Minor, fixed: a blank theme, sub-theme or tag name passed the rule check (a drill to a blank theme opened every ticket); a custom release label equal to a configured release's name dropped that release from the comparison and the chart (now suffixed "(custom)"); the Raw YAML File box reset to themes after applying a file the folder did not have (keyed now); the findings report said "the top 1 themes" and "Mac tickets ranked" for all Mac tickets in the window. Tests added for each (fail on the old code)
+- Not changed: playbook subtheme "Unspecified" is refused although Focus ranks Unspecified rows (a play cannot target the no-sub-theme group; recorded as a possible feature)
+- Checked clean: Monthly sheet with no Mac tickets, a window inside one month, whole-number counts, no other consumer; Release impact with a date in a gap, after a gap, and both guard texts; Repeat devices typed asset with lower case, tabs, a trailing " -", placeholders and a model alone; no caller left of followup_matrix(df), LoadReport.ok or TEXT_COLUMNS; convert-rules with no source version; rule saving twice, a history clash, a case-only clash, a failed save into a read-only folder, a save then every screen; Export screen drops built files after a rules save; Focus sub-theme ranking at top 30, ties, shipped playbook placeholders; privacy scrub on emails in URLs, mailto, %40, phones next to dates, serial labels, signatures, tokens, accounts and IPs (0 leaks in an evidence-snippet fuzz); check and count-check CLI paths; all four exports at both focus levels with --top 50
+- 1,059 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

@@ -128,6 +128,9 @@ MAX_ROLLOUT_DAYS = 260
 # whether or not it is cleaned for tagging.
 TEXT_FIELDS = ('Short description', 'Description', 'Close notes', 'Work notes', 'Additional comments')
 DEFAULT_TAG_FIELDS = ('Close notes', 'Work notes', 'Additional comments')
+# Row-label columns of the export sheets that have a column per theme (Monthly by theme, Follow-up 30d) or per tag
+# (Tag matrix): a theme or tag with that name would overwrite the column or stop the export.
+RESERVED_NAMES = {'theme': ('month', 'partial', 'from'), 'tag': ('theme',)}
 
 
 def _structure_problems(r: Rules) -> list[str]:
@@ -286,8 +289,14 @@ def _playbook_problems(r: Rules) -> list[str]:
             elif key in PLAY_MEASURES or key == 'min_tag_rate':
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     problems.append(f'{where} when {key}: must be a number, got {value!r}')
+                # At 0 every listed tag would count as present, including ones the problem does not carry.
+                elif key == 'min_tag_rate' and not 0 < value <= 1:
+                    problems.append(f'{where} when min_tag_rate: must be a share above 0 and at most 1, '
+                                    f'got {value!r}')
             else:
                 names = value if isinstance(value, list) else [value]
+                if not names:
+                    problems.append(f'{where} when {key}: name at least one {key}, or leave the condition out')
                 known = {'theme': themes, 'subtheme': subs, 'tag': tags}[key]
                 for v in names:
                     if v not in known:
@@ -322,17 +331,25 @@ def _name_problems(r: Rules) -> list[str]:
     # YAML reads an unquoted 2031 or yes as a number or boolean; a theme or tag name that is not text loads fine
     # and then breaks sorting and the snapshot's labels.
     th, names = r.themes, []
-    names += [('themes.yaml category_map', k) for k in th['category_map'] or {}]
-    names += [('themes.yaml keyword_rules theme', kr.get('theme')) for kr in th['keyword_rules']
+    names += [('themes.yaml category_map', k, 'theme') for k in th['category_map'] or {}]
+    names += [('themes.yaml keyword_rules theme', kr.get('theme'), 'theme') for kr in th['keyword_rules']
               if isinstance(kr, dict) and 'theme' in kr]
-    names += [(f'themes.yaml platform_theme.{k}', v) for k, v in th['platform_theme'].items()]
-    names.append(('themes.yaml unclassified_theme', th['unclassified_theme']))
-    names += [('tags.yaml tags', k) for k in r.tags.get('tags') or {}]
+    names += [(f'themes.yaml platform_theme.{k}', v, 'theme') for k, v in th['platform_theme'].items()]
+    names.append(('themes.yaml unclassified_theme', th['unclassified_theme'], 'theme'))
+    names += [('tags.yaml tags', k, 'tag') for k in r.tags.get('tags') or {}]
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
-        names.append(('subthemes.yaml subthemes', theme))
-        names += [(f'subthemes.yaml subthemes.{theme} name', e['name']) for e in rules]
-    return [f'{where}: {name!r} is not text; put it in quotes' for where, name in names
-            if not isinstance(name, str)]
+        names.append(('subthemes.yaml subthemes', theme, 'theme'))
+        names += [(f'subthemes.yaml subthemes.{theme} name', e['name'], 'subtheme') for e in rules]
+    problems = []
+    for where, name, kind in names:
+        if not isinstance(name, str):
+            problems.append(f'{where}: {name!r} is not text; put it in quotes')
+        elif not name.strip():
+            # A blank theme reads as "no theme" to the drills, which then open every ticket.
+            problems.append(f'{where}: a {kind} name must not be blank')
+        elif name in RESERVED_NAMES.get(kind, ()):
+            problems.append(f'{where}: {name!r} is a column name in the exported workbook; rename the {kind}')
+    return problems
 
 
 def _pattern_problems(r: Rules) -> list[str]:
