@@ -69,10 +69,15 @@ def render():
     c[3].metric('No usable close note', f'{low / len(t):.1%}',
                 help=f'{low:,} of the {len(t):,} tickets: their close notes say nothing ("Resolved.") and they carry '
                      'no tag. Their cause is not guessed.')
-    for line in F.concentration(t, F.shares(base), 'all Mac tickets' if mac else 'all tickets'):
-        st.markdown(':material/location_on: ' + state.md(line) + '.', help=F.CONCENTRATION_NOTE + '.')
-    if st.button(f'Open all {len(t):,} tickets in the explorer'):
+    if st.button(f'Open all {len(t):,} tickets in the explorer', icon=state.OPEN_ICON):
         state.drill(theme=theme)
+    # After the button, which would otherwise read as this line's; the line opens its own tickets, as on Focus.
+    for i, (line, extra) in enumerate(F.concentration_items(t, F.shares(base),
+                                                            'all Mac tickets' if mac else 'all tickets')):
+        if state.line_with_open(':material/location_on: ' + state.md(line) + '.', f'td_conc_{i}',
+                                'Opens the tickets this line counts in the explorer.',
+                                text_help=F.CONCENTRATION_NOTE + '.'):
+            state.drill(theme=theme, **extra)
 
     # One under the other: in half columns both charts cut their names at an 800 px pane.
     st.subheader('Sub-themes')
@@ -89,7 +94,8 @@ def render():
         st.info('No tags in this theme.')
     else:
         # One decimal, as the table under it: at whole percents 6% and 5.7% read as equal bars.
-        state.drill_bars(charts.hbar(tr, 'tag', 'rate', '', '{:.1%}', show=L.tag_name), 'td_tag', 'tag',
+        state.drill_bars(charts.hbar(tr, 'tag', 'rate', '', '{:.1%}', show=L.tag_name,
+                                     unit='Share of the theme\'s tickets'), 'td_tag', 'tag',
                          theme=theme)
         with st.expander('Tag table'):
             state.drill_table(tr, 'td_tag_tbl', 'tag', pinned=('tag',), show={'tag': L.tag_name}, theme=theme)
@@ -119,8 +125,7 @@ def render():
                     .reset_index())
 
     st.subheader('Evidence snippets')
-    st.caption('Text around each tag match, personal data scrubbed. Up to 5 per tag. A row opens this theme\'s '
-               'tickets with that tag in the explorer, its own ticket open.')
+    st.caption('Text around each tag match, personal data scrubbed. Up to 5 per tag.')
     # Snippets only for the first five tickets of each tag, built here rather than for every ticket on load;
     # the rows and their order are those every ticket's snippets gave.
     seen: Counter = Counter()
@@ -140,8 +145,10 @@ def render():
         evd['snippet'] = evd['snippet'].map(scrub)
         # Equal widths cut every snippet while the tag and ticket columns stood half empty.
         state.drill_table(evd, 'td_ev_tbl', 'tag', row_fields=('open',), show={'tag': L.tag_name},
-                          column_config={'tag': st.column_config.TextColumn('Tag', width='small'),
-                                         'open': st.column_config.TextColumn('Ticket', width='small'),
+                          hint='Select a row to open this theme\'s tickets with that tag, its own ticket open.',
+                          # Wide enough for "INC900000518" and "account unlock" at 800 px; 'small' cut both.
+                          column_config={'tag': st.column_config.TextColumn('Tag', width='medium'),
+                                         'open': st.column_config.TextColumn('Ticket', width=110),
                                          'snippet': st.column_config.TextColumn('Snippet', width='large')},
                           theme=theme)
     else:
@@ -168,7 +175,7 @@ def _repeat_assets(t: pd.DataFrame, theme: str) -> None:
     if not w.assets_2plus:
         return
     if st.button(f'Open the {_n(int(w.repeat_tickets), "ticket")} on these {_n(int(w.assets_2plus), "asset")}',
-                 key='td_repeat_open'):
+                 key='td_repeat_open', icon=state.OPEN_ICON):
         state.drill(theme=theme, repeat=2)
     subs = ra.iloc[1:]
     # Without each sub-theme's asset total: the sentence above gives the theme's, and a fifth column pushed the
@@ -197,15 +204,16 @@ def _expected(t: pd.DataFrame, theme: str) -> None:
         return
     st.subheader('Expected tags')
     st.caption('Tags this theme\'s notes should carry (tags.yaml expected_tags), and the share of its tickets '
-               'that lack each: a fact the notes should record but do not. A row opens the tickets that lack '
-               'that tag.')
+               'that lack each: a fact the notes should record but do not.')
     gaps = M.expected_gaps(t, {theme: want}).drop(columns='theme')
     state.drill_table(gaps, 'td_expected_tbl', 'lacks', column='tag', pinned=('tag',), show={'tag': L.tag_name},
-                      theme=theme)
+                      hint='Select a row to open the tickets that lack that tag.', theme=theme)
     # The figure Overview ranks themes by, for this theme, with its tickets.
     n = int(M.doc_gap_mask(t, {theme: want}).sum())
-    row = st.container(horizontal=True, vertical_alignment='center')
-    row.markdown(f'Documentation gap: {n:,} of its {len(t):,} tickets ({n / len(t):.1%}) have no usable close note '
-                 'or lack an expected tag.', help=M.DOC_GAP_DEFINITION[0].upper() + M.DOC_GAP_DEFINITION[1:] + '.')
-    if n and row.button('Open them', key='td_docgap', icon=':material/open_in_new:'):
+    text = (f'Documentation gap: {n:,} of its {len(t):,} tickets ({n / len(t):.1%}) have no usable close note or '
+            'lack an expected tag.')
+    gap_help = M.DOC_GAP_DEFINITION[0].upper() + M.DOC_GAP_DEFINITION[1:] + '.'
+    if not n:
+        st.markdown(text, help=gap_help)
+    elif state.line_with_open(text, 'td_docgap', 'Opens these tickets in the explorer.', text_help=gap_help):
         state.drill(theme=theme, doc_gap=True)

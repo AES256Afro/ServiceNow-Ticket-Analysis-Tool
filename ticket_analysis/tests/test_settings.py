@@ -535,9 +535,9 @@ def test_export_offers_a_zip_to_share_and_saves_the_four_files_into_a_month_fold
     assert any('inside the rules folder' in e.value for e in at.error)
     assert not (DEFAULT_RULES_DIR / f'{at.session_state["window"][1]:%Y-%m}').exists()
     # A blank or relative folder is refused before anything is written: it is read from the app's start folder.
-    for typed in ('  ', 'reports'):
+    for typed, says in (('  ', 'Type a folder.'), ('reports', 'Type the whole path')):
         at.text_input(key='ex_reports_dir').input(typed).run()
-        assert at.button(key='ex_save').disabled
+        assert at.button(key='ex_save').disabled and at.warning[0].value.startswith(says)
     # Without the workbook, which lists asset IDs.
     at.text_input(key='ex_reports_dir').input(str(tmp_path / 'shared')).run()
     at.checkbox(key='ex_save_book').uncheck().run()
@@ -594,7 +594,9 @@ def test_a_load_that_replaced_the_files_can_be_undone(monkeypatch, tmp_path, lat
     at.run()
     assert 'f_Location' not in at.session_state
     back = at.button(key='ld_prev')
-    assert back.label.startswith('Go back to the files loaded before: ' + state.md(EXPORT.name))
+    assert back.label == 'Go back to the files loaded before'
+    assert any(c.value.startswith('Replaced the wrong files? Loaded before: ' + state.md(EXPORT.name))
+               for c in at.caption)
     back.click().run()
     assert not at.exception, [e.value for e in at.exception]
     s = at.session_state

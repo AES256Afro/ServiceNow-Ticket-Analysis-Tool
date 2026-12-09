@@ -14,6 +14,10 @@ def test_bar_hover_shows_what_the_bar_label_shows():
                       show=lambda t: t.replace('_', ' '))
     bar = fig.data[0]
     assert '%{text}' in bar.hovertemplate and '%{x}' not in bar.hovertemplate
+    # The value is named, as the trend, heatmap and Repeat devices hovers name theirs.
+    assert bar.hovertemplate.startswith('%{hovertext}<br>Tickets: %{text}')
+    excess = charts.hbar(pd.DataFrame({'theme': ['A'], 'x': [3]}), 'theme', 'x', unit='Excess tickets')
+    assert 'Excess tickets: %{text}' in excess.data[0].hovertemplate
     assert list(bar.text) == ['46.3%'] and list(bar.hovertext) == ['self service fix']
     assert list(bar.customdata) == ['self_service_fix']
 

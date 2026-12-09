@@ -217,23 +217,25 @@ def render():
                         help='Analyzes the loaded files and these together; the filters stay.') \
         if state.data() is not None else False
     go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
-    go_last = row.button('Reopen last files: ' + state.md(state.last_label(last)), key='ld_last', shortcut='Alt+O',
-                        help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
+    # The files in a caption, not the label: with the shortcut badge the label was cut at 800 px, and the dates cut
+    # off are what tell two incident.xlsx sets apart.
+    go_last = row.button('Reopen last files', key='ld_last', shortcut='Alt+O',
+                         help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
     # A new session has nothing loaded, so "Add to the loaded files" is not offered; next month's export still
     # joins the files kept from last time in one step.
     go_add_last = row.button('Add to the last files', disabled=not ups, key='ld_add_last',
                              help='Analyzes these uploads together with the last files: '
                                   + state.last_label(last) + '.') if last else False
+    if last:
+        st.caption('Last files: ' + state.md(state.last_label(last)) + '.')
     # The set loaded before this one, while it is kept: undoes a load that replaced the wrong files.
     # Offered in the session that replaced them only: in a later one the files loaded are no mistake to undo.
     prev = (state.last_load(state.PREVIOUS_FILES) if state.data() is not None and st.session_state.get('ld_replaced')
             else None)
     go_prev = False
     if prev:
-        back = st.container(horizontal=True, vertical_alignment='center')
-        back.caption('Replaced the wrong files?')
-        go_prev = back.button('Go back to the files loaded before: ' + state.md(state.last_label(prev)),
-                              key='ld_prev', type='tertiary', icon=':material/undo:')
+        st.caption('Replaced the wrong files? Loaded before: ' + state.md(state.last_label(prev)) + '.')
+        go_prev = st.button('Go back to the files loaded before', key='ld_prev', icon=':material/undo:')
 
     files = None
     if go_upload and ups:

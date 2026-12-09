@@ -483,8 +483,9 @@ def require_data() -> pd.DataFrame:
         last = last_load()
         # After a refresh or in a new session the kept files reopen here and this screen comes back, instead of a
         # trip to Load data and back.
-        if last and st.button('Reopen last files: ' + md(last_label(last)), type='primary', key='rq_reopen',
-                              shortcut='Alt+O'):
+        if last:
+            st.caption('Last files: ' + md(last_label(last)) + '.')
+        if last and st.button('Reopen last files', type='primary', key='rq_reopen', shortcut='Alt+O'):
             with st.spinner('Loading and classifying…'):
                 df, info, rep = load_and_analyze(last['files'], current_rules())
             if df is None:
@@ -708,6 +709,20 @@ def table(df: pd.DataFrame, pinned: tuple = (), **kw):
     return st.dataframe(df, column_config=column_config(df, pinned) | kw.pop('column_config', {}), **kw)
 
 
+OPEN_ICON = ':material/open_in_new:'
+
+
+def line_with_open(text: str, key: str, help: str, text_help: str | None = None, caption: bool = False,
+                   label: str = 'Open') -> bool:
+    """A sentence that states a count, with a button on its right that opens those tickets. The row does not
+    wrap, so the text shrinks and wraps inside it: in a wrapping row a two-line sentence pushed the button onto a
+    line of its own under it, at any text width."""
+    row = st.container(horizontal=True, vertical_alignment='center', gap='small', wrap=False)
+    with row:
+        (st.caption if caption else st.markdown)(text, help=text_help, width='stretch')
+        return st.button(label, key=key, type='tertiary', icon=OPEN_ICON, help=help)
+
+
 def drill_bars(fig, key: str, field: str, **extra) -> None:
     """Bar chart whose bars open the explorer with {field: clicked bar} plus `extra`."""
     ev = st.plotly_chart(fig, on_select='rerun', selection_mode='points', key=key, width='stretch')
@@ -717,14 +732,15 @@ def drill_bars(fig, key: str, field: str, **extra) -> None:
 
 
 def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, row_fields: tuple = (),
-                pinned: tuple = (), column_config: dict | None = None, show: dict | None = None, **extra) -> None:
+                pinned: tuple = (), column_config: dict | None = None, show: dict | None = None,
+                hint: str = 'Select a row to open its tickets.', **extra) -> None:
     """Table whose rows open the explorer: the keyboard route to the same drill a chart click gives.
 
     Selecting a row drills with {field: row[column]}, the row's own value of each name in row_fields, and `extra`.
     show maps a column to a function for its displayed values (tag names with spaces); the drill keeps the stored
-    value.
+    value. hint, the caption above the table, says what a row opens when "its tickets" would not.
     """
-    st.caption('Select a row to open its tickets.')
+    st.caption(hint)
     shown = df.assign(**{c: df[c].map(f) for c, f in (show or {}).items()})
     ev = table(shown, pinned, on_select='rerun', selection_mode='single-row', key=key,
                column_config=column_config or {})

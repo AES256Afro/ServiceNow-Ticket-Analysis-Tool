@@ -234,9 +234,9 @@ def test_reopen_last_files_after_refresh(tmp_path, monkeypatch):
     at.run()
     fresh = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)  # a new browser session
     fresh.run()
-    reopen = next(b for b in fresh.button if b.label.startswith('Reopen last files'))
-    # Labels are markdown, so the file name arrives escaped and renders as written.
-    assert state.md('synthetic_export.xlsx') in reopen.label
+    reopen = next(b for b in fresh.button if b.label == 'Reopen last files')
+    # Captions are markdown, so the file name arrives escaped and renders as written.
+    assert any(c.value.startswith('Last files: ' + state.md('synthetic_export.xlsx')) for c in fresh.caption)
     reopen.click()
     fresh.run()
     assert not fresh.exception, [e.value for e in fresh.exception]
@@ -965,7 +965,7 @@ def test_explorer_names_the_screen_a_drill_came_from_and_a_later_visit():
     at.run()
     next(b for b in at.button if b.label == 'Go to Focus').click()
     at.run()
-    next(b for b in at.button if b.label == 'Open tickets').click()
+    next(b for b in at.button if b.key == 'fo_open_1').click()
     at.run()
     assert at.info[0].value.startswith('Opened from Focus. Showing Theme: ')
     assert [p.proto.label for p in at.get('page_link')] == ['Back to Focus']
@@ -1058,7 +1058,9 @@ def test_reopen_button_describes_the_files_and_an_old_cache_file_still_opens(tmp
     at.run()
     fresh = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
     fresh.run()
-    label = next(b.label for b in fresh.button if b.label.startswith('Reopen last files'))
+    assert any(b.label == 'Reopen last files' for b in fresh.button)
+    # The files in a caption: in the label the dates were cut at 800 px.
+    label = next(c.value for c in fresh.caption if c.value.startswith('Last files: '))
     assert '6,000 rows, 2031' in label and 'loaded 20' in label
     state._write_private(state.CACHE_DIR / state.LAST_FILES, [('a.xlsx', b'1')])
     assert state.last_load() == {'files': [('a.xlsx', b'1')]}
@@ -1675,6 +1677,14 @@ def test_a_pasted_list_of_ticket_numbers_finds_those_tickets_and_names_the_missi
     at.button(key='ex_numbers_all').click().run()
     assert at.session_state['drill'] == {'numbers': [n for n in df['Number'] if n in (want[0], old)],
                                          'all_loaded': True}
+    # Opened from the explorer itself: no "Opened from Ticket explorer", and a long list is named in part.
+    again = AppTest.from_function(app_screen, default_timeout=APP_TIMEOUT, args=(
+        'explorer', {'drill': at.session_state['drill'], 'drill_from': 'explorer', 'drill_fresh': True}))
+    again.run()
+    assert again.info[0].value.startswith('Showing Tickets: ')
+    from ticket_analysis.app.screens.explorer import _numbers_text
+    assert _numbers_text([f'INC{i}' for i in range(40)]) == 'INC0, INC1, INC2 and 37 more'
+    assert _numbers_text(['INC1', 'INC2']) == 'INC1, INC2'
     from ticket_analysis.app.screens.explorer import number_list
     assert number_list('INC1 INC2') == ['INC1', 'INC2'] and number_list('INC1') is None
     assert number_list('printer INC2') is None
@@ -1737,7 +1747,7 @@ def test_spot_check_marks_the_rest_right_in_one_click_and_clears_a_sample():
     assert marks.count('wrong') == 1 and marks.count('right') == len(marks) - 1
     assert any(m.label == 'This sample' and m.value == f'{(len(marks) - 1) / len(marks):.0%}'
                for m in at.metric)
-    assert any(b.label == 'Open these in the explorer' for b in at.button)
+    assert at.button(key='spot_open_wrong').label == 'Open 1 ticket'
     kept = at.session_state['spot_marks']
     assert sum(v == 'right' for v in kept.values()) == len(marks) - 1
     next(b for b in at.button if b.label == 'Clear the marks on this sample').click().run()

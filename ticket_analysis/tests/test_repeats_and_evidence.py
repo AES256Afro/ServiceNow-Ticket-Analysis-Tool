@@ -130,8 +130,10 @@ def test_focus_items_and_every_export_carry_the_repeat_and_gap_lines(analyzed, p
     assert all(not any(x.startswith('Notes lack') for x in ev) for th, ev in zip(f['theme'], f['evidence'])
                if th != LOCKOUT)
     report = findings_report(ctx)
-    assert f'{lock["evidence"][1]}.' in report and f'{lock["evidence"][0]}.' in report
-    assert f'<p>{lock["evidence"][1]}.</p>' in build_snapshot(ctx)
+    # A list under the main evidence line in the report and the snapshot.
+    assert f'- {lock["evidence"][0]}.\n- {lock["evidence"][1]}.' in report
+    assert f'<ul class="evidence"><li>{lock["evidence"][0]}.</li><li>{lock["evidence"][1]}.</li>' \
+        in build_snapshot(ctx)
     wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ctx)))
     assert {'Repeat assets', 'Documentation gaps', 'Expected tags'} <= set(wb.sheetnames)
     assert [c.value for c in wb['Expected tags'][2]] == [LOCKOUT, 'account unlock', len(t), int(
@@ -139,7 +141,12 @@ def test_focus_items_and_every_export_carry_the_repeat_and_gap_lines(analyzed, p
     gaps = [[c.value for c in row] for row in wb['Documentation gaps'].iter_rows(min_row=2)]
     assert any(row[0] == LOCKOUT and 'account unlock' in row for row in gaps)
     head = [c.value for c in wb['Focus'][1]]
-    assert lock['evidence'][1] in wb['Focus'].cell(row=lock['rank'] + 1, column=head.index('more_evidence') + 1).value
+    cell = wb['Focus'].cell(row=lock['rank'] + 1, column=head.index('more_evidence') + 1)
+    assert lock['evidence'][1] in cell.value
+    # Several lines wrap, and the column is as wide as the longest line, not the whole cell.
+    assert '\n' in cell.value and cell.alignment.wrap_text
+    col = wb['Focus'].column_dimensions[cell.column_letter].width
+    assert col <= max(len(x) for x in cell.value.split('\n')) + 2 or col == 60
     note = methodology_note(ctx)
     assert 'Repeat assets: assets with two or more tickets in the same theme' in note
     assert f'Expected tags: {LOCKOUT}: account unlock.' in note
@@ -209,8 +216,12 @@ def test_theme_detail_shows_expected_evidence_and_overview_ranks_the_gaps():
     assert 'Documentation gaps' in [s.value for s in at.subheader]
     table = next(d.value for d in at.dataframe if 'documentation_gap' in d.value.columns)
     assert table['documentation_gap'].is_monotonic_decreasing
-    assert table.set_index('theme').loc[LOCKOUT, 'most_missed'].startswith('account unlock (')
-    assert list(table.columns[:2]) == ['theme', 'documentation_gap']
+    row = table.set_index('theme').loc[LOCKOUT]
+    # One decimal, as the gap beside it.
+    assert row['most_missed'] == f'account unlock ({gaps_share(at, LOCKOUT):.1%})'
+    assert list(table.columns[:3]) == ['theme', 'tickets', 'documentation_gap']
+    # A theme that expects no tag shows a blank, not "None".
+    assert (table.set_index('theme').drop(index=LOCKOUT)['lacking_expected'] == '').all()
     first = table.iloc[0]['theme']
     at.session_state['ov_gap_tbl'] = {'selection': {'rows': [0], 'columns': [], 'cells': []}}
     at.run()
@@ -270,6 +281,17 @@ def test_a_site_holding_most_of_an_item_is_named_and_the_fleet_majority_is_not()
     r = {'theme': 'Kit', 'subtheme': ''}
     assert F.evidence(r, kit, M.repeat_assets(mac), {}, F.shares(mac))[-1].startswith(
         'Concentrated at one site: Site C')
+
+
+def gaps_share(at, theme):
+    s, e = at.session_state['window']
+    d = at.session_state['data']
+    mac = d[(d['platform'] == 'macOS') & (d['Created'] >= pd.Timestamp(s))
+            & (d['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1))]
+    exp = at.session_state['rules'].expected_tags if 'rules' in at.session_state else None
+    from ticket_analysis.app import state
+    g = M.documentation_gaps(mac, exp or state.current_rules().expected_tags).set_index('theme')
+    return g.loc[theme, 'most_missed_share']
 
 
 def test_each_focus_evidence_line_opens_the_tickets_it_counts(analyzed, package_rules):
@@ -364,4 +386,4 @@ def test_the_findings_report_carries_a_spot_check_and_the_focus_card_opens_one(a
     next(b for b in at.button if b.label == 'Mark the unmarked ones right').click().run()
     right, n = F.spot_results(at.session_state['data'], at.session_state['spot_marks'])[theme]
     m = {x.label: x for x in at.metric}['This theme, every sample']
-    assert (m.value, m.delta) == (f'{right / n:.0%}', f'{right} of {n} marked right') and n > 0
+    assert (m.value, m.delta) == (f'{right / n:.0%}', f'{right} right of {n} marked') and n > 0

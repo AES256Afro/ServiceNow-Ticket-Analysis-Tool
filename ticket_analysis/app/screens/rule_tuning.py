@@ -682,26 +682,33 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
         return
     others = len(every) > right + wrong
     c = st.columns(2)
+    # One wording under every figure: "30 of 30 marked" beside "29 of 30 marked right" counted different things.
     if right + wrong:
-        c[0].metric('This sample', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
-                    delta_color='off', delta_arrow='off')
+        c[0].metric('This sample', f'{right / (right + wrong):.0%}', f'{right} right of {right + wrong} marked',
+                    delta_color='off', delta_arrow='off',
+                    help=f'{right + wrong} of the {len(marks)} tickets on screen are marked.')
     # For one theme, the figure its Focus card shows: every sample's marks on tickets that still carry the theme.
     mine = F.spot_results(df, kept).get(theme) if theme != 'All themes' else None
     if mine:
-        c[1].metric('This theme, every sample', f'{mine[0] / mine[1]:.0%}', f'{mine[0]} of {mine[1]} marked right',
+        c[1].metric('This theme, every sample', f'{mine[0] / mine[1]:.0%}', f'{mine[0]} right of {mine[1]} marked',
                     delta_color='off', delta_arrow='off',
                     help='As its Focus card and the exports count it. ' + F.SPOT_NOTE + '.')
     elif others:
-        c[1].metric('All samples', f'{sum(v == "right" for v in every.values()) / len(every):.0%}',
-                    f'{len(every)} marked', delta_color='off', delta_arrow='off',
+        all_right = sum(v == 'right' for v in every.values())
+        c[1].metric('All samples', f'{all_right / len(every):.0%}', f'{all_right} right of {len(every)} marked',
+                    delta_color='off', delta_arrow='off',
                     help='Every mark made since the data was loaded, on any sample number or rules version.')
     wrong_ids = [s.at[k, 'Number'] or '(no number)' for k, v in marks.items() if v == 'wrong']
     if wrong_ids:
         row = st.container(horizontal=True, vertical_alignment='center')
         row.write('Marked wrong: ' + state.md(', '.join(wrong_ids)))
         known = [n for n in wrong_ids if n != '(no number)']
-        if known and row.button('Open these in the explorer', key='spot_open_wrong'):
+        if known and row.button(f'Open {len(known)} ticket{"s" if len(known) != 1 else ""}', key='spot_open_wrong',
+                                icon=state.OPEN_ICON):
             state.drill(numbers=known, all_loaded=True)
+    # Again by the results: after marking 30 cards the link at the top is about 5,000 px up.
+    if origin:
+        st.page_link(origin, label=f'Back to {origin.title}', icon=':material/arrow_back:')
     keep = st.checkbox('Keep ticket numbers and descriptions in the CSV', value=False,
                        help='Needed to trace a mark back to its ticket. The file name then says '
                             'UNSCRUBBED; keep it on this machine.')

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: visual sweep 3 (reviewer running)
+Current category / sweep: stage 3: QoL sweep 3 (reviewer running)
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -266,6 +266,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | optimization | 2 | 4 | 3 | 0 | no |
 | 3 | readability | 3 | 25 | 25 | 0 | no |
 | 3 | usability | 3 | 16 | 16 | 0 | no |
+| 3 | visual | 3 | 24 | 24 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1974,6 +1975,27 @@ Reviewer used every screen at 800 px and 1280 px on the synthetic export and a s
 - Tests: the comparison slack and kept wording, a month the data covers whole, the Window options, quick lengths following added files and picked dates kept, Go back with its filters and window and offered once, other files dropping the open ticket, marks and drill while a rules reload keeps it, the theme spot-check figure, numbers outside the window, the form kept on a refused entry and reset after a save, each evidence drill against its line's count, the evidence Open button, the action target drill, the snippet row and documentation gap drills, the folder checks and the save without the workbook.
 - Checks: 13 of the 15 new or changed tests fail on the old code; the other two guard what already worked (dates picked by hand kept when files are added; the replace case of the added-files test).
 - Status: 1,399 tests pass (127 s), lint clean, rules check passes.
+
+### S3 visual #3
+Reviewer ran the app at 800 px and 1280 px viewports (at 800 the sidebar stays open: a 468 px content pane, 436 px inside a Focus card) with two logged actions and Spot-check marks, and built the four exports from the synthetic data. 21 findings, 17 confirmed by running; 3 more seen in the browser at 800 px during usability 3's check. All 24 fixed.
+- Buttons that dropped away from their text (1, 2): a Focus evidence line, Theme detail's documentation gap and concentration lines, and the explorer's pasted-numbers caption with its button. A wrapping horizontal row gives each element its text's width (flex 1 1 fit-content), so a two-line sentence pushed the button onto a line of its own, whatever width the text was given. `state.line_with_open` draws them in a row with wrap=False: the text wraps beside the button (checked in the browser at 800 px).
+- Load data (3): "Reopen last files: <name> (rows, dates, loaded)" and "Go back to the files loaded before: ..." were cut at 800 px just where the dates tell two incident.xlsx sets apart. Short labels, with the files in a caption ("Last files: ...", "Replaced the wrong files? Loaded before: ..."); the same on the Reopen button other screens show.
+- Focus card buttons (4): four buttons needed 463 px of a 436 px card, so "Log action" wrapped alone on some cards. "Spot-check" and "Theme detail" are tertiary, the gap smaller, "Log an action" is "Log action"; all ten cards keep one row at 800 px (checked in the browser).
+- Explorer (5, 11, 12): "Ticket 1 of 1, newest first." sits above Previous, Next and Close; the copyable numbers box scrolls at 160 px (2,000 numbers drew 15,000 px and pushed the open ticket down), its caption above it; a drill of many numbers is named in part ("INC1, INC2, INC3 and 37 more"), and a drill made in the explorer itself no longer says "Opened from Ticket explorer" or links to itself.
+- Action log (6, 7): the target picker reads "id. target: title" with the title cut at 40 characters (the target, which is what opens, was the part cut), and sits under Save, which is back under the table it saves.
+- Overview documentation gaps (8, 9): blank where a theme expects no tag (it said "None" in 9 of 10 rows), short headers with help ("No close note", "Lacks a tag", "Most missed tag"), tickets beside the theme, the most missed tag's share at one decimal like the gap beside it.
+- Evidence snippets (10): Ticket 110 px and Tag medium, so "INC9000002..." and "account unl..." show whole at 800 px.
+- Spot-check (13, 14): Back to Focus again by the results; the figures say "29 right of 30 marked" each (they counted different things), and the Open button for tickets marked wrong is "Open 2 tickets".
+- Save to a folder (15): a blank or relative path shows a warning right under the box, before the checkbox, and Save stays disabled.
+- Buttons that open the explorer (16): one icon (open_in_new) on all of them and counts in their labels: "Open 350 tickets" on a Focus card, "Open all 197 tickets in the explorer", "Open the 29 tickets on these 14 assets", "Open 2 tickets" on Spot-check, "Open" beside a sentence that states the count, "Open all N" for pasted numbers.
+- Theme detail concentration line (17) opens its site's or group's tickets, as on Focus, and is drawn after the theme's "Open all" button, which read as its action.
+- The "Notes lack an expected tag" Open button (18) says it opens the tickets lacking the tag lacked most.
+- Bar chart hovers (19) name the value: "Tickets: 108", "Share of the theme's tickets: 57.9%", "Excess tickets: +12".
+- Snapshot and findings report (20): the lines after the main evidence are a list under it. Workbook (21): cells holding several lines wrap with top alignment, and a column is as wide as its longest line.
+- Seen in the browser: "1 tickets." in the explorer count; Expected tags and Evidence snippets each carried two captions saying what a row opens (`drill_table` takes the hint).
+- Tests: hover units, the Overview table (blank cells, column order, one decimal), export evidence lists and workbook wrap, the explorer banner for its own drill and the shortened number list, Spot-check wording and the counted Open button, the Reopen and Go back labels with their captions, the save warnings; label updates for "Open N tickets" and the findings report's "Before acting" line.
+- Checks: the nine changed tests fail on the old code. Browser at 800 px: evidence, documentation gap and pasted-numbers rows keep their button beside the text; all ten Focus cards keep one button row.
+- Status: 1,399 tests pass (126 s), lint clean, rules check passes.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

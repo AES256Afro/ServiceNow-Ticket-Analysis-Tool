@@ -178,11 +178,11 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
             if not extra:
                 st.markdown(state.md(x) + '.')
                 continue
-            line = st.container(horizontal=True, vertical_alignment='center', gap='small')
-            line.markdown(state.md(x) + '.', width='content')
+            # A line on several missing tags opens those lacking the one lacked most, and says so.
+            hint = (f'Opens the tickets that lack {L.tag_name(extra["lacks"])}, the expected tag lacked most, in the '
+                    'explorer.' if 'lacks' in extra else 'Opens the tickets this line counts in the explorer.')
             # The figure's own tickets: the explorer drill adds the platform, as Focus counts Mac tickets only.
-            if line.button('Open', key=f'fo_ev_{r["rank"]}_{i}', type='tertiary', icon=':material/open_in_new:',
-                           help='Opens the tickets this line counts in the explorer.'):
+            if state.line_with_open(state.md(x) + '.', f'fo_ev_{r["rank"]}_{i}', hint):
                 state.drill(theme=r['theme'], subtheme=r['subtheme'] or None, platform='macOS', **extra)
         if spot:
             st.markdown(state.md(spot) + '.', help=F.SPOT_NOTE + '.')
@@ -199,17 +199,19 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
             st.markdown(f':material/task_alt: **Action logged:** {state.md(a["title"])} ({state.md(who)}). '
                         + state.md(effect))
         # A horizontal container sizes each button to its label; equal columns cut the labels on a narrow pane.
-        with st.container(horizontal=True):
-            if st.button('Open tickets', key=f'fo_open_{r["rank"]}'):
+        # The two that go to another screen are tertiary, with a small gap: four bordered buttons needed 463 px in
+        # a 436 px card at 800 px, and "Log action" wrapped alone.
+        with st.container(horizontal=True, gap='xsmall', vertical_alignment='center'):
+            if st.button(f'Open {r["tickets"]:,} tickets', key=f'fo_open_{r["rank"]}', icon=state.OPEN_ICON):
                 state.drill(theme=r['theme'], subtheme=r['subtheme'] or None)
-            if st.button('Theme detail', key=f'fo_theme_{r["rank"]}'):
+            if st.button('Theme detail', key=f'fo_theme_{r["rank"]}', type='tertiary'):
                 theme_detail.open_theme(r['theme'], r['subtheme'] or None)
-            if checkable and st.button('Spot-check its theme', key=f'fo_spot_{r["rank"]}',
+            if checkable and st.button('Spot-check', key=f'fo_spot_{r["rank"]}', type='tertiary',
                                        help='Opens Rule tuning, Spot-check, with up to 30 of this theme\'s tickets '
                                             'that a keyword rule placed. Mark each right or wrong; the result shows '
                                             'here and in the findings report, snapshot and workbook.'):
                 _spot_check(r['theme'])
-            with st.popover('Log an action'):
+            with st.popover('Log action'):
                 _log_form(r, owner)
 
 
@@ -263,13 +265,6 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
                            'action': st.column_config.TextColumn('Action', required=True),
                            'id': st.column_config.NumberColumn('ID'), 'target': 'Target', 'owner': 'Owner',
                            'note': 'Note', 'effect': 'Effect'})
-        # The tickets an action targets, to read what its effect counts.
-        pick = st.container(horizontal=True, vertical_alignment='bottom')
-        which = pick.selectbox('Open the tickets an action targets', range(len(logged)), key='fo_act_target',
-                               format_func=lambda i: f'{t["id"].iloc[i]}. {logged[i]["title"]} ({t["target"].iloc[i]})')
-        if pick.button('Open its tickets', key='fo_act_open', icon=':material/open_in_new:') and which is not None:
-            a = logged[which]
-            state.drill(theme=a['theme'], subtheme=a['subtheme'] or None, platform='macOS')
         cols = ['action', 'status', 'owner', 'live', 'note']
         # Matched by ID, not position: a deleted row moves every later one up.
         by_id = dict(zip(t['id'], logged))
@@ -292,7 +287,20 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
                 A.write(merged)
             except A.ActionError as e:
                 st.error(str(e))
-                return
-            st.session_state['fo_actions_gen'] = gen + 1
-            st.session_state['fo_action_flash'] = 'Actions saved.'
-            st.rerun()
+            else:
+                st.session_state['fo_actions_gen'] = gen + 1
+                st.session_state['fo_action_flash'] = 'Actions saved.'
+                st.rerun()
+        # Below Save, which belongs under the table it saves. The target first: a long title cut it off, and the
+        # target is what opens.
+        pick = st.container(horizontal=True, vertical_alignment='bottom')
+        which = pick.selectbox('Open the tickets an action targets', range(len(logged)), key='fo_act_target',
+                               format_func=lambda i: f'{t["id"].iloc[i]}. {t["target"].iloc[i]}: '
+                                                     + _cut(logged[i]['title'], 40))
+        if pick.button('Open its tickets', key='fo_act_open', icon=state.OPEN_ICON) and which is not None:
+            a = logged[which]
+            state.drill(theme=a['theme'], subtheme=a['subtheme'] or None, platform='macOS')
+
+
+def _cut(text: str, n: int) -> str:
+    return text if len(text) <= n else text[:n - 1].rstrip() + '…'

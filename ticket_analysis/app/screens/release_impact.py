@@ -157,7 +157,8 @@ def render():
         window = {'start': str(ph['window'][0]), 'end': str(ph['window'][-1]), 'platform': 'macOS',
                   'business_days': True}
         st.caption('Excess tickets by theme. Click a bar to open its tickets.')
-        state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets', '', '{:+,.0f}', diverging=True),
+        state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets', '', '{:+,.0f}', diverging=True,
+                                     unit='Excess tickets'),
                          'ri_theme', 'theme', **window)
         # The measures the chart plots sit next to the name, which stays in view on a narrow pane. The rows drill
         # like the bars: the chart shows 15 themes, the table all of them.

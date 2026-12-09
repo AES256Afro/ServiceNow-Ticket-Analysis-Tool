@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 
 import pandas as pd
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .. import example_notice as EX
@@ -67,7 +67,12 @@ def _tidy(ws, header_row: int = 1) -> None:
             # Ticket text that starts with "=" would otherwise be stored as a live formula.
             if c.data_type == 'f':
                 c.data_type = 's'
+            # Lines joined by newlines (more evidence, actions, checks) ran together on one row unless wrapped.
+            if isinstance(c.value, str) and '\n' in c.value:
+                c.alignment = Alignment(wrap_text=True, vertical='top')
     for col in ws.columns:
-        # The notice in A1 spans the sheet in one cell and must not set column A's width.
-        longest = max((len(str(c.value)) for c in col[header_row - 1:] if c.value is not None), default=8)
+        # The notice in A1 spans the sheet in one cell and must not set column A's width. A wrapped cell is as
+        # wide as its longest line, not its whole text.
+        longest = max((max(len(x) for x in str(c.value).split('\n')) for c in col[header_row - 1:]
+                       if c.value is not None), default=8)
         ws.column_dimensions[get_column_letter(col[0].column)].width = min(max(10, longest + 2), 60)

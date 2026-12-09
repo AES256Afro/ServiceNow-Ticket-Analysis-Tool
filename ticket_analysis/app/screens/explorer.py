@@ -134,7 +134,7 @@ def drill_text(drill: dict) -> str:
     """What a drill narrows to, in words: "Theme: Backup; Tag: self service fix; created 2031-02-11 to
     2031-02-20, weekdays only"."""
     show = {'tag': L.tag_name, 'lacks': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v),
-            'numbers': ', '.join, 'repeat': lambda v: f'assets with {v} or more of these tickets',
+            'numbers': _numbers_text, 'repeat': lambda v: f'assets with {v} or more of these tickets',
             'doc_gap': lambda v: 'no usable close note, or lacking a tag its theme expects'}
     parts = [f'{DRILL_NAMES.get(k, k)}: {show.get(k, str)(v)}' for k, v in drill.items()
              if k not in FLAGS + ('start', 'end')]
@@ -142,6 +142,11 @@ def drill_text(drill: dict) -> str:
         parts.append(f'created {drill["start"]} to {drill.get("end", drill["start"])}'
                      + (', weekdays only' if drill.get('business_days') else ''))
     return '; '.join(parts)
+
+
+def _numbers_text(numbers: list[str]) -> str:
+    # The banner names a few: 40 pasted numbers filled a 320 px box.
+    return ', '.join(numbers) if len(numbers) <= 5 else f'{", ".join(numbers[:3])} and {len(numbers) - 3:,} more'
 
 
 def render():
@@ -159,8 +164,15 @@ def render():
             st.session_state['drill_stale'] = False
         elif st.session_state.get('page_changed'):
             st.session_state['drill_stale'] = True
+        here = st.session_state.get('drill_from') == 'explorer'
+        if here:
+            # Opened from this screen (a pasted list): no "Opened from Ticket explorer" and no link to itself.
+            origin = None
         where = origin.title if origin else 'another screen'
-        if st.session_state.get('drill_stale'):
+        if here:
+            st.info('Showing ' + state.md(shown) + '.' + note
+                    + (' Clear this filter to see all tickets.' if st.session_state.get('drill_stale') else ''))
+        elif st.session_state.get('drill_stale'):
             st.info(f'Still narrowed by an earlier click on {where}. Showing ' + state.md(shown) + '.' + note
                     + ' Clear this filter to see all tickets.')
         else:
@@ -211,7 +223,8 @@ def render():
     df = df.sort_values('Created', ascending=False)
 
     head = st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center')
-    head.write(f'**{len(df):,}** tickets. Select a row to read its full text above the table.')
+    head.write(f'**{len(df):,}** ticket{"s" if len(df) != 1 else ""}. Select a row to read its full text above '
+               'the table.')
     head.button('Clear explorer filters', on_click=_clear_own_filters,
               disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
     if numbers:
@@ -219,22 +232,29 @@ def render():
         everywhere = state.require_data()['Number'].str.upper()
         elsewhere = [n for n in not_found if n in set(everywhere)]
         absent = [n for n in not_found if n not in elsewhere]
-        row = st.container(horizontal=True, vertical_alignment='center')
-        row.caption(f'{len(set(n.upper() for n in numbers)) - len(not_found)} of {len(set(n.upper() for n in numbers))} '
-                    'ticket numbers found'
-                    + (f'; outside the window, sidebar filters or the filters here: {state.md(", ".join(elsewhere))}'
-                       if elsewhere else '')
-                    + (f'; not in the loaded files: {state.md(", ".join(absent))}' if absent else '') + '.')
-        if elsewhere and row.button('Open all of them across all loaded tickets', key='ex_numbers_all'):
+        text = (f'{len(set(n.upper() for n in numbers)) - len(not_found)} of {len(set(n.upper() for n in numbers))} '
+                'ticket numbers found'
+                + (f'; outside the window, sidebar filters or the filters here: {state.md(", ".join(elsewhere))}'
+                   if elsewhere else '')
+                + (f'; not in the loaded files: {state.md(", ".join(absent))}' if absent else '') + '.')
+        if not elsewhere:
+            st.caption(text)
+        else:
             want = {n.upper() for n in numbers}
-            state.drill(numbers=[n for n in state.require_data()['Number'] if n.upper() in want], all_loaded=True)
+            loaded = [n for n in state.require_data()['Number'] if n.upper() in want]
+            if state.line_with_open(text, 'ex_numbers_all', 'Opens every pasted number the loaded files hold, '
+                                    'whatever the window and filters.', caption=True,
+                                    label=f'Open all {len(loaded):,}'):
+                state.drill(numbers=loaded, all_loaded=True)
     with st.expander(f'Ticket numbers ({len(df):,}), to copy'):
         listed = [n for n in df['Number'].head(NUMBERS_SHOWN) if n]
-        st.code(', '.join(listed) or '(none)', language=None, wrap_lines=True)
         st.caption('Newest first. The copy button is at the top right of the box. Paste the list into the search '
                    'above to find these tickets again'
                    + (f'. Only the first {NUMBERS_SHOWN:,} are listed; narrow the filters for the rest.'
                       if len(df) > NUMBERS_SHOWN else '.'))
+        # A fixed height that scrolls: 2,000 numbers drawn in full pushed the open ticket and the table 15,000 px
+        # down. The copy button still copies all of them.
+        st.code(', '.join(listed) or '(none)', language=None, wrap_lines=True, height=160)
     st.caption(BASIS_HELP)
     view = df[SHOW].copy()
     view['tags'] = view['tags'].map(lambda ts: ', '.join(map(L.tag_name, ts)))
@@ -316,6 +336,8 @@ def _basis(r) -> str:
 
 
 def _ticket(r, labels: pd.Index, pos: int) -> None:
+    # Above the buttons: beside them it wrapped under Previous at 800 px.
+    st.caption(f'Ticket {pos + 1:,} of {len(labels):,}, newest first.')
     nav = st.container(horizontal=True, vertical_alignment='center')
     # Alt and an arrow: a plain key would fire while typing in the search box.
     nav.button('Previous', icon=':material/arrow_upward:', on_click=_go, args=(labels[pos - 1] if pos else None,),
@@ -323,7 +345,6 @@ def _ticket(r, labels: pd.Index, pos: int) -> None:
     nav.button('Next', icon=':material/arrow_downward:', disabled=pos >= len(labels) - 1, shortcut='Alt+Down',
                on_click=_go, args=(labels[pos + 1] if pos < len(labels) - 1 else None,), key='ex_next')
     nav.button('Close', icon=':material/close:', on_click=_go, args=(None,), key='ex_close')
-    nav.caption(f'Ticket {pos + 1:,} of {len(labels):,}, newest first.')
     st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
     meta = [str(r['Created']), r['Location'], r['Assignment Group'], r['Asset'],
             r['State'] + (f' ({r["State reason"]})' if r['State reason'] else ''), f'source {r["source_file"]}']

@@ -64,7 +64,10 @@ def _item(r: dict, example_rules: bool = False, has_playbook: bool = True, more:
     if r['subtheme']:
         parts.append(f'Theme: {_md(r["theme"])}')
     parts.append(f'Evidence: {_md(r["why"])}.')
-    parts += [f'{_md(x)}.' for x in (r['evidence'] if more is None else more)]
+    # A list under the main evidence line, as the snapshot shows it.
+    lines = r['evidence'] if more is None else more
+    if lines:
+        parts.append('\n'.join(f'- {_md(x)}.' for x in lines))
     if r['drivers']:
         parts.append(f'{F.DRIVERS_LABEL}: {_md(F.drivers_text(r["drivers"]))}.')
     if actions:
@@ -140,7 +143,7 @@ that may be producing the tickets. It is not a finding until someone has looked.
 
 ## Before acting
 
-- On the Focus screen, click Open tickets under each item and read a sample: a rule can match for the wrong
+- On the Focus screen, open each item's tickets (the Open button under it) and read a sample: a rule can match for the wrong
   reason.
 - Treat every proposal as a starting point. Whoever owns the control decides whether the change is acceptable.
 - This report holds aggregates only: no ticket text, incident numbers or asset IDs.

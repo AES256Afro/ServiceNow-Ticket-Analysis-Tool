@@ -170,14 +170,16 @@ def _save_form(files: dict[str, str | bytes], names: dict, end) -> None:
     bad = ('Type a folder.' if not str(typed).strip().strip('"\'').strip() else
            'Type the whole path, starting with / or ~ (or a drive letter): a path without one is read from the folder '
            'the app was started in.' if not root.is_absolute() else '')
+    # Under the box it is about, as a warning: a grey caption after the checkbox read like the "Into" line and
+    # left the disabled Save unexplained.
+    if bad:
+        st.warning(bad, icon=':material/folder_off:')
     book = st.checkbox('Include the workbook', value=True, key='ex_save_book',
                        help='The workbook lists asset IDs. Leave it out for a folder people outside the team can '
                             'read: the other three hold aggregates only.')
     keep = {names[k]: body for k, body in files.items() if book or k in SHARED}
     dest = root / f'{end:%Y-%m}'
-    if bad:
-        st.caption(bad)
-    else:
+    if not bad:
         st.caption(f'Into {state.md(str(dest))}. Files of the same name there are replaced.')
     if st.button(f'Save the {"four" if len(keep) == 4 else "three"} files there', key='ex_save', disabled=bool(bad)):
         try:

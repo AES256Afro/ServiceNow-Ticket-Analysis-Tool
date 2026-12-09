@@ -716,7 +716,7 @@ def test_findings_define_escalated_and_the_release_link(analyzed, package_rules)
     assert M.ESCALATION_DEFINITION + '.' in doc
     assert F.release_note(ctx.baseline_days) in doc
     assert '- Analysis window: ' in findings_report(ctx) and 'Data window' not in doc
-    assert 'On the Focus screen, click Open tickets under each item' in doc
+    assert 'On the Focus screen, open each item\'s tickets (the Open button under it)' in doc
 
 
 def test_the_shipped_plays_name_the_step_to_take(package_rules):

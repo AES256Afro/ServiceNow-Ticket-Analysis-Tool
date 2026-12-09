@@ -229,6 +229,10 @@ def _comparison(ctx: ExportContext) -> str:
     return f'<p><b>{esc(heading)}</b></p><ul>' + ''.join(f'<li>{esc(x)}</li>' for x in lines) + '</ul>'
 
 
+def _evidence_list(lines: list[str]) -> str:
+    return f'<ul class="evidence">{"".join(f"<li>{esc(x)}.</li>" for x in lines)}</ul>' if lines else ''
+
+
 def _focus_item(r: dict, has_playbook: bool, more: list | None = None) -> str:
     def block(title: str, items: list[dict]) -> str:
         if not items:
@@ -244,7 +248,8 @@ def _focus_item(r: dict, has_playbook: bool, more: list | None = None) -> str:
     drivers = F.drivers_text(r['drivers'])
     return (f'<li><h3>{fmt(r["rank"])}. {esc(F.item(r))}</h3><p class="muted">{under}score {r["score"]:,.0f}</p>'
             f'<p>{esc(r["why"])}.</p>'
-            + ''.join(f'<p>{esc(x)}.</p>' for x in (r['evidence'] if more is None else more))
+            # A list under the main line: as paragraphs with the same look the card read as one block.
+            + _evidence_list(r['evidence'] if more is None else more)
             + (f'<p class="muted">{F.DRIVERS_LABEL}: {esc(drivers)}</p>' if drivers else '')
             + block('Suggested actions', actions) + block('Our own setup to check', checks)
             + ('' if r['suggestions'] or not has_playbook else f'<p class="muted">{esc(F.NO_PLAY)}</p>') + '</li>')
