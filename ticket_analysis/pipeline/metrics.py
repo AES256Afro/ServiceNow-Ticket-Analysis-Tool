@@ -184,11 +184,11 @@ def top_assets(df: pd.DataFrame, n: int = 25) -> pd.DataFrame:
     return t.reset_index()
 
 
-def last_full_month(lo: dt.date, hi: dt.date) -> tuple[dt.date, dt.date]:
-    """The last calendar month data from lo to hi covers to its end (the one before hi's, unless hi is a month's
-    last day), cut at lo."""
+def last_full_month(lo: dt.date, hi: dt.date) -> tuple[dt.date, dt.date] | None:
+    """The last calendar month data from lo to hi covers from its first day to its last (the one before hi's,
+    unless hi is a month's last day), or None when it covers no whole month."""
     end = hi if (hi + dt.timedelta(days=1)).day == 1 else hi.replace(day=1) - dt.timedelta(days=1)
-    return max(lo, end.replace(day=1)), end
+    return (end.replace(day=1), end) if end.replace(day=1) >= lo else None
 
 
 # The theme's own row in repeat_assets, above its sub-themes.
@@ -247,6 +247,16 @@ DOC_GAP_DEFINITION = ('a ticket with no usable close note, or one that lacks a t
                       'share with no usable close note, lacking_expected the share lacking an expected tag, '
                       'documentation_gap the share with either, and most_missed the expected tag lacked most, with '
                       'its share in most_missed_share')
+
+
+def doc_gap_mask(df: pd.DataFrame, expected: dict[str, list[str]]) -> pd.Series:
+    """True for each ticket that is a documentation gap (DOC_GAP_DEFINITION), as documentation_gaps counts them."""
+    lack = pd.Series(False, index=df.index)
+    for theme, tags in expected.items():
+        mine = df['theme'] == theme
+        if tags and mine.any():
+            lack[mine] = df.loc[mine, 'tags'].map(lambda ts, tags=tags: any(x not in ts for x in tags))
+    return df['low_info'].astype(bool) | lack
 
 
 def documentation_gaps(df: pd.DataFrame, expected: dict[str, list[str]]) -> pd.DataFrame:

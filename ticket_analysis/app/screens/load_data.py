@@ -57,6 +57,24 @@ def _filters_before() -> tuple[list[str], dict]:
     return text, state.filter_values()
 
 
+def _went_back(prev: dict) -> None:
+    """After Go back: the filters and window those files had, and no offer to go "back" to the mistake."""
+    view = prev.get('view') or {}
+    missing = state.restore_filters(view.get('filters') or {})
+    df = state.data()
+    lo, hi = df['Created'].min().date(), df['Created'].max().date()
+    win = view.get('window')
+    if win and lo <= win[0] <= win[1] <= hi:
+        st.session_state['window'] = tuple(win)
+        st.session_state.pop('window_input', None)
+    set_again = state.active_filters() + ([f'Window: {win[0]} to {win[1]}'] if win else [])
+    st.session_state['ld_flash'] = ('Went back to ' + state.md(state.last_label(prev)) + '.'
+                                    + (' Set again: ' + state.md('; '.join(set_again)) + '.' if set_again else '')
+                                    + (f' Not in these files: {", ".join(missing)}.' if missing else ''))
+    st.session_state['ld_replaced'] = False
+    (state.CACHE_DIR / state.PREVIOUS_FILES).unlink(missing_ok=True)
+
+
 def _use_rules_folder(d: Path, dropped: list[str], same: bool) -> None:
     try:
         with st.spinner('Loading the rules' + (' and classifying the loaded data again…' if state.data() is not None
@@ -207,7 +225,9 @@ def render():
                              help='Analyzes these uploads together with the last files: '
                                   + state.last_label(last) + '.') if last else False
     # The set loaded before this one, while it is kept: undoes a load that replaced the wrong files.
-    prev = state.last_load(state.PREVIOUS_FILES) if state.data() is not None else None
+    # Offered in the session that replaced them only: in a later one the files loaded are no mistake to undo.
+    prev = (state.last_load(state.PREVIOUS_FILES) if state.data() is not None and st.session_state.get('ld_replaced')
+            else None)
     go_prev = False
     if prev:
         back = st.container(horizontal=True, vertical_alignment='center')
@@ -238,12 +258,19 @@ def render():
             st.session_state['ld_failed_report'] = (rep, state.data() is not None)
             st.rerun()
         before, old_hashes = _filters_before(), st.session_state.get('file_hashes')
+        view_before = ({'filters': state.filter_values(), 'window': st.session_state.get('window')}
+                       if state.data() is not None else None)
         state.set_data(df, info, rep, files)
         st.session_state.pop('ld_reset_note', None)
         st.session_state.pop('view_note', None)
-        if old_hashes and old_hashes != st.session_state['file_hashes'] and before[0] and not go_add:
+        replaced = bool(old_hashes) and old_hashes != st.session_state['file_hashes'] and not go_add
+        if replaced and before[0] and not go_prev:
             st.session_state['ld_reset_note'] = before
-        state.remember_files(files, rep)
+        state.remember_files(files, rep, view_before)
+        if go_prev:
+            _went_back(prev)
+        else:
+            st.session_state['ld_replaced'] = replaced or st.session_state.get('ld_replaced', False)
         state.restore_last_view()
         st.rerun()
 

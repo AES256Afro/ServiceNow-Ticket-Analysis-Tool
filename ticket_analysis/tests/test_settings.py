@@ -169,7 +169,7 @@ def test_the_last_full_month_is_kept_as_itself_not_as_a_day_count(tmp_path, caps
 
     from ticket_analysis.pipeline import metrics as M
     assert M.last_full_month(dt.date(2031, 1, 6), dt.date(2031, 3, 14)) == (dt.date(2031, 2, 1), dt.date(2031, 2, 28))
-    assert M.last_full_month(dt.date(2031, 1, 6), dt.date(2031, 1, 31)) == (dt.date(2031, 1, 6), dt.date(2031, 1, 31))
+    assert M.last_full_month(dt.date(2031, 1, 6), dt.date(2031, 1, 31)) is None
     first = AppTest.from_function(_session, args=('focus',), default_timeout=APP_TIMEOUT)
     first.run()
     first.session_state['window'] = (dt.date(2031, 12, 1), dt.date(2031, 12, 31))
@@ -245,11 +245,55 @@ def test_added_files_keep_the_filters_and_other_files_keep_the_window_length(lat
     assert new_end > end
     if add:
         assert len(s['files']) == 2 and len(s['data']) == 9500
-        assert s['f_Location'] == ['Site H'] and s['window'] == picked
+        # The last 90 days, as the Window box named it: they end on the new last day.
+        assert s['f_Location'] == ['Site H'] and s['window'] == (new_end - dt.timedelta(days=89), new_end)
     else:
         assert len(s['files']) == 1 and 'f_Location' not in s
         assert s['window'] == (new_end - dt.timedelta(days=89), new_end)
         assert any('keeps its length, 90 days' in i.value for i in at.info)
+
+
+def test_other_files_drop_the_open_ticket_marks_and_drill_and_a_rules_reload_keeps_the_drill(later_export):
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    df = at.session_state['data']
+    at.session_state['drill'] = {'theme': df['theme'].iloc[0]}
+    at.session_state['ex_table_value'] = df.index[0]
+    at.session_state['ex_q_value'] = 'printer'
+    at.session_state['spot_marks'] = {(df.index[0], df['Number'].iloc[0], '', df['theme'].iloc[0], ''): 'right'}
+    at.run()
+    # The same files again, as a rules save or rules folder reload does: the drill still applies.
+    next(b for b in at.button if b.label == 'Use this rules folder').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state['drill'] == {'theme': df['theme'].iloc[0]}
+    at.file_uploader[0].set_value((later_export.name, later_export.read_bytes(), XLSX))
+    at.run()
+    next(b for b in at.button if b.label == 'Analyze uploaded files').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    for k in ('drill', 'ex_table_value', 'ex_q_value', 'spot_marks'):
+        assert k not in at.session_state, k
+
+
+def test_added_files_keep_dates_picked_by_hand(later_export):
+    import datetime as dt
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    end = at.session_state['data']['Created'].max().date()
+    picked = (end - dt.timedelta(days=100), end - dt.timedelta(days=11))
+    at.session_state['window'] = picked
+    at.run()
+    at.file_uploader[0].set_value((later_export.name, later_export.read_bytes(), XLSX))
+    at.run()
+    next(b for b in at.button if b.label == 'Add to the loaded files').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state['window'] == picked
 
 
 def test_export_build_all_builds_every_file_and_offers_one_zip():
@@ -409,7 +453,7 @@ def test_spot_check_marks_come_back_for_the_same_files():
     second = _rules_screen()
     second.run()
     assert [r.value for r in second.radio if r.label == 'Mark'][:2] == ['right', 'wrong']
-    assert {m.label: m.value for m in second.metric}['Spot-check accuracy'] == '50%'
+    assert {m.label: m.value for m in second.metric}['This sample'] == '50%'
 
 
 def test_uploads_join_the_last_files_in_a_new_session(later_export):
@@ -490,6 +534,17 @@ def test_export_offers_a_zip_to_share_and_saves_the_four_files_into_a_month_fold
     at.button(key='ex_save').click().run()
     assert any('inside the rules folder' in e.value for e in at.error)
     assert not (DEFAULT_RULES_DIR / f'{at.session_state["window"][1]:%Y-%m}').exists()
+    # A blank or relative folder is refused before anything is written: it is read from the app's start folder.
+    for typed in ('  ', 'reports'):
+        at.text_input(key='ex_reports_dir').input(typed).run()
+        assert at.button(key='ex_save').disabled
+    # Without the workbook, which lists asset IDs.
+    at.text_input(key='ex_reports_dir').input(str(tmp_path / 'shared')).run()
+    at.checkbox(key='ex_save_book').uncheck().run()
+    assert at.button(key='ex_save').label == 'Save the three files there'
+    at.button(key='ex_save').click().run()
+    month = tmp_path / 'shared' / f'{at.session_state["window"][1]:%Y-%m}'
+    assert sorted(p.name.split('_')[1] for p in month.iterdir()) == ['findings', 'methodology', 'snapshot']
 
 
 def test_the_share_zip_leaves_the_workbook_out():
@@ -518,12 +573,33 @@ def test_a_load_that_replaced_the_files_can_be_undone(monkeypatch, tmp_path, lat
     assert state.last_load(state.PREVIOUS_FILES) is None
     state.remember_files(later)
     assert state.last_load(state.PREVIOUS_FILES)['files'] == first and state.last_files() == later
+    # Offered only in the session whose load replaced the files: in a new one there is no mistake to undo.
     at = AppTest.from_function(app_screen, args=('load_data',), default_timeout=APP_TIMEOUT)
     at.run()
+    assert not any(b.key == 'ld_prev' for b in at.button)
+
+    import datetime as dt
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    end = at.session_state['data']['Created'].max().date()
+    picked = (end - dt.timedelta(days=100), end - dt.timedelta(days=11))
+    at.session_state['window'] = picked
+    at.session_state['f_Location'] = ['Site H']
+    at.run()
+    at.file_uploader[0].set_value((later_export.name, later_export.read_bytes(), XLSX))
+    at.run()
+    next(b for b in at.button if b.label == 'Analyze uploaded files').click()
+    at.run()
+    assert 'f_Location' not in at.session_state
     back = at.button(key='ld_prev')
-    assert back.label == 'Go back to the files loaded before: ' + state.md(EXPORT.name)
+    assert back.label.startswith('Go back to the files loaded before: ' + state.md(EXPORT.name))
     back.click().run()
     assert not at.exception, [e.value for e in at.exception]
-    assert at.session_state['files'] == first
-    # The set just left is the one offered now, so the undo can itself be undone.
-    assert state.last_load(state.PREVIOUS_FILES)['files'] == later
+    s = at.session_state
+    assert s['files'] == first and s['f_Location'] == ['Site H'] and s['window'] == picked
+    assert any(x.value.startswith('Went back to ') and 'Site: Site H' in x.value for x in at.success)
+    # No way "back" to the mistake, and no offer to apply the filters it reset.
+    assert state.last_load(state.PREVIOUS_FILES) is None and not any(b.key == 'ld_prev' for b in at.button)
+    assert 'ld_reset_note' not in s

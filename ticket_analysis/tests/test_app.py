@@ -486,7 +486,7 @@ def test_spot_check_marks_survive_a_seed_change_and_another_screen():
     assert not at.exception, [e.value for e in at.exception]
     assert next(n for n in at.number_input if n.label == 'Sample number').value == 1
     assert _spot_marks(at) == ['right', 'right', 'wrong']
-    assert any(m.label == 'Spot-check accuracy' and m.value == '67%' for m in at.metric)
+    assert any(m.label == 'This sample' and m.value == '67%' for m in at.metric)
 
 
 def test_save_note_starts_empty_after_a_save(tmp_path):
@@ -995,7 +995,7 @@ def test_spot_check_counts_the_marks_on_every_sample():
     next(n for n in at.number_input if n.label == 'Sample number').set_value(2).run()
     next(r for r in at.radio if r.label == 'Mark').set_value('wrong').run()
     metrics = {m.label: m.value for m in at.metric}
-    assert metrics['Spot-check accuracy'] == '0%' and metrics['All samples'] == '67%'
+    assert metrics['This sample'] == '0%' and metrics['All samples'] == '67%'
     assert any(b.label == 'Download all marks as CSV' for b in at.get('download_button'))
 
 
@@ -1191,12 +1191,43 @@ def test_a_ticket_number_drill_opens_that_ticket(analyzed):
     assert apply_drill(df, {'number': num})['Number'].tolist() == [num]
 
 
-def test_theme_detail_evidence_rows_open_their_ticket():
+def test_theme_detail_evidence_rows_open_their_tag_with_their_ticket_open():
     at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
     at.run()
+    theme = at.selectbox(key='td_theme').value
     ev = next(d for d in at.dataframe if 'snippet' in d.value.columns).value
     _select_row(at, 'td_ev_tbl', 1)
-    assert at.session_state['drill'] == {'number': ev.iloc[1]['ticket']}
+    drill = at.session_state['drill']
+    assert drill['theme'] == theme and drill['open'] == ev.iloc[1]['open']
+    from ticket_analysis.labels import tag_name
+    assert tag_name(drill['tag']) == ev.iloc[1]['tag']
+    # The explorer lists the tag's tickets, more than one, and opens the clicked one.
+    at.session_state['_screen'] = 'explorer'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(_explorer_rows(at)) > 1 and _open(at)[0].startswith(drill['open'])
+
+
+def test_theme_detail_documentation_gap_opens_those_tickets(analyzed, package_rules):
+    import pandas as pd
+    from ticket_analysis.app.screens.explorer import apply_drill
+    from ticket_analysis.pipeline import metrics as M
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
+    at.run()
+    exp = package_rules.expected_tags
+    theme = next(t for t in at.selectbox(key='td_theme').options if exp.get(t))
+    at.selectbox(key='td_theme').select(theme).run()
+    line = next(m.value for m in at.markdown if m.value.startswith('Documentation gap: '))
+    n = int(line.split(' of its ')[0].removeprefix('Documentation gap: ').replace(',', ''))
+    at.button(key='td_docgap').click().run()
+    assert at.session_state['drill'] == {'theme': theme, 'doc_gap': True}
+    # The same tickets the Overview figure counts.
+    win = at.session_state['data']
+    s, e = at.session_state['window']
+    win = win[(win['Created'] >= pd.Timestamp(s)) & (win['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1))]
+    assert len(apply_drill(win, {'theme': theme, 'doc_gap': True})) == n
+    gaps = M.documentation_gaps(win[win['theme'] == theme], exp)
+    assert round(n / (win['theme'] == theme).sum(), 3) == gaps.iloc[0]['documentation_gap']
 
 
 def _theme_from_focus(subtheme):
@@ -1630,9 +1661,20 @@ def test_a_pasted_list_of_ticket_numbers_finds_those_tickets_and_names_the_missi
     want = _explorer_rows(at)['Number'].iloc[[0, 5]].tolist()
     at.text_input(key='ex_q').input(f'{want[0]}, {want[1].lower()}\nINC000000001').run()
     assert sorted(_explorer_rows(at)['Number']) == sorted(want)
-    assert any(c.value == '2 of 3 ticket numbers found; not in these tickets: INC000000001.' for c in at.caption)
+    assert any(c.value == '2 of 3 ticket numbers found; not in the loaded files: INC000000001.' for c in at.caption)
     # The copyable list holds the same numbers, newest first.
     assert sorted(at.code[0].value.split(', ')) == sorted(want)
+    # A loaded ticket outside the window is named as such and can be opened with the others.
+    import pandas as pd
+    df = at.session_state['data']
+    s, _ = at.session_state['window']
+    old = df.loc[df['Created'] < pd.Timestamp(s), 'Number'].iloc[0]
+    at.text_input(key='ex_q').input(f'{want[0]} {old}').run()
+    assert any(c.value == f'1 of 2 ticket numbers found; outside the window, sidebar filters or the filters here: '
+                          f'{old}.' for c in at.caption)
+    at.button(key='ex_numbers_all').click().run()
+    assert at.session_state['drill'] == {'numbers': [n for n in df['Number'] if n in (want[0], old)],
+                                         'all_loaded': True}
     from ticket_analysis.app.screens.explorer import number_list
     assert number_list('INC1 INC2') == ['INC1', 'INC2'] and number_list('INC1') is None
     assert number_list('printer INC2') is None
@@ -1653,6 +1695,8 @@ def test_the_window_box_sets_quick_lengths_and_shows_custom_dates_as_custom():
     df = at.session_state['data']
     lo, hi = df['Created'].min().date(), df['Created'].max().date()
     assert at.selectbox(key='window_pick').value == '180'
+    # Custom dates is not offered until dates are picked by hand: chosen, it changed nothing.
+    assert 'custom' not in at.selectbox(key='window_pick').options
     at.selectbox(key='window_pick').select('90').run()
     assert at.session_state['window'] == (hi - dt.timedelta(days=89), hi)
     assert at.date_input(key='window_input').value == (hi - dt.timedelta(days=89), hi)
@@ -1663,10 +1707,24 @@ def test_the_window_box_sets_quick_lengths_and_shows_custom_dates_as_custom():
     assert at.session_state['window'] == (lo, hi)
     at.date_input(key='window_input').set_value((lo + dt.timedelta(days=3), hi - dt.timedelta(days=3))).run()
     assert at.selectbox(key='window_pick').value == 'custom'
+    assert 'Custom dates' in at.selectbox(key='window_pick').options
     from ticket_analysis.pipeline.metrics import last_full_month
     assert last_full_month(dt.date(2031, 1, 6), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 1), dt.date(2031, 11, 30))
-    assert last_full_month(dt.date(2031, 11, 20), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 20),
-                                                                             dt.date(2031, 11, 30))
+    # Data from 20 November to 15 December covers no whole month; 1 to 28 November gave 1 November to 31 October.
+    assert last_full_month(dt.date(2031, 11, 20), dt.date(2031, 12, 15)) is None
+    assert last_full_month(dt.date(2031, 11, 1), dt.date(2031, 11, 28)) is None
+    assert last_full_month(dt.date(2031, 11, 1), dt.date(2031, 11, 30)) == (dt.date(2031, 11, 1), dt.date(2031, 11, 30))
+    # Without a whole month the box does not offer one.
+    short = AppTest.from_function(app_screen, args=('overview',), default_timeout=APP_TIMEOUT)
+    short.run()
+    d = short.session_state['data']
+    short.session_state['data'] = d[(d['Created'] >= '2031-11-01') & (d['Created'] < '2031-11-29')]
+    nov = (dt.date(2031, 11, 1), dt.date(2031, 11, 28))
+    short.session_state['window'] = nov
+    short.session_state['window_input'] = nov
+    short.run()
+    assert not short.exception, [e.value for e in short.exception]
+    assert 'Last full calendar month' not in short.selectbox(key='window_pick').options
 
 
 def test_spot_check_marks_the_rest_right_in_one_click_and_clears_a_sample():
@@ -1677,7 +1735,7 @@ def test_spot_check_marks_the_rest_right_in_one_click_and_clears_a_sample():
     next(b for b in at.button if b.label == 'Mark the unmarked ones right').click().run()
     marks = [r.value for r in at.radio if r.key and r.key.startswith('spot_')]
     assert marks.count('wrong') == 1 and marks.count('right') == len(marks) - 1
-    assert any(m.label == 'Spot-check accuracy' and m.value == f'{(len(marks) - 1) / len(marks):.0%}'
+    assert any(m.label == 'This sample' and m.value == f'{(len(marks) - 1) / len(marks):.0%}'
                for m in at.metric)
     assert any(b.label == 'Open these in the explorer' for b in at.button)
     kept = at.session_state['spot_marks']

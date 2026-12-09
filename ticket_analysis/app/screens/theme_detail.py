@@ -119,7 +119,8 @@ def render():
                     .reset_index())
 
     st.subheader('Evidence snippets')
-    st.caption('Text around each tag match, personal data scrubbed. Up to 5 per tag.')
+    st.caption('Text around each tag match, personal data scrubbed. Up to 5 per tag. A row opens this theme\'s '
+               'tickets with that tag in the explorer, its own ticket open.')
     # Snippets only for the first five tickets of each tag, built here rather than for every ticket on load;
     # the rows and their order are those every ticket's snippets gave.
     seen: Counter = Counter()
@@ -132,17 +133,17 @@ def render():
     rows = []
     for num, ev in zip(few['Number'], tag_evidence(few, state.current_rules())):
         for tag, snip in ev.items():
-            rows.append({'tag': tag, 'ticket': num, 'snippet': snip})
+            rows.append({'tag': tag, 'open': num, 'snippet': snip})
     if rows:
         # Scrubbed after the cut to five per tag: a large theme has thousands of snippets and shows a few dozen.
         evd = pd.DataFrame(rows).groupby('tag').head(5).sort_values('tag')
         evd['snippet'] = evd['snippet'].map(scrub)
-        evd['tag'] = evd['tag'].map(L.tag_name)
         # Equal widths cut every snippet while the tag and ticket columns stood half empty.
-        state.drill_table(evd, 'td_ev_tbl', 'number', column='ticket',
+        state.drill_table(evd, 'td_ev_tbl', 'tag', row_fields=('open',), show={'tag': L.tag_name},
                           column_config={'tag': st.column_config.TextColumn('Tag', width='small'),
-                                         'ticket': st.column_config.TextColumn('Ticket', width='small'),
-                                         'snippet': st.column_config.TextColumn('Snippet', width='large')})
+                                         'open': st.column_config.TextColumn('Ticket', width='small'),
+                                         'snippet': st.column_config.TextColumn('Snippet', width='large')},
+                          theme=theme)
     else:
         st.info('No evidence: no tags matched in this theme.')
 
@@ -196,7 +197,15 @@ def _expected(t: pd.DataFrame, theme: str) -> None:
         return
     st.subheader('Expected tags')
     st.caption('Tags this theme\'s notes should carry (tags.yaml expected_tags), and the share of its tickets '
-               'that lack each: a fact the notes should record but do not.')
+               'that lack each: a fact the notes should record but do not. A row opens the tickets that lack '
+               'that tag.')
     gaps = M.expected_gaps(t, {theme: want}).drop(columns='theme')
     state.drill_table(gaps, 'td_expected_tbl', 'lacks', column='tag', pinned=('tag',), show={'tag': L.tag_name},
                       theme=theme)
+    # The figure Overview ranks themes by, for this theme, with its tickets.
+    n = int(M.doc_gap_mask(t, {theme: want}).sum())
+    row = st.container(horizontal=True, vertical_alignment='center')
+    row.markdown(f'Documentation gap: {n:,} of its {len(t):,} tickets ({n / len(t):.1%}) have no usable close note '
+                 'or lack an expected tag.', help=M.DOC_GAP_DEFINITION[0].upper() + M.DOC_GAP_DEFINITION[1:] + '.')
+    if n and row.button('Open them', key='td_docgap', icon=':material/open_in_new:'):
+        state.drill(theme=theme, doc_gap=True)

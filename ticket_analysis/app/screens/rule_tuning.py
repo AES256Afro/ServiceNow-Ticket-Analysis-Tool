@@ -636,6 +636,10 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     theme = st.selectbox('Theme', themes, index=themes.index(saved_theme) if saved_theme in themes else 0,
                          key='spot_theme', help='Draw the sample from one theme, to judge the rules behind it.')
     st.session_state['spot_theme_value'] = theme
+    came = st.session_state.get('spot_from')
+    origin = (st.session_state.get('pages') or {}).get(came[0]) if came and came[1] == theme else None
+    if origin:
+        st.page_link(origin, label=f'Back to {origin.title}', icon=':material/arrow_back:')
     if theme != 'All themes':
         pool = pool[pool['theme'] == theme]
     marks, s, cards = {}, None, []
@@ -679,9 +683,15 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     others = len(every) > right + wrong
     c = st.columns(2)
     if right + wrong:
-        c[0].metric('Spot-check accuracy', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
+        c[0].metric('This sample', f'{right / (right + wrong):.0%}', f'{right + wrong} of {len(marks)} marked',
                     delta_color='off', delta_arrow='off')
-    if others:
+    # For one theme, the figure its Focus card shows: every sample's marks on tickets that still carry the theme.
+    mine = F.spot_results(df, kept).get(theme) if theme != 'All themes' else None
+    if mine:
+        c[1].metric('This theme, every sample', f'{mine[0] / mine[1]:.0%}', f'{mine[0]} of {mine[1]} marked right',
+                    delta_color='off', delta_arrow='off',
+                    help='As its Focus card and the exports count it. ' + F.SPOT_NOTE + '.')
+    elif others:
         c[1].metric('All samples', f'{sum(v == "right" for v in every.values()) / len(every):.0%}',
                     f'{len(every)} marked', delta_color='off', delta_arrow='off',
                     help='Every mark made since the data was loaded, on any sample number or rules version.')

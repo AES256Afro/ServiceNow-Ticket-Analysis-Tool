@@ -375,8 +375,12 @@ def _main(argv=None):
     if a.last_days:
         start = (last - dt.timedelta(days=a.last_days - 1)).isoformat()
     elif getattr(a, 'window_preset', None) == 'month':
-        start, end = (d.isoformat() for d in M.last_full_month(out['Created'].min().date(), last))
-        a.end = end
+        month = M.last_full_month(out['Created'].min().date(), last)
+        if month:
+            start, a.end = (d.isoformat() for d in month)
+        else:
+            print(f'warning: the loaded files cover no full calendar month ({covers}), so the window is all of them',
+                  file=sys.stderr)
     ctx = ExportContext.build(out, info, rules, start, a.end, baseline_days=a.baseline_days,
                               after_days=a.after_days, filters=filter_text(a.filters), data_range=cov,
                               asset_ids=ids, focus_by=a.focus_by, focus_top=a.top,

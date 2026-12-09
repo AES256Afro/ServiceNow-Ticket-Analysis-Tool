@@ -129,6 +129,13 @@ def test_an_action_logged_on_a_focus_card_shows_on_the_card_and_in_the_log():
     at.run()
     head = next(m.value for m in at.markdown if m.value.startswith('#### ') and 'FileVault' in m.value)
     i = int(head.removeprefix('#### ').split('.')[0]) - 1
+    # A refused entry (no title) keeps what was typed.
+    [t for t in at.text_input if t.label == 'Owner (team)'][i].input('Mac engineering')
+    [t for t in at.text_area if t.label == 'Note'][i].input('Typed before the title')
+    [b for b in at.button if b.label == 'Log action'][i].click()
+    at.run()
+    assert at.error and not A.read()
+    assert [t for t in at.text_area if t.label == 'Note'][i].value == 'Typed before the title'
     # One form per card, in card order.
     [t for t in at.text_input if t.label == 'What was done'][i].input(
         'Self Service item linked from the FileVault notice')
@@ -146,3 +153,7 @@ def test_an_action_logged_on_a_focus_card_shows_on_the_card_and_in_the_log():
                            + md('Self Service item linked from the FileVault notice')
                            + f' ({md("done, Mac engineering, live 2031-09-01")}). ' + md('No clear change: 92 tickets'))
     assert 'Actions logged (1)' in [e.label for e in at.expander]
+    # Saved, the form is empty again.
+    assert [t for t in at.text_input if t.label == 'What was done'][i].value == ''
+    at.button(key='fo_act_open').click().run()
+    assert at.session_state['drill'] == {'theme': FILEVAULT, 'platform': 'macOS'}

@@ -80,7 +80,8 @@ DEFAULT_TAG_RATE = 0.2
 
 COLUMNS = ['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'escalation_rate', 'repeat_share',
            'reopen_rate', 'low_info_share', 'growth', 'release', 'release_excess', 'top_tag', 'top_tag_rate',
-           'model', 'model_share', 'model_fleet_share', 'model_lift', 'kb', 'why', 'drivers', 'evidence', 'suggestions']
+           'model', 'model_share', 'model_fleet_share', 'model_lift', 'kb', 'why', 'drivers', 'evidence',
+           'evidence_open', 'suggestions']
 
 
 # The columns problems() reads from the window's Mac tickets.
@@ -473,8 +474,12 @@ def earlier(full: pd.DataFrame, rules, start: dt.date, end: dt.date, days: int, 
 KEPT_LISTS = 12
 KEPT_ROWS = 100
 # How far a kept list's first and last day may be from the window asked for: a monthly report is not always built
-# on the same day.
+# on the same day. Never half the shift or more, or a 7-day comparison would find this window's own list.
 KEPT_SLACK = 7
+
+
+def kept_slack(days: int) -> int:
+    return min(KEPT_SLACK, (days - 1) // 2)
 
 
 def kept_entry(ranked: pd.DataFrame, by: str, start: dt.date, end: dt.date, version: str, filters: list[str],
@@ -499,6 +504,7 @@ def from_kept(lists, by: str, start: dt.date, end: dt.date, days: int, filters: 
     """The kept list closest to the window moved `days` back, for the same level and filters: (ranked, its window
     as text), or (None, '')."""
     s, e = start - dt.timedelta(days=days), end - dt.timedelta(days=days)
+    slack = kept_slack(days)
     fits = []
     for x in lists or []:
         try:
@@ -506,7 +512,7 @@ def from_kept(lists, by: str, start: dt.date, end: dt.date, days: int, filters: 
             ok = x['by'] == by and list(x['filters']) == list(filters) and x['rows']
         except (KeyError, TypeError, ValueError):
             continue
-        if ok and abs((xe - e).days) <= KEPT_SLACK and abs((xs - s).days) <= KEPT_SLACK:
+        if ok and abs((xe - e).days) <= slack and abs((xs - s).days) <= slack:
             fits.append((abs((xe - e).days), x))
     if not fits:
         return None, ''
@@ -527,9 +533,10 @@ def comparison_lines(listed: pd.DataFrame, changes: tuple[str, dict, list[str]],
 
 
 def compare(listed: pd.DataFrame, ranked_now: pd.DataFrame, before: pd.DataFrame,
-            days: int) -> tuple[dict, list[str]]:
+            days: int, kept: bool = False) -> tuple[dict, list[str]]:
     """Each listed item's place in the earlier ranking, keyed by (theme, subtheme), and the items of the earlier
-    list (as long as this one) that are no longer on it, with where they rank now."""
+    list (as long as this one) that are no longer on it, with where they rank now. kept: before is a list kept from
+    a findings report, which holds the first KEPT_ROWS items ranked with the rules of its day."""
     def key(r):
         return r['theme'], r['subtheme'] or ''
     top, when = len(listed), f'in the list {days} days earlier'
@@ -538,7 +545,10 @@ def compare(listed: pd.DataFrame, ranked_now: pd.DataFrame, before: pd.DataFrame
     for r in listed.to_dict('records'):
         o = old.get(key(r))
         if o is None:
-            lines[key(r)] = f'New: fewer than {MIN_TICKETS} tickets {days} days earlier, so not ranked then.'
+            # A kept list stops at KEPT_ROWS items and may come from other rules, so absence there is not a count.
+            lines[key(r)] = (f'Not in the list kept from {days} days earlier, which holds the first {KEPT_ROWS} '
+                             'items ranked with the rules of its day.' if kept else
+                             f'New: fewer than {MIN_TICKETS} tickets {days} days earlier, so not ranked then.')
             continue
         was = f'(score {o["score"]:,.0f}, {o["tickets"]:,} tickets then)'
         lines[key(r)] = (f'New on the list: rank {o["rank"]} {when} {was}.' if o['rank'] > top else
@@ -596,8 +606,11 @@ def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, ba
     keys = _keys(by)
     groups = {(k if isinstance(k, tuple) else (k,)): g for k, g in mac.groupby(keys, sort=False)}
     base, none = shares(mac), mac.iloc[:0]
-    p['evidence'] = [evidence(r, groups.get(tuple(r[k] for k in keys), none), ra, rules.expected_tags, base)
-                     for r in rows]
+    items = [evidence_items(r, groups.get(tuple(r[k] for k in keys), none), ra, rules.expected_tags, base)
+             for r in rows]
+    p['evidence'] = [[text for text, _ in x] for x in items]
+    # What each line counts, as an explorer drill on top of the item's own: the Focus screen opens them.
+    p['evidence_open'] = [[drill for _, drill in x] for x in items]
     return p.drop(columns=['tag_rates'], errors='ignore')[COLUMNS]
 
 
@@ -625,6 +638,16 @@ def shares(mac: pd.DataFrame) -> dict[str, pd.Series]:
 def concentration(t: pd.DataFrame, base: dict[str, pd.Series], of: str = 'all Mac tickets') -> list[str]:
     """Lines naming a site or assignment group that holds far more of t's tickets than of the tickets base
     counts (shares() of them, named by `of`)."""
+    return [text for text, _ in concentration_items(t, base, of)]
+
+
+# The explorer drill key for each concentration field.
+CONCENTRATION_DRILLS = {'Location': 'site', 'Assignment Group': 'agroup'}
+
+
+def concentration_items(t: pd.DataFrame, base: dict[str, pd.Series],
+                        of: str = 'all Mac tickets') -> list[tuple[str, dict]]:
+    """concentration()'s lines, each with the explorer drill that opens the site's or group's tickets."""
     out = []
     for col, where in CONCENTRATION_FIELDS.items():
         if col not in t or col not in base or t.empty:
@@ -636,8 +659,8 @@ def concentration(t: pd.DataFrame, base: dict[str, pd.Series], of: str = 'all Ma
         share, base_share = n / len(t), float(base[col].get(v, 0.0))
         if n >= CONCENTRATION_MIN_TICKETS and share >= CONCENTRATION_SHARE and base_share and \
                 share >= CONCENTRATION_LIFT * base_share:
-            out.append(f'Concentrated {where}: {v} has {n:,} of its tickets ({pct(share)}), against '
-                       f'{pct(base_share)} of {of}')
+            out.append((f'Concentrated {where}: {v} has {n:,} of its tickets ({pct(share)}), against '
+                        f'{pct(base_share)} of {of}', {CONCENTRATION_DRILLS[col]: v}))
     return out
 
 
@@ -676,18 +699,26 @@ def evidence(r: dict, t: pd.DataFrame, ra: pd.DataFrame, expected: dict, base: d
     tags its notes lack (tags.yaml expected_tags) and a site or group holding most of it (concentration). Each is
     left out when there is nothing to say. t is the problem's tickets, ra repeat_assets and base shares() of all
     Mac tickets."""
+    return [text for text, _ in evidence_items(r, t, ra, expected, base)]
+
+
+def evidence_items(r: dict, t: pd.DataFrame, ra: pd.DataFrame, expected: dict, base: dict) -> list[tuple[str, dict]]:
+    """evidence()'s lines, each with the explorer drill keys that open the tickets it counts, on top of the
+    item's theme, sub-theme and Mac platform. A line on several missing tags opens those lacking the most missed."""
     out = []
     sub = r['subtheme'] or M.WHOLE_THEME
     hit = ra[(ra['theme'] == r['theme']) & (ra['subtheme'] == sub)]
     if len(hit) and hit.iloc[0]['assets_2plus']:
         w = hit.iloc[0]
-        out.append(f'Repeat assets: {_n(int(w["assets_2plus"]), "asset")} had 2 or more of its tickets '
-                   f'({_n(int(w["repeat_tickets"]), "ticket")}), {int(w["assets_3plus"]):,} had 3 or more')
+        out.append((f'Repeat assets: {_n(int(w["assets_2plus"]), "asset")} had 2 or more of its tickets '
+                    f'({_n(int(w["repeat_tickets"]), "ticket")}), {int(w["assets_3plus"]):,} had 3 or more',
+                    {'repeat': 2}))
     tags = expected.get(r['theme'])
     if tags:
         gaps = M.expected_gaps(t, {r['theme']: tags})
-        miss = [f'{g["tag"].replace("_", " ")} in {pct(g["missing_share"])}' for g in gaps.to_dict('records')
-                if g['missing']]
-        if miss:
-            out.append('Notes lack an expected tag: ' + ', '.join(miss) + ' of its tickets')
-    return out + concentration(t, base)
+        missed = [g for g in gaps.to_dict('records') if g['missing']]
+        if missed:
+            miss = [f'{g["tag"].replace("_", " ")} in {pct(g["missing_share"])}' for g in missed]
+            top = max(missed, key=lambda g: g['missing'])['tag']
+            out.append(('Notes lack an expected tag: ' + ', '.join(miss) + ' of its tickets', {'lacks': top}))
+    return out + concentration_items(t, base)

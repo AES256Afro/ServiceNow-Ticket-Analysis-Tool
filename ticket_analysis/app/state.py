@@ -34,7 +34,7 @@ LAST_FILES = 'last_files.pkl'
 # The set LAST_FILES held before the last load replaced it, so a click on the wrong load button can be undone.
 PREVIOUS_FILES = 'previous_files.pkl'
 # Built from the loaded data, so stale once new data arrives (rt_ are Rule tuning's kept previews).
-DERIVED_KEYS = ('drill', 'xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_preview')
+DERIVED_KEYS = ('xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_preview')
 
 
 def rules_dir() -> Path:
@@ -92,8 +92,10 @@ def apply_view(view: dict, everything: bool = True) -> tuple[list[str], list[str
                  for c, v in view['filters'].items() if any(x not in missing for x in map(str, v))]
     days = view.get('window_days')
     if view.get('window_preset') in KEPT_PRESETS:
-        set_window_preset(df, view['window_preset'])
-        said.append(f'window: {WINDOWS[view["window_preset"]].lower()}')
+        if set_window_preset(df, view['window_preset']):
+            said.append(f'window: {WINDOWS[view["window_preset"]].lower()}')
+        else:
+            said.append('the default window, as these files cover no full calendar month')
     elif isinstance(days, int) and days > 0 and days != DEFAULT_WINDOW_DAYS:
         set_window_days(df, days)
         said.append(f'window of {days} days ending on the last day of data')
@@ -125,10 +127,13 @@ def kept_preset(df: pd.DataFrame | None, win) -> str | None:
     return p if p in KEPT_PRESETS else None
 
 
-def set_window_preset(df: pd.DataFrame, preset: str) -> None:
+def set_window_preset(df: pd.DataFrame, preset: str) -> bool:
+    """Set the last full month or all data; False, and the default window, when the data covers no whole month."""
     lo, hi = df['Created'].min().date(), df['Created'].max().date()
-    st.session_state['window'] = M.last_full_month(lo, hi) if preset == 'month' else (lo, hi)
+    win = M.last_full_month(lo, hi) if preset == 'month' else (lo, hi)
+    st.session_state['window'] = win or default_window(df)
     st.session_state.pop('window_input', None)
+    return win is not None
 
 
 def set_window_days(df: pd.DataFrame, days: int) -> None:
@@ -236,15 +241,16 @@ def default_window(df: pd.DataFrame) -> tuple:
     return max(df['Created'].min().date(), end - pd.Timedelta(days=DEFAULT_WINDOW_DAYS - 1)), end
 
 
-def remember_files(files: list[tuple[str, bytes]], rep=None) -> None:
+def remember_files(files: list[tuple[str, bytes]], rep=None, view_before: dict | None = None) -> None:
     """Keep the last loaded files in the project cache, so a browser refresh does not mean re-uploading. rep, the
-    load report, adds what the Reopen button says about them: every ServiceNow export is called incident.xlsx."""
+    load report, adds what the Reopen button says about them: every ServiceNow export is called incident.xlsx.
+    view_before, the filters and window the replaced files had, goes with them for Go back."""
     about = {} if rep is None else {'rows': rep.rows, 'first': rep.date_min.date(), 'last': rep.date_max.date(),
                                     'loaded': dt.date.today()}
     try:
-        old = last_files()
-        if old and [EX.sha256(b) for _, b in old] != [EX.sha256(b) for _, b in files]:
-            os.replace(CACHE_DIR / LAST_FILES, CACHE_DIR / PREVIOUS_FILES)
+        old = last_load()
+        if old and [EX.sha256(b) for _, b in old['files']] != [EX.sha256(b) for _, b in files]:
+            _write_private(CACHE_DIR / PREVIOUS_FILES, {**old, **({'view': view_before} if view_before else {})})
         _write_private(CACHE_DIR / LAST_FILES, {'files': files, **about})
     except OSError:
         pass  # only a convenience; the loaded data is already in the session
@@ -361,8 +367,9 @@ def set_data(df, info, rep, files) -> None:
     extends = bool(old) and len(hashes) > len(old) and hashes[:len(old)] == old and win
     # A window of the default length follows the data; a length of its own (90 days, say) carries over, and so
     # does the last full month or all data, as itself.
-    preset = kept_preset(old_df, win)
-    days = (win[1] - win[0]).days + 1 if win and old_df is not None and win != default_window(old_df) else None
+    own = bool(win) and old_df is not None and win != default_window(old_df)
+    quick = window_preset(old_df, win) if own else None
+    days = (win[1] - win[0]).days + 1 if own else None
     st.session_state['data'] = df
     st.session_state['info'] = info
     st.session_state['report'] = rep
@@ -370,20 +377,33 @@ def set_data(df, info, rep, files) -> None:
     # Hashed once per load: example_rules() compares them with the bundled export on every run.
     st.session_state['file_hashes'] = hashes
     if extends:
-        # Dates picked by hand still fall inside the loaded data, so they stay.
-        if preset:
-            set_window_preset(df, preset)
+        # Dates picked by hand still fall inside the loaded data, so they stay; a quick length follows the new last
+        # day, as its name says.
+        if quick in KEPT_PRESETS:
+            set_window_preset(df, quick)
+        elif quick and quick.isdigit():
+            set_window_days(df, int(quick))
         elif not days:
             st.session_state['window'] = default_window(df)
             st.session_state.pop('window_input', None)
     elif not same:
         reset_filters()
-        if preset:
-            set_window_preset(df, preset)
+        if quick in KEPT_PRESETS:
+            set_window_preset(df, quick)
         elif days:
             set_window_days(df, days)
+    if not same:
+        # Row labels and marks belong to the files they were made on: the explorer would open another file's
+        # ticket under the same label, and Spot-check would count and write the old files' marks as these.
+        for k in ('ex_table', 'ex_table_value', 'spot_marks', 'drill'):
+            st.session_state.pop(k, None)
+        if not extends:
+            for k in EXPLORER_KEYS:
+                st.session_state.pop(k, None)
+                st.session_state.pop(f'{k}_value', None)
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
-    # and the Export screen's signature cannot see a change inside the rules.
+    # and the Export screen's signature cannot see a change inside the rules. A drill stays on a reload of the
+    # same files (a rules save): the explorer names what it narrows to.
     for k in DERIVED_KEYS:
         st.session_state.pop(k, None)
 
@@ -414,7 +434,7 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_res
 # ri_after_value (Focus and the export), focus_by, focus_top and focus_cmp (the export).
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'ri_rank_row', 'rd_plat_value',
              'rd_pair_value', 'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_from', 'td_freq_value',
-             'spot_seed_value', 'spot_theme_value', 'spot_marks', 'ex_q_value', 'ex_theme_value', 'ex_sub_value',
+             'spot_seed_value', 'spot_theme_value', 'spot_from', 'spot_marks', 'ex_q_value', 'ex_theme_value', 'ex_sub_value',
              'ex_basis_value', 'ex_tag_value', 'ex_low_value', 'ex_table_value')
 
 
@@ -578,11 +598,15 @@ def sidebar_filters(df: pd.DataFrame) -> None:
         st.session_state['window'] = tuple(picked)
     # Set from the window on every run (the second way above VIEW_KEYS), after the dates below are read, so dates
     # picked there show as custom at once.
-    st.session_state['window_pick'] = window_preset(df, st.session_state.get('window', (lo, hi)))
-    slot.selectbox('Window', list(WINDOWS), format_func=WINDOWS.get, key='window_pick', on_change=_set_preset,
+    pick = st.session_state['window_pick'] = window_preset(df, st.session_state.get('window', (lo, hi)))
+    # Custom dates is what the box reads when dates are picked below, not a choice: picked, it changed nothing and
+    # the box went back to the length the dates still had. The last full month is left out when there is none.
+    shown = [k for k in WINDOWS if (k != 'custom' or pick == 'custom')
+             and (k != 'month' or M.last_full_month(lo, hi) is not None)]
+    slot.selectbox('Window', shown, format_func=WINDOWS.get, key='window_pick', on_change=_set_preset,
                    args=(df,), help='Each number of days ends on the last day of the loaded data; Last full '
-                                    'calendar month is the last month the data covers to its end. Custom dates: pick '
-                                    'them below.')
+                                    'calendar month is the last month the data covers from its first day to its '
+                                    'last. To set other dates, pick them below.')
     for col, label in FILTER_FIELDS:
         _filter_widget(label, sorted(df[col].unique().tolist()), col,
                        show=(lambda v: L.PLATFORMS.get(v, v)) if col == 'platform' else None)

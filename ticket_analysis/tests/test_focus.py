@@ -753,6 +753,24 @@ def test_a_report_keeps_its_list_so_a_month_without_the_earlier_export_can_still
         f', counted with rules {package_rules.version}, not mine')
 
 
+def test_a_short_comparison_never_finds_this_windows_own_kept_list(analyzed, package_rules):
+    out, info = analyzed
+    entry = ExportContext.build(out, info, package_rules, '2031-11-01', '2031-11-30').kept_entry()
+    nov_s, nov_e = dt.date(2031, 11, 1), dt.date(2031, 11, 30)
+    # The list of this very window, 7 days off the one asked for, is not the list 7 days earlier.
+    assert F.from_kept([entry], 'theme', nov_s, nov_e, 7, [], package_rules.version)[0] is None
+    assert F.from_kept([entry], 'theme', nov_s + dt.timedelta(days=7), nov_e + dt.timedelta(days=7), 7, [],
+                       package_rules.version)[0] is not None
+    assert F.kept_slack(7) == 3 and F.kept_slack(30) == F.KEPT_SLACK
+    # An item missing from a kept list is not called new: the list stops at KEPT_ROWS and may use other rules.
+    before = pd.DataFrame(entry['rows']).iloc[1:]
+    listed = pd.DataFrame(entry['rows']).head(3)
+    lines, _ = F.compare(listed, listed, before, 30, kept=True)
+    first = (listed.iloc[0]['theme'], listed.iloc[0]['subtheme'])
+    assert lines[first].startswith('Not in the list kept from 30 days earlier, which holds the first 100')
+    assert F.compare(listed, listed, before, 30)[0][first].startswith('New: fewer than')
+
+
 def test_kept_lists_replace_a_rebuilt_one_and_stay_few(analyzed, package_rules):
     entry = ExportContext.build(*analyzed, package_rules, '2031-11-01', '2031-11-30').kept_entry()
     lists = F.keep_list(F.keep_list([], entry), {**entry, 'built': 'later'})

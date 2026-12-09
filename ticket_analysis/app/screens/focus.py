@@ -86,7 +86,7 @@ def render():
             st.info(when + ' Or build the findings report on Export each month: its list is kept for this '
                            'comparison.')
         else:
-            changes, left = F.compare(shown, p, before, days)
+            changes, left = F.compare(shown, p, before, days, kept=bool(kept))
             st.caption(f'Compared with the list {days} days earlier' + (
                 f'. The loaded files do not reach back that far, so this is the list {state.md(kept)}.' if kept else
                 f', ranked on {when} from the loaded tickets with the same filters and rules.'))
@@ -156,6 +156,7 @@ def _spot_check(theme: str) -> None:
     """Open Rule tuning's Spot-check with its sample drawn from this theme."""
     from . import rule_tuning
     st.session_state['spot_theme_value'] = theme
+    st.session_state['spot_from'] = (st.session_state.get('page'), theme)
     st.session_state['rt_tab_value'] = rule_tuning.TABS[3]
     st.switch_page(st.session_state['pages']['rules'])
 
@@ -173,8 +174,16 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
         if change:
             st.markdown(':material/history: ' + state.md(change))
         st.markdown(state.md(r['why']) + '.')
-        for x in r['evidence']:
-            st.markdown(state.md(x) + '.')
+        for i, (x, extra) in enumerate(zip(r['evidence'], r.get('evidence_open') or [{}] * len(r['evidence']))):
+            if not extra:
+                st.markdown(state.md(x) + '.')
+                continue
+            line = st.container(horizontal=True, vertical_alignment='center', gap='small')
+            line.markdown(state.md(x) + '.', width='content')
+            # The figure's own tickets: the explorer drill adds the platform, as Focus counts Mac tickets only.
+            if line.button('Open', key=f'fo_ev_{r["rank"]}_{i}', type='tertiary', icon=':material/open_in_new:',
+                           help='Opens the tickets this line counts in the explorer.'):
+                state.drill(theme=r['theme'], subtheme=r['subtheme'] or None, platform='macOS', **extra)
         if spot:
             st.markdown(state.md(spot) + '.', help=F.SPOT_NOTE + '.')
         if r['drivers']:
@@ -207,15 +216,19 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
 def _log_form(r: dict, owner: str = '') -> None:
     """Record what was done about an item, so later runs can say whether its tickets fell. owner: the last one
     logged, as one team usually logs them all."""
-    with st.form(f'fo_act_{r["rank"]}', border=False, clear_on_submit=True):
+    # Not clear_on_submit: a refused entry (no title, say) would come back empty. A new key empties it after a save.
+    k = f'fo_act_{r["rank"]}_{st.session_state.get("fo_act_gen", 0)}'
+    with st.form(k, border=False):
         st.caption(f'Logged for {state.md(F.item(r))}, in local/actions.yaml on this machine. Titles, owners and '
                    'notes go into the findings report and the workbook.')
-        title = st.text_input('What was done', placeholder='Self Service item linked from the FileVault notice')
+        title = st.text_input('What was done', placeholder='Self Service item linked from the FileVault notice',
+                              key=f'{k}_title')
         c = st.columns(2)
-        when = c[0].date_input('Live on (or planned for)', value=dt.date.today(), format='YYYY-MM-DD')
-        status = c[1].selectbox('Status', A.STATUSES, index=0)
-        owner = st.text_input('Owner (team)', value=owner, placeholder='Mac engineering')
-        note = st.text_area('Note', height=68)
+        when = c[0].date_input('Live on (or planned for)', value=dt.date.today(), format='YYYY-MM-DD',
+                               key=f'{k}_date')
+        status = c[1].selectbox('Status', A.STATUSES, index=0, key=f'{k}_status')
+        owner = st.text_input('Owner (team)', value=owner, placeholder='Mac engineering', key=f'{k}_owner')
+        note = st.text_area('Note', height=68, key=f'{k}_note')
         if st.form_submit_button('Log action', type='primary'):
             entry = {'title': title, 'theme': r['theme'], 'subtheme': r['subtheme'] or '', 'date': when,
                      'status': status, 'owner': owner, 'note': note}
@@ -226,6 +239,7 @@ def _log_form(r: dict, owner: str = '') -> None:
                 return
             st.session_state['fo_action_flash'] = (f'Action logged for {F.item(r)}. Its effect is measured once its '
                                                    'status is done and enough days of tickets follow its go-live.')
+            st.session_state['fo_act_gen'] = st.session_state.get('fo_act_gen', 0) + 1
             st.rerun()
 
 
@@ -249,6 +263,13 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
                            'action': st.column_config.TextColumn('Action', required=True),
                            'id': st.column_config.NumberColumn('ID'), 'target': 'Target', 'owner': 'Owner',
                            'note': 'Note', 'effect': 'Effect'})
+        # The tickets an action targets, to read what its effect counts.
+        pick = st.container(horizontal=True, vertical_alignment='bottom')
+        which = pick.selectbox('Open the tickets an action targets', range(len(logged)), key='fo_act_target',
+                               format_func=lambda i: f'{t["id"].iloc[i]}. {logged[i]["title"]} ({t["target"].iloc[i]})')
+        if pick.button('Open its tickets', key='fo_act_open', icon=':material/open_in_new:') and which is not None:
+            a = logged[which]
+            state.drill(theme=a['theme'], subtheme=a['subtheme'] or None, platform='macOS')
         cols = ['action', 'status', 'owner', 'live', 'note']
         # Matched by ID, not position: a deleted row moves every later one up.
         by_id = dict(zip(t['id'], logged))

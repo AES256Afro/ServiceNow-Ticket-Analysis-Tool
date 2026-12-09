@@ -153,26 +153,39 @@ def render():
                                 'application/zip', help='Findings report, snapshot and methodology note: '
                                                         'aggregates only, no asset IDs or ticket text.')
             with row.popover('Save to a folder', icon=':material/folder:'):
-                _save_form({names[k]: body for k, body in every_file.items()}, e)
+                _save_form(every_file, names, e)
         elif failed:
             st.caption(f'Not built: {" and ".join(failed)}; the reason is in its card below. The two .zip '
                        'downloads and Save to a folder need all of them.')
 
 
-def _save_form(files: dict[str, str | bytes], end) -> None:
-    """Write the four files into <reports folder>/<YYYY-MM of the window end>, so the month is filed in one step."""
+def _save_form(files: dict[str, str | bytes], names: dict, end) -> None:
+    """Write the built files into <reports folder>/<YYYY-MM of the window end>, so the month is filed in one step."""
     typed = st.text_input('Reports folder', value=str(reports_dir()), key='ex_reports_dir',
                           help='Kept for next time. The files go into a folder named for the month the analysis '
                                'window ends in.')
-    dest = settings.folder(typed) / f'{end:%Y-%m}'
-    st.caption(f'Into {state.md(str(dest))}. Files of the same name there are replaced.')
-    if st.button('Save the four files there', key='ex_save'):
+    root = settings.folder(typed)
+    # A blank box gave the folder the app was started from, and so did a relative path, which is kept as typed
+    # and would point elsewhere next time.
+    bad = ('Type a folder.' if not str(typed).strip().strip('"\'').strip() else
+           'Type the whole path, starting with / or ~ (or a drive letter): a path without one is read from the folder '
+           'the app was started in.' if not root.is_absolute() else '')
+    book = st.checkbox('Include the workbook', value=True, key='ex_save_book',
+                       help='The workbook lists asset IDs. Leave it out for a folder people outside the team can '
+                            'read: the other three hold aggregates only.')
+    keep = {names[k]: body for k, body in files.items() if book or k in SHARED}
+    dest = root / f'{end:%Y-%m}'
+    if bad:
+        st.caption(bad)
+    else:
+        st.caption(f'Into {state.md(str(dest))}. Files of the same name there are replaced.')
+    if st.button(f'Save the {"four" if len(keep) == 4 else "three"} files there', key='ex_save', disabled=bool(bad)):
         try:
-            wrote = write_files(dest, files, state.rules_dir())
+            wrote = write_files(dest, keep, state.rules_dir())
         except OSError as err:
             st.error(f'Not saved: {err}')
         else:
-            settings.update(reports_dir=str(settings.folder(typed)))
+            settings.update(reports_dir=str(root))
             st.success(f'Wrote {len(wrote)} files to {dest}.')
 
 

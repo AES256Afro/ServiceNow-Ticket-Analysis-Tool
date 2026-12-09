@@ -287,13 +287,14 @@ class ExportContext:
         args = dict(ranges=self.data_range, baseline_days=self.baseline_days, window_days=self.window_days,
                     by=self.focus_by)
         before, when = F.earlier(self.full, self.rules, self.start, self.end, self.compare_days, **args)
+        kept = ''
         if before is None:
             before, kept = F.from_kept(self.kept_lists, self.focus_by, self.start, self.end, self.compare_days,
                                        self.filters, self.rules.version)
             if before is None:
                 return when, {}, []
             when = kept
-        return (when, *F.compare(self.focus(), self.ranked, before, self.compare_days))
+        return (when, *F.compare(self.focus(), self.ranked, before, self.compare_days, kept=bool(kept)))
 
     @cached_property
     def ranked(self) -> pd.DataFrame:

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: usability sweep 3
+Current category / sweep: stage 3: visual sweep 3 (reviewer running)
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -265,6 +265,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | new features | 2 | 7 | 7 | 0 | no |
 | 3 | optimization | 2 | 4 | 3 | 0 | no |
 | 3 | readability | 3 | 25 | 25 | 0 | no |
+| 3 | usability | 3 | 16 | 16 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1954,6 +1955,25 @@ Reviewer read the text added since readability sweep 2 (cdf007e: new features 1 
 - Workbook (25): the new sheets show tags with spaces (Expected tags, Documentation gaps most_missed), the methodology defines the Documentation gaps columns, and the app labels read "Assets with 2+ tickets", "Share lacking that tag". The workbook's other headers stay column keys, as before this range.
 - Tests: the last full month kept by name (app next session and CLI, against a 30-day count), the CLI tag filter as shown and the warning's field name, the methodology spot-check line from app and CLI, the concentration base, the Expected tags sheet and Documentation gaps tag names (each fails on the old code); wording assertions updated in test_focus, test_settings, test_app, test_charts and test_repeats_and_evidence.
 - Status: 1,393 tests pass (the full run had 8 failures: 5 tests updated after it started, 3 wording pins; all 8 updated and pass), check passes, lint clean.
+
+### S3 usability #3
+Reviewer used every screen at 800 px and 1280 px on the synthetic export and a second export, following a monthly run: load, Focus, a drill, Spot-check, a log entry, export, a second month's files. 16 findings, six confirmed by runs; all fixed.
+- Focus comparison with a kept list (1): Compare 7 days matched this window's own kept list, 7 days off with a 7-day slack. The slack is now at most half the comparison (3 days for 7). An item missing from a kept list reads "Not in the list kept from N days earlier, which holds the first 100 items ranked with the rules of its day", not "New", in the app and the exports.
+- Last full calendar month (2): data from 1 to 28 November gave "1 November to 31 October", and data starting mid-month gave a part month. It is now a month the data covers from its first day to its last, or none: the Window box leaves it out, a saved view says it used the default window, and the CLI warns and uses all loaded data.
+- Go back to the files loaded before (3): it reloaded the files with the filters reset. The filters and window the replaced files had are kept with them and set again, with a line naming them and any value the files lack; it is offered only in the session that replaced the files, and once used the mistaken set is not offered back.
+- Other files (4, 5): the explorer kept its open ticket (a row label, so another file's ticket opened), its own filters and a drill, and Spot-check kept the session's marks, which counted and saved the old files' marks as the new ones. A load of other files drops them; added files keep the explorer filters; a reload of the same files (rules save, rules folder) keeps the drill, which the explorer names (14).
+- Spot-check from a Focus card (6): the screen showed only "Spot-check accuracy" for the sample on screen. It now shows "This sample" and, for one theme, "This theme, every sample" counted as the card counts it, with Back to Focus.
+- Pasted ticket numbers (7): numbers outside the window or filters were called missing. The caption names them apart from numbers not loaded at all, and "Open all of them across all loaded tickets" opens the whole list.
+- Window box (8, 9): the 30 to 365 day lengths now follow added files to their new last day, as the month and all data did; Custom dates is offered only when dates were picked by hand (picked from the box it changed nothing and snapped back).
+- Log an action (10): a refused entry (no title) emptied the form. It keeps what was typed and empties after a save.
+- Figures that open their tickets (11, 12): each Focus evidence line (repeat assets, the expected tag lacked most, the site or assignment group) has Open, with the explorer counting exactly the line's figure (new drill keys site, agroup); an action's target tickets open from Actions logged; Theme detail gives the theme's documentation gap with Open them (drill doc_gap, the same tickets the Overview table counts).
+- Save to a folder (13): a blank or relative folder is refused before writing (it was read from the folder the app started in); Include the workbook can be unticked to save the three files without asset IDs.
+- Expected tags (15): the caption says a row opens the tickets lacking that tag.
+- Evidence snippets (16): a row opened a one-ticket list. It opens the theme's tickets with that tag, the clicked ticket open (drill flag open).
+- README: the Load data table row was split over two lines since an earlier sweep, which broke the screen table; joined. Rows for Load data, Focus, Theme detail, explorer and Export, and the Window paragraph, describe the above.
+- Tests: the comparison slack and kept wording, a month the data covers whole, the Window options, quick lengths following added files and picked dates kept, Go back with its filters and window and offered once, other files dropping the open ticket, marks and drill while a rules reload keeps it, the theme spot-check figure, numbers outside the window, the form kept on a refused entry and reset after a save, each evidence drill against its line's count, the evidence Open button, the action target drill, the snippet row and documentation gap drills, the folder checks and the save without the workbook.
+- Checks: 13 of the 15 new or changed tests fail on the old code; the other two guard what already worked (dates picked by hand kept when files are added; the replace case of the added-files test).
+- Status: 1,399 tests pass (127 s), lint clean, rules check passes.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

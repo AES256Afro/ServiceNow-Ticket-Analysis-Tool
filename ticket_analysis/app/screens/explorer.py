@@ -9,6 +9,7 @@ import streamlit as st
 
 from ... import example_notice as EX
 from ... import labels as L
+from ...pipeline import metrics as M
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
 from ...pipeline.run import tag_evidence
 from .. import state
@@ -29,16 +30,18 @@ SHOW = ['Number', 'Short description', 'Created', 'platform', 'theme', 'subtheme
 def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     """Narrow df to a drill from another screen.
 
-    Keys: theme, subtheme, platform, asset, number (exact match); numbers (any of these); group (a theme of that
+    Keys: theme, subtheme, platform, asset, number, site (Location), agroup (Assignment Group) (exact match);
+    numbers (any of these); group (a theme of that
     theme group); tag (ticket carries it); lacks (ticket does not carry it); week (week start); start and end
-    (Created dates, end inclusive); business_days (weekdays only); repeat (the asset has at least this many of the
-    tickets left by the rest). all_loaded is read by _drill_scope, not here.
+    (Created dates, end inclusive); business_days (weekdays only); doc_gap (a documentation gap: no usable close
+    note, or lacking a tag its theme expects); repeat (the asset has at least this many of the tickets left by the
+    rest). all_loaded is read by _drill_scope and open by render, not here.
     """
     out = df
     if drill.get('numbers'):
         out = out[out['Number'].isin(drill['numbers'])]
     for key, col in (('theme', 'theme'), ('subtheme', 'subtheme'), ('platform', 'platform'), ('asset', 'asset_id'),
-                     ('number', 'Number')):
+                     ('number', 'Number'), ('site', 'Location'), ('agroup', 'Assignment Group')):
         if drill.get(key):
             out = out[out[col] == drill[key]]
     if drill.get('group'):
@@ -55,6 +58,8 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
         out = out[out['Created'] < pd.Timestamp(drill['end']) + pd.Timedelta(days=1)]
     if drill.get('business_days'):
         out = out[out['Created'].dt.day_of_week < 5]
+    if drill.get('doc_gap'):
+        out = out[M.doc_gap_mask(out, state.current_rules().expected_tags)]
     if drill.get('repeat'):
         # Last, so the count is of the tickets every other key leaves, as Theme detail counts them.
         known = out['asset_id'] != ''
@@ -82,7 +87,8 @@ def _kept(key: str, default, opts=None) -> dict:
     return {'key': key, 'on_change': state.copy_back, 'args': (f'{key}_value', key)}
 
 
-FLAGS = ('all_loaded', 'business_days')
+# Keys that change how a drill is shown, not which tickets it holds. open: the ticket number to open in the list.
+FLAGS = ('all_loaded', 'business_days', 'open')
 
 
 def _drill_scope(drill: dict) -> tuple[pd.DataFrame, str]:
@@ -100,7 +106,8 @@ def _drill_scope(drill: dict) -> tuple[pd.DataFrame, str]:
 
 DRILL_NAMES = {'theme': 'Theme', 'subtheme': 'Sub-theme', 'group': 'Theme group', 'tag': 'Tag', 'platform': 'Platform',
                'asset': 'Asset', 'number': 'Ticket', 'numbers': 'Tickets', 'week': 'Week of', 'lacks': 'Lacks tag',
-               'repeat': 'Repeat assets'}
+               'repeat': 'Repeat assets', 'site': 'Site', 'agroup': 'Assignment group',
+               'doc_gap': 'Documentation gap'}
 # A ticket number as ServiceNow writes it (INC0012345, RITM0001234).
 NUMBER = re.compile(r'[A-Za-z]+\d+')
 # The copyable number list stops here: a longer one is slow to draw on every rerun and too long to paste anywhere.
@@ -127,7 +134,8 @@ def drill_text(drill: dict) -> str:
     """What a drill narrows to, in words: "Theme: Backup; Tag: self service fix; created 2031-02-11 to
     2031-02-20, weekdays only"."""
     show = {'tag': L.tag_name, 'lacks': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v),
-            'numbers': ', '.join, 'repeat': lambda v: f'assets with {v} or more of these tickets'}
+            'numbers': ', '.join, 'repeat': lambda v: f'assets with {v} or more of these tickets',
+            'doc_gap': lambda v: 'no usable close note, or lacking a tag its theme expects'}
     parts = [f'{DRILL_NAMES.get(k, k)}: {show.get(k, str)(v)}' for k, v in drill.items()
              if k not in FLAGS + ('start', 'end')]
     if drill.get('start'):
@@ -207,9 +215,19 @@ def render():
     head.button('Clear explorer filters', on_click=_clear_own_filters,
               disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
     if numbers:
-        st.caption(f'{len(set(n.upper() for n in numbers)) - len(not_found)} of {len(set(n.upper() for n in numbers))} '
-                   'ticket numbers found' + (f'; not in these tickets: {state.md(", ".join(not_found))}'
-                                              if not_found else '') + '.')
+        # A pasted list often names tickets outside the window: say which are loaded elsewhere and open them.
+        everywhere = state.require_data()['Number'].str.upper()
+        elsewhere = [n for n in not_found if n in set(everywhere)]
+        absent = [n for n in not_found if n not in elsewhere]
+        row = st.container(horizontal=True, vertical_alignment='center')
+        row.caption(f'{len(set(n.upper() for n in numbers)) - len(not_found)} of {len(set(n.upper() for n in numbers))} '
+                    'ticket numbers found'
+                    + (f'; outside the window, sidebar filters or the filters here: {state.md(", ".join(elsewhere))}'
+                       if elsewhere else '')
+                    + (f'; not in the loaded files: {state.md(", ".join(absent))}' if absent else '') + '.')
+        if elsewhere and row.button('Open all of them across all loaded tickets', key='ex_numbers_all'):
+            want = {n.upper() for n in numbers}
+            state.drill(numbers=[n for n in state.require_data()['Number'] if n.upper() in want], all_loaded=True)
     with st.expander(f'Ticket numbers ({len(df):,}), to copy'):
         listed = [n for n in df['Number'].head(NUMBERS_SHOWN) if n]
         st.code(', '.join(listed) or '(none)', language=None, wrap_lines=True)
@@ -231,8 +249,13 @@ def render():
     # it and a filter change never shows whichever ticket now sits at the old row position. The table key
     # follows the filters and Previous/Next, so its own selection never carries an old position over.
     if fresh and drill.get('number') and len(df) == 1:
-        # A click on one ticket elsewhere (an evidence row) means to read it.
+        # A click on one ticket elsewhere means to read it.
         st.session_state['ex_table_value'] = df.index[0]
+    elif fresh and drill.get('open'):
+        # An evidence row: its tag's tickets, with the one whose snippet was clicked open.
+        hit = df.index[df['Number'] == drill['open']]
+        if len(hit):
+            st.session_state['ex_table_value'] = hit[0]
     pick = st.session_state.get('ex_table_value')
     pos = df.index.get_loc(pick) if pick in df.index else None
     sig = repr((drill, q, themes, subs, basis, tags, low, state.filter_values(), st.session_state.get('window')))

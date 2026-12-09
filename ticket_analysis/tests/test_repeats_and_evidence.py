@@ -272,6 +272,47 @@ def test_a_site_holding_most_of_an_item_is_named_and_the_fleet_majority_is_not()
         'Concentrated at one site: Site C')
 
 
+def test_each_focus_evidence_line_opens_the_tickets_it_counts(analyzed, package_rules):
+    import re
+    from ticket_analysis.app.screens.explorer import apply_drill
+    out = M.add_repeat_flags(analyzed[0])
+    seen = set()
+    for by in ('theme', 'subtheme'):
+        ctx = ExportContext.build(out, analyzed[1], package_rules, focus_by=by, focus_top=40)
+        window = ctx.df
+        for r in ctx.focus().to_dict('records'):
+            assert len(r['evidence']) == len(r['evidence_open'])
+            for text, extra in zip(r['evidence'], r['evidence_open']):
+                got = apply_drill(window, {'theme': r['theme'], 'subtheme': r['subtheme'] or None,
+                                           'platform': 'macOS', **extra})
+                if text.startswith('Repeat assets'):
+                    # "(N tickets)" is the tickets on assets with 2 or more.
+                    assert len(got) == int(re.search(r'\(([\d,]+) tickets?\)', text)[1].replace(',', ''))
+                    seen.add('repeat')
+                elif text.startswith('Concentrated'):
+                    assert len(got) == int(re.search(r' has ([\d,]+) of its', text)[1].replace(',', ''))
+                    seen.add(next(iter(extra)))
+                elif text.startswith('Notes lack'):
+                    assert extra['lacks'].replace('_', ' ') in text and len(got) > 0
+                    seen.add('lacks')
+    assert {'repeat', 'lacks'} <= seen
+    # A site and a group are told apart in the drill.
+    mac = pd.concat([_sited(12, 'Site C', 'Desk'), _sited(8, 'Site A', 'Desk'),
+                     _sited(80, 'Site A', 'Desk', theme='Other', sub='b1')], ignore_index=True)
+    assert F.concentration_items(mac[mac['theme'] == 'Kit'], F.shares(mac))[0][1] == {'site': 'Site C'}
+
+
+def test_the_focus_card_opens_an_evidence_line():
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
+    at.run()
+    ev = [b for b in at.button if b.key and b.key.startswith('fo_ev_')]
+    assert ev
+    ev[0].click().run()
+    drill = at.session_state['drill']
+    assert drill['platform'] == 'macOS' and set(drill) & {'repeat', 'lacks', 'site', 'agroup'}
+
+
 def test_spot_check_marks_count_only_tickets_that_kept_their_theme(analyzed):
     out = analyzed[0]
     kw = out[out['theme_basis'].str.startswith('keyword')].head(4)
@@ -319,3 +360,8 @@ def test_the_findings_report_carries_a_spot_check_and_the_focus_card_opens_one(a
     assert not at.exception, [e.value for e in at.exception]
     assert at.selectbox(key='spot_theme').value == theme
     assert rank >= 1
+    # The figure the card will show is on the screen it opened.
+    next(b for b in at.button if b.label == 'Mark the unmarked ones right').click().run()
+    right, n = F.spot_results(at.session_state['data'], at.session_state['spot_marks'])[theme]
+    m = {x.label: x for x in at.metric}['This theme, every sample']
+    assert (m.value, m.delta) == (f'{right / n:.0%}', f'{right} of {n} marked right') and n > 0
