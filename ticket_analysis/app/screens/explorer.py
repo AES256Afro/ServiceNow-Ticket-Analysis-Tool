@@ -70,10 +70,27 @@ def render():
     df, note = _drill_scope(drill)
     if drill:
         shown = ', '.join(f'{k} = {v}' for k, v in drill.items() if k not in FLAGS)
-        st.info('Opened from another screen: ' + state.md(shown) + '.' + note)
-        if st.button('Clear this filter'):
+        pages = st.session_state.get('pages') or {}
+        origin = pages.get(st.session_state.get('drill_from'))
+        # A visit through the sidebar later on still applies the drill; it says so, or the narrower ticket count
+        # reads as all tickets.
+        if st.session_state.pop('drill_fresh', False):
+            st.session_state['drill_stale'] = False
+        elif st.session_state.get('page_changed'):
+            st.session_state['drill_stale'] = True
+        where = origin.title if origin else 'another screen'
+        if st.session_state.get('drill_stale'):
+            st.info(f'Still narrowed by an earlier click on {where}: ' + state.md(shown) + '.' + note
+                    + ' Clear this filter to see all tickets.')
+        else:
+            st.info(f'Opened from {where}: ' + state.md(shown) + '.' + note)
+        row = st.container(horizontal=True)
+        if row.button('Clear this filter'):
             st.session_state.pop('drill', None)
+            st.session_state.pop('drill_stale', None)
             st.rerun()
+        if origin:
+            row.page_link(origin, label=f'Back to {origin.title}', icon=':material/arrow_back:')
         df = apply_drill(df, drill)
 
     c = st.columns([2, 1, 1, 1])

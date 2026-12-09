@@ -63,11 +63,13 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
 | Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days (pick a pair to list its tickets), timeline for any asset. Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
 | Ticket explorer | Search and filter; shows platform, theme, sub-theme, basis, tags; full text of a selected row; CSV export scrubbed by default. |
-| Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, save as a new version. Spot-check mode for accuracy on real data. |
+| Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, and for a playbook edit which Focus items each new play shows on, then save as a new version or load an earlier one into the draft. Spot-check mode for accuracy on real data, over one sample or every sample marked. |
 | Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
 
 The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen except Rule
-tuning, whose previews and spot-checks use all loaded tickets.
+tuning, whose previews and spot-checks use all loaded tickets (its Focus suggestions preview ranks as Focus does,
+with the filters). Loading other files resets the filters and the window; Load data says so and can apply the
+same filters to the new files. Export file names carry the filter values.
 Release impact ignores the date window, because baselines reach back before it.
 
 ### Screenshots
@@ -145,7 +147,8 @@ low-information, growth, release excess or model lift) and a `suggest` text with
 file order. A theme is also tested through its three largest sub-themes, where a repeated fix is not diluted,
 and a suggestion drawn from one is led by its name. Validation refuses unknown themes, sub-themes, tags,
 conditions, fields and placeholders, so a misspelt name cannot make a play silently never fire. It also
-refuses a condition with an empty list of names and a `min_tag_rate` that is not above 0 and at most 1. Without
+refuses a condition with an empty list of names and a `min_tag_rate` that is not above 0 and at most 1, and
+offers the nearest name for a misspelt one. A YAML syntax error names the line and what to change there. Without
 `playbook.yaml` problems are ranked with no suggestions; Rule tuning's Raw YAML tab offers a starter file.
 Loading an earlier rules version that has no playbook into the draft keeps the current one.
 
@@ -208,8 +211,8 @@ what rules that do not fit the data look like.
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file in which any scrub pattern above
   matches, or that holds a loaded asset ID, and a test checks it against every free-text value in the export.
   The check covers release, theme and tag names too, so a four-part version in a release name
-  ("Jamf agent 10.4.2.1") reads as an IP address and blocks the snapshot; write it as "Jamf agent 10.4.2 build 1"
-  or similar. The findings report gets the same check. Both read the text as a reader sees it, with HTML entities
+  ("Jamf agent 10.4.2.1") reads as an IP address; write it as "Jamf agent 10.4.2 build 1" or similar. The rule
+  check refuses such a name when the rules are saved or loaded, so it never gets as far as an export. The findings report gets the same check. Both read the text as a reader sees it, with HTML entities
   and Markdown escapes undone, and also refuse the asset ID shape (two to four capitals, a dash, five or more
   digits: "ISO-27001"). Play text in `playbook.yaml` (suggest, keeps, guidance) goes into both documents, so the
   rule check refuses text either check would flag ("Password: never shared over chat"), loaded asset IDs aside,

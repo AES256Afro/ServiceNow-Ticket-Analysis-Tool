@@ -704,3 +704,38 @@ def test_history_lists_a_version_with_a_superscript_digit(tmp_path):
     for v in ('1²', 'example-10', 'example-9'):
         (tmp_path / 'history' / v).mkdir(parents=True)
     assert history_versions(tmp_path) == ['1²', 'example-9', 'example-10']
+
+
+@pytest.mark.parametrize('old, new, message', [
+    ('    suggest:', '   suggest:', "('suggest: >-'): the line is indented differently from the lines around it"),
+    ('    suggest:', '\tsuggest:', "('suggest: >-'): the line has a tab; YAML indents with spaces only"),
+])
+def test_yaml_mistakes_name_the_line_and_what_to_change(package_rules, old, new, message):
+    """The parser named the start of the enclosing block (line 29) before the line at fault."""
+    t = dict(package_rules.texts)
+    line = t['playbook'][:t['playbook'].index(old)].count('\n') + 1
+    t['playbook'] = t['playbook'].replace(old, new, 1)
+    with pytest.raises(RulesError, match=re.escape(f'playbook.yaml line {line} {message}')):
+        rules_from_texts(t)
+
+
+@pytest.mark.parametrize('name, old, new, message', [
+    ('releases', 'releases:\n', 'releases:\n  - {name: Profile 10.2.3.4 rollout, start: 2031-03-03, '
+     'rollout_business_days: 5}\n', "releases.yaml releases[0]: the release name 'Profile 10.2.3.4 rollout' would "
+     "stop the findings report and the snapshot: '10.2.3.4' reads as an IP address"),
+    ('tags', 'tags:\n', "tags:\n  ISO-27001: 'iso'\n", "the tag name 'ISO-27001' would stop the findings report"),
+])
+def test_names_the_export_check_would_refuse_are_refused_at_save(package_rules, name, old, new, message):
+    """A release named like this loaded, ranked and charted, and then stopped the findings report."""
+    t = dict(package_rules.texts)
+    t[name] = t[name].replace(old, new, 1)
+    with pytest.raises(RulesError, match=re.escape(message)):
+        rules_from_texts(t)
+
+
+def test_history_notes_give_the_date_and_note_of_each_version(tmp_path):
+    from ticket_analysis.pipeline.rules import history_notes
+    (tmp_path / 'changelog.yaml').write_text("- {version: v2, saved: '2031-01-02T10:00:00', note: 'Split\n  VPN'}\n")
+    assert history_notes(tmp_path) == {'v2': ('2031-01-02', 'Split VPN')}
+    (tmp_path / 'changelog.yaml').write_text('[unclosed')
+    assert history_notes(tmp_path) == {}

@@ -450,6 +450,35 @@ def export_hits(text: str) -> dict[str, list[str]]:
     return pii_in_text(text) | ({'asset_id': ids} if ids else {})
 
 
+# What each kind export_hits names reads as, for messages a user acts on.
+KIND_WORDS = {
+    'url_userinfo': 'a log-in in a URL', 'mount_userinfo': 'a log-in in a share path', 'url_query': 'a URL query',
+    'secret_param': 'a secret in a URL', 'recovery_key': 'a disk recovery key', 'password': 'a disclosed password',
+    'password_attr': 'a disclosed password', 'secret_label': 'a disclosed secret or key',
+    'bearer': 'an authorization token', 'cookie': 'a cookie', 'user_switch': 'an account name', 'jwt': 'a token',
+    'aws_key': 'an access key', 'cli_user': 'a log-in on a command line',
+    'cli_password': 'a password on a command line', 'user_path': 'a home-folder path',
+    'user_path_encoded': 'a home-folder path', 'account': 'an account name', 'mac_address': 'a MAC address',
+    'mac_labelled': 'a MAC address', 'ip': 'an IP address', 'serial': 'a serial number',
+    'email': 'an email address', 'ticket_number': 'a ticket number', 'phone': 'a phone number',
+    'asset_id': 'an asset ID',
+}
+# The usual rewording for text someone wrote on purpose (a rule name, a play), where the hit is a false one.
+FIXES = {
+    'ip': 'write a four-part version another way, such as 10.2.3 build 4',
+    'phone': 'write a count with a thousands separator, or group the digits another way',
+    'asset_id': 'write the dash as a space, such as ISO 27001',
+    'password': 'leave out the colon, "is" or dash after the label',
+    'secret_label': 'leave out the colon, "is" or dash after the label',
+}
+
+
+def describe(found: dict[str, list[str]], fixes: bool = True) -> str:
+    """export_hits in words: "'10.2.3.4' reads as an IP address (write a four-part version another way, ...)"."""
+    return '; '.join(f'{", ".join(map(repr, v))} reads as {KIND_WORDS.get(k, k)}'
+                     + (f' ({FIXES[k]})' if fixes and k in FIXES else '') for k, v in found.items())
+
+
 def pii_in_text(text: str) -> dict[str, list[str]]:
     # finditer, not findall: findall returns the capture group of patterns that have one, not the match.
     text = text.translate(_SPACES)

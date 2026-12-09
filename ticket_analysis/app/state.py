@@ -7,6 +7,7 @@ import pickle
 import shutil
 import stat
 import tempfile
+import datetime as dt
 import time
 from pathlib import Path
 
@@ -26,8 +27,8 @@ from ..pipeline.run import analyze
 DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
 LAST_FILES = 'last_files.pkl'
-# Built from the loaded data, so stale once new data arrives.
-DERIVED_KEYS = ('drill', 'xlsx', 'html', 'findings')
+# Built from the loaded data, so stale once new data arrives (rt_ are Rule tuning's kept previews).
+DERIVED_KEYS = ('drill', 'xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_preview')
 
 
 def rules_dir() -> Path:
@@ -113,10 +114,13 @@ def default_window(df: pd.DataFrame) -> tuple:
     return max(df['Created'].min().date(), end - pd.Timedelta(days=DEFAULT_WINDOW_DAYS - 1)), end
 
 
-def remember_files(files: list[tuple[str, bytes]]) -> None:
-    """Keep the last loaded files in the project cache, so a browser refresh does not mean re-uploading."""
+def remember_files(files: list[tuple[str, bytes]], rep=None) -> None:
+    """Keep the last loaded files in the project cache, so a browser refresh does not mean re-uploading. rep, the
+    load report, adds what the Reopen button says about them: every ServiceNow export is called incident.xlsx."""
+    about = {} if rep is None else {'rows': rep.rows, 'first': rep.date_min.date(), 'last': rep.date_max.date(),
+                                    'loaded': dt.date.today()}
     try:
-        _write_private(CACHE_DIR / LAST_FILES, files)
+        _write_private(CACHE_DIR / LAST_FILES, {'files': files, **about})
     except OSError:
         pass  # only a convenience; the loaded data is already in the session
 
@@ -138,14 +142,21 @@ def _write_private(path: Path, obj) -> None:
         raise
 
 
-def last_files() -> list[tuple[str, bytes]] | None:
+def last_load() -> dict | None:
+    """The last loaded files ('files') and, when kept with them, their rows, first and last day and load date."""
     path = CACHE_DIR / LAST_FILES
     if not path.exists():
         return None
     try:
-        return _read_private(path)
+        got = _read_private(path)
     except Exception:  # damaged like a cache entry above; the user just picks the files again
         return None
+    # A file kept before the description was added holds the list of files alone.
+    return {'files': got} if isinstance(got, list) else got if isinstance(got, dict) and got.get('files') else None
+
+
+def last_files() -> list[tuple[str, bytes]] | None:
+    return (last_load() or {}).get('files')
 
 
 def _read_private(path: Path):
@@ -205,7 +216,7 @@ def reanalyze() -> None:
         set_data(df, info, rep, files)
 
 
-DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window') + DERIVED_KEYS
+DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_reset_note') + DERIVED_KEYS
 # Streamlit drops the state of a widget that a run does not draw (a drill to the explorer, the Load data screen), so a
 # screen choice that should come back is copied into a key no widget uses. Two ways of doing it:
 # - Seed index= or value= from the copy and write the result back after the call (release_impact, repeat_devices'
@@ -281,6 +292,23 @@ def no_match(what: str = 'tickets', note: str = '', use_window: bool = True) -> 
     parts = active_filters() + ([f'Window: {win[0]} to {win[1]}'] if win else [])
     st.warning(f'No {what} match the current filters. {note}'.strip() + '\n\n' + '\n'.join(f'- {md(p)}' for p in parts))
     st.button('Reset filters', on_click=reset_filters, key='no_match_reset')
+
+
+def restore_filters(prev: dict[str, list]) -> list[str]:
+    """Set the filters in prev ({column: values}) again, with the values the loaded data has; returns the others."""
+    df = data()
+    missing = []
+    for col, values in prev.items():
+        opts = tags_in(df) if col == TAG_FILTER[0] else set(df[col].unique())
+        st.session_state[f'f_{col}'] = [v for v in values if v in opts]
+        missing += [str(v) for v in values if v not in opts]
+    return missing
+
+
+def filter_values() -> dict[str, list]:
+    """The sidebar filters that are set, as {column: values}."""
+    return {col: list(st.session_state[f'f_{col}']) for col, _ in FILTER_FIELDS + [TAG_FILTER]
+            if st.session_state.get(f'f_{col}')}
 
 
 def active_filters() -> list[str]:
@@ -363,6 +391,9 @@ def drill(**filters) -> None:
     st.session_state['drill'] = {k: v for k, v in filters.items() if v is not None}
     # Screens that preselect from a drill compare this, not the values: the same theme drilled twice is still new.
     st.session_state['drill_seq'] = st.session_state.get('drill_seq', 0) + 1
+    # The explorer names the screen and links back to it, and tells a later visit that the drill still applies.
+    st.session_state['drill_from'] = st.session_state.get('page')
+    st.session_state['drill_fresh'] = True
     # The explorer's own filters from an earlier visit would silently narrow the drilled tickets.
     for k in EXPLORER_KEYS:
         st.session_state.pop(k, None)
@@ -391,23 +422,25 @@ def csv_safe(v):
     return "'" + v if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
 
 
-def column_config(df: pd.DataFrame) -> dict:
+def column_config(df: pd.DataFrame, pinned: tuple = ()) -> dict:
+    """Readable headers and percent formats; pinned columns stay in view when a wide table scrolls sideways."""
     cfg = {}
     for c in df.columns:
+        pin = True if c in pinned else None
         if c in PERCENT:
-            cfg[c] = st.column_config.NumberColumn(PERCENT[c], format='percent')
+            cfg[c] = st.column_config.NumberColumn(PERCENT[c], format='percent', pinned=pin)
         elif c == 'pct_change':
-            cfg[c] = st.column_config.NumberColumn('Change %', format='%+.1f%%')
-        elif c in LABELS:
-            cfg[c] = st.column_config.Column(LABELS[c])
+            cfg[c] = st.column_config.NumberColumn('Change %', format='%+.1f%%', pinned=pin)
+        elif c in LABELS or pin:
+            cfg[c] = st.column_config.Column(LABELS.get(c), pinned=pin)
     return cfg
 
 
-def table(df: pd.DataFrame, **kw):
+def table(df: pd.DataFrame, pinned: tuple = (), **kw):
     """st.dataframe with readable headers and percent formats."""
     kw.setdefault('hide_index', True)
     kw.setdefault('width', 'stretch')
-    return st.dataframe(df, column_config=column_config(df), **kw)
+    return st.dataframe(df, column_config=column_config(df, pinned), **kw)
 
 
 def drill_bars(fig, key: str, field: str, **extra) -> None:
@@ -419,13 +452,13 @@ def drill_bars(fig, key: str, field: str, **extra) -> None:
 
 
 def drill_table(df: pd.DataFrame, key: str, field: str, column: str | None = None, row_fields: tuple = (),
-                **extra) -> None:
+                pinned: tuple = (), **extra) -> None:
     """Table whose rows open the explorer: the keyboard route to the same drill a chart click gives.
 
     Selecting a row drills with {field: row[column]}, the row's own value of each name in row_fields, and `extra`.
     """
     st.caption('Select a row to open its tickets.')
-    ev = table(df, on_select='rerun', selection_mode='single-row', key=key)
+    ev = table(df, pinned, on_select='rerun', selection_mode='single-row', key=key)
     rows = ev.selection.rows if ev and ev.selection else []
     if rows and rows[0] < len(df):
         row = df.iloc[rows[0]]

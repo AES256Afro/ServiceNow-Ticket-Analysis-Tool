@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import difflib
 import getpass
 import os
 import re
@@ -244,7 +245,7 @@ def _platform_theme_problems(th: dict) -> list[str]:
 
 def _playbook_problems(r: Rules) -> list[str]:
     from .focus import KINDS, PLACEHOLDER_RE, PLACEHOLDERS, PLAY_FIELDS, PLAY_KEYS, PLAY_MEASURES
-    from .privacy import export_hits
+    from .privacy import describe, export_hits
     problems: list[str] = []
     plays = (r.playbook or {}).get('plays') or []
     if not _shape(problems, 'playbook.yaml plays', plays, list):
@@ -289,8 +290,7 @@ def _playbook_problems(r: Rules) -> list[str]:
                 ('guidance', g) for g in refs]:
             found = export_hits(' '.join(value.split())) if isinstance(value, str) else {}
             if found:
-                problems.append(f'{where}: {field} reads as personal data to the export privacy check '
-                                f'({", ".join(f"{k}: {v[0]!r}" for k, v in found.items())}); reword it')
+                problems.append(f'{where}: {field} would stop the findings report and the snapshot: {describe(found)}')
         when = play.get('when') or {}
         if not _shape(problems, f'{where} when', when, dict):
             continue
@@ -302,8 +302,8 @@ def _playbook_problems(r: Rules) -> list[str]:
                     problems.append(f'{where} when {key}: must be a number, got {value!r}')
                 # At 0 every listed tag would count as present, including ones the problem does not carry.
                 elif key == 'min_tag_rate' and not 0 < value <= 1:
-                    problems.append(f'{where} when min_tag_rate: must be a share above 0 and at most 1, '
-                                    f'got {value!r}')
+                    problems.append(f'{where} when min_tag_rate: must be a share above 0 and at most 1 '
+                                    f'(0.5 means 50%), got {value!r}')
             else:
                 names = value if isinstance(value, list) else [value]
                 if not names:
@@ -312,10 +312,25 @@ def _playbook_problems(r: Rules) -> list[str]:
                 for v in names:
                     if v not in known:
                         # A misspelt name would make the play silently never fire.
-                        problems.append(f'{where} when {key}: {v!r} is not a {key} in the rules')
+                        problems.append(f'{where} when {key}: {v!r} is not a {key} in the rules'
+                                        + _near(v, known, key))
         if 'min_tag_rate' in when and 'tag' not in when:
             problems.append(f'{where} when: min_tag_rate needs a tag')
     return problems
+
+
+NAME_FILES = {'theme': ('themes', 'themes.yaml'), 'subtheme': ('sub-themes', 'subthemes.yaml'),
+              'tag': ('tags', 'tags.yaml')}
+
+
+def _near(name, known: set, kind: str) -> str:
+    """"; did you mean 'Backup'?", else the names to pick from when there are few, else the file that lists them."""
+    names = sorted(map(str, known))
+    close = difflib.get_close_matches(str(name), names, n=1, cutoff=0.6)
+    if close:
+        return f'; did you mean {close[0]!r}?'
+    many, file = NAME_FILES[kind]
+    return f'; the {many} are {", ".join(names)}' if len(names) <= 20 else f'; {file} lists the {many}'
 
 
 def _theme_names(th: dict) -> set:
@@ -352,6 +367,7 @@ def _name_problems(r: Rules) -> list[str]:
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         names.append(('subthemes.yaml subthemes', theme, 'theme'))
         names += [(f'subthemes.yaml subthemes.{theme} name', e['name'], 'subtheme') for e in rules]
+    from .privacy import describe, export_hits
     problems = []
     for where, name, kind in names:
         if not isinstance(name, str):
@@ -361,10 +377,15 @@ def _name_problems(r: Rules) -> list[str]:
             problems.append(f'{where}: a {kind} name must not be blank')
         elif name in RESERVED_NAMES.get(kind, ()):
             problems.append(f'{where}: {name!r} is a column name in the exported workbook; rename the {kind}')
+        # The findings report and the snapshot print these names and refuse the whole document over one hit.
+        elif found := export_hits(name):
+            problems.append(f'{where}: the {kind} name {name!r} would stop the findings report and the snapshot: '
+                            f'{describe(found)}')
     return problems
 
 
 def _pattern_problems(r: Rules) -> list[str]:
+    from .privacy import describe, export_hits
     problems = []
     th = r.themes
     for i, p in enumerate(th.get('platform') or []):
@@ -410,6 +431,10 @@ def _pattern_problems(r: Rules) -> list[str]:
             # Names key the release windows and label every chart, so only plain text or a number will do.
             if not isinstance(rel['name'], (str, int)) or isinstance(rel['name'], bool) or not str(rel['name']).strip():
                 problems.append(f'releases.yaml releases[{i}]: name must be non-empty text or a number')
+            elif found := export_hits(str(rel['name'])):
+                # "Profile 10.2.3.4 rollout" loaded, ranked and charted, and then stopped the findings report.
+                problems.append(f'releases.yaml releases[{i}]: the release name {str(rel["name"])!r} would stop the '
+                                f'findings report and the snapshot: {describe(found)}')
         except (KeyError, ValueError, TypeError) as e:
             problems.append(f'releases.yaml releases[{i}]: {type(e).__name__} {e}')
     return problems
@@ -425,6 +450,8 @@ def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
             continue
         try:
             docs[name] = yaml.load(texts[name], Loader=_RuleLoader) or {}
+        except yaml.MarkedYAMLError as e:
+            raise RulesError(_yaml_problem(name, texts[name], e)) from e
         except yaml.YAMLError as e:
             raise RulesError(f'{name}.yaml: {e}') from e
         except RecursionError:
@@ -434,6 +461,27 @@ def rules_from_texts(texts: dict[str, str], source: str = '') -> Rules:
     if problems:
         raise RulesError('\n'.join(problems))
     return r
+
+
+# The parser's wording for the commonest hand-editing mistakes, said as what to change.
+_YAML_HINTS = (
+    ("found character '\\t'", 'the line has a tab; YAML indents with spaces only'),
+    ('expected <block end>', 'the line is indented differently from the lines around it; the keys of one entry '
+                             'line up under each other'),
+    ('mapping values are not allowed', 'a value holds a colon and a space; put the value in quotes'),
+)
+
+
+def _yaml_problem(name: str, text: str, e: yaml.MarkedYAMLError) -> str:
+    """The line to look at and what is wrong there. The parser's own message names the start of the enclosing
+    block first (line 29 for a mistake on line 367) and speaks of tokens and block collections."""
+    mark = e.problem_mark or e.context_mark
+    if mark is None:
+        return f'{name}.yaml: {e}'
+    lines = text.splitlines()
+    shown = lines[mark.line].strip() if mark.line < len(lines) else ''
+    hint = next((h for k, h in _YAML_HINTS if k in str(e)), e.problem or str(e))
+    return f'{name}.yaml line {mark.line + 1}' + (f' ({shown[:60]!r})' if shown else '') + f': {hint}'
 
 
 def _trial_run(r: Rules) -> list[str]:
@@ -672,6 +720,16 @@ def _restore(dest: Path, backup: Path | None, changed: list[str], old_log: str |
 def history_texts(dest: str | Path, version: str) -> dict[str, str]:
     """Rule file texts of an archived version, for loading back into a draft."""
     return _read_folder(Path(dest) / 'history' / version)
+
+
+def history_notes(dest: str | Path) -> dict[str, tuple[str, str]]:
+    """Version -> (date saved, note) from the rules folder's changelog.yaml; empty when it cannot be read."""
+    try:
+        log = yaml.safe_load(_read_rule_file(Path(dest) / 'changelog.yaml')) or []
+    except (OSError, yaml.YAMLError, RecursionError):
+        return {}
+    return {str(e['version']): (str(e.get('saved') or '')[:10], ' '.join(str(e.get('note') or '').split()))
+            for e in log if isinstance(e, dict) and 'version' in e} if isinstance(log, list) else {}
 
 
 def history_versions(dest: str | Path) -> list[str]:

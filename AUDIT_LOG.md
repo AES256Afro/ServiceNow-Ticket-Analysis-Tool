@@ -1,6 +1,6 @@
 # Audit Log
-Current stage: 2
-Current category / sweep: stage 3 readability 1
+Current stage: 3
+Current category / sweep: readability 1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -252,6 +252,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 94 | 16 | 14 | 0 | no |
 | 2 | bugs | 87 | 6 | 6 | 0 | no |
 | 2 | code quality | 95 | 13 | 13 | 0 | no |
+| 3 | usability | 1 | 17 | 17 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1710,6 +1711,29 @@ Review of the bugs 61 narrowing for holes it opened.
 - Checked clean: _SPACES coverage and every caller of the patterns; pii_hits; _COLON comments; check_snapshot callers; the release summary with a password-like name elsewhere in the snapshot; play names (never exported); VIEW_KEYS; the bugs 87 tests; ExportContext; the classifiers; Overview and Focus screens
 - Stage 2 stopped here on owner instruction ("Skip this stage") with this batch already half applied; it was finished rather than reverted because it carries a scrub leak fix
 - 1,215 tests pass; check PASS; lint clean
+
+### S3 usability #1
+Reviewer walked six tasks end to end in AppTest (first run, monthly use, playbook editing with every rule-check mistake, Spot-check, Release impact and Repeat devices, Focus on a narrow pane). 17 findings, all fixed:
+- Rule tuning, Raw YAML: text typed and not applied was lost on a switch to another file (the lookup of a theme or tag name a play needs) or another screen. It is kept per file, with "Not applied yet" under the editor; a save, discard or version load drops it. Test
+- Rule tuning: a playbook edit could only be seen on Focus after a save, and a play added at the end was crowded out without a word. Preview now has "Focus suggestions": each new or changed play with the items it shows on and the items it fits but earlier plays crowd out, plus the suggestions that change per item, ranked as Focus ranks (level, count, window, filters, baseline). pipeline/focus.playbook_changes; Focus's ranking moved into _ranked so both share it. Test
+- Release, theme, sub-theme and tag names the export check would refuse ("Profile 10.2.3.4 rollout") are refused by the rule check, so the findings report and snapshot no longer fail at the last step. The export refusal says what each hit reads as and where such text comes from. privacy.KIND_WORDS, FIXES and describe(). Tests
+- Rule-check errors with several problems render as a list (they ran together as one paragraph); a YAML syntax error names the line at fault, quotes it, and says what to change for a tab, a mis-indented key or an unquoted colon (the parser named the start of the enclosing block first). Tests
+- Rule-check messages: an unknown theme, sub-theme or tag offers the nearest name or lists the names; play text the privacy check refuses says what it reads as and how to reword it; min_tag_rate says 0.5 means 50%. Tests
+- Repeat devices: a typed asset ID kept deciding the timeline after a pick in the box; a pick in the box or a new table row clears it, and a caption names the typed ID shown. "No tickets" splits into no loaded ticket, no Mac ticket (choose All), and loaded tickets all outside the window or filters. Tests
+- Load data: other files reset the filters and window without a word (the sidebar is not drawn there). It now says what they were and offers "Apply the same filters to these files", which keeps the values the new data has and names the rest. Test
+- Focus names the window and filters it ranks on, since the sidebar starts collapsed on a narrow pane. Test
+- Ticket explorer names the screen a drill came from with a Back link, and on a later visit through the sidebar says the drill still applies. streamlit_app records the page drawn. Test
+- Rule tuning save area: notes that the shipped rules live in the project folder and how to keep your own, and that an example- version keeps the example notice. Test
+- Release impact's baseline length says Focus and the exports use it; Focus's ranking note says how releases are linked and with which baseline. Test
+- Spot-check: "All samples" accuracy over every mark and an all-marks CSV; "Sample seed" is "Sample number" with help; the tab is remembered across screens (st.tabs key, copied back). Rule tuning's preview and the new Focus preview are kept per draft (state.DERIVED_KEYS drops them with new data), so a tab switch or a Spot-check mark no longer reclassifies every ticket; this also closes the earlier minor item "each Spot-check click reruns the draft preview". Tests
+- Rule tuning: Discard asks first (popover) and says "Draft discarded."; loading an earlier version says the draft changes it replaced; earlier versions list newest first with date and note (rules.history_notes); save, discard and load messages show under their buttons. Tests
+- Focus cards: the score is a caption under the heading, not a metric column that a narrow pane truncated or stacked; the ranked table pins rank and names (state.table pinned=). Test for the caption
+- Export file names carry the filter values (export.filter_slug), so reports for two sites in one window no longer share a name. Test
+- Findings report: parentheses are no longer escaped in the raw Markdown (mdtext._LINKS; "]" is escaped, so no link can form), and the tickets line reads "(N mobile and Windows tickets in the same window are out of scope)". Test
+- Load data: "Reopen last files" says rows, date range and load date (every ServiceNow export is incident.xlsx); a cache file kept before this change still opens. Test
+- README: Rule tuning row, filter reset and file names, nearest-name and YAML messages, names refused at save
+- Not done: drawing only the open tab of Rule tuning (a tab left undrawn drops its editors' unapplied edits)
+- 1,236 tests pass; check PASS; lint clean; Focus, Load data and Rule tuning checked in the browser
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

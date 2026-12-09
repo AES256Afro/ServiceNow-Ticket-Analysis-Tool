@@ -34,6 +34,10 @@ PAGES = {
 st.session_state['pages'] = PAGES
 
 nav = st.navigation(list(PAGES.values()))
+# The drill records where it came from, and the explorer tells a later visit from the one the drill opened.
+here = next(k for k, p in PAGES.items() if p.title == nav.title)
+st.session_state['page_changed'] = st.session_state.get('page') != here
+st.session_state['page'] = here
 df = state.data()
 if df is not None and nav.title != 'Load data':
     state.sidebar_filters(df)

@@ -619,7 +619,8 @@ def test_export_checks_do_not_read_html_escapes_as_values():
 def test_export_refusal_names_each_kind_once():
     with pytest.raises(SnapshotPrivacyError) as e:
         check_snapshot('<p>ISO-27001 and ISO-27001</p>', set())
-    assert str(e.value) == "snapshot blocked: personal data found (asset_id: 'ISO-27001')"
+    assert str(e.value).startswith("snapshot blocked: 'ISO-27001' reads as an asset ID. The snapshot repeats the "
+                                   'names of themes')
 
 
 @pytest.mark.parametrize('doc, markup', [

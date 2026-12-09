@@ -98,7 +98,7 @@ def test_discard_draft_resets_raw_editor():
     at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
     next(b for b in at.button if b.label == 'Apply YAML to draft').click()
     at.run()
-    next(b for b in at.button if b.label == 'Discard draft').click()
+    next(b for b in at.button if b.label == 'Yes, discard the draft').click()
     at.run()
     assert '# draft edit' not in at.text_area[0].value
 
@@ -472,17 +472,17 @@ def test_spot_check_marks_survive_a_seed_change_and_another_screen():
         r.set_value(mark)
     at.run()
     assert _spot_marks(at) == ['right', 'right', 'wrong']
-    seed = next(n for n in at.number_input if n.label == 'Sample seed')
+    seed = next(n for n in at.number_input if n.label == 'Sample number')
     seed.set_value(2).run()
     assert _spot_marks(at) == ['unmarked'] * 3
-    next(n for n in at.number_input if n.label == 'Sample seed').set_value(1).run()
+    next(n for n in at.number_input if n.label == 'Sample number').set_value(1).run()
     assert _spot_marks(at) == ['right', 'right', 'wrong']
     at.session_state['_screen'] = 'overview'
     at.run()
     at.session_state['_screen'] = 'rule_tuning'
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert next(n for n in at.number_input if n.label == 'Sample seed').value == 1
+    assert next(n for n in at.number_input if n.label == 'Sample number').value == 1
     assert _spot_marks(at) == ['right', 'right', 'wrong']
     assert any(m.label == 'Spot-check accuracy' and m.value == '67%' for m in at.metric)
 
@@ -511,11 +511,11 @@ def test_an_older_version_the_playbook_does_not_fit_can_be_discarded(tmp_path):
     next(b for b in at.button if b.label == 'Load this version into the draft').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert any("'vpn_reinstall' is not a tag" in e.value for e in at.error)
+    assert any("'vpn_reinstall' is not a tag" in e.value.replace('\\', '') for e in at.error)
     assert next(b for b in at.button if b.label == 'Save rules').disabled
     assert any(s.label == 'Earlier version' for s in at.selectbox)
     assert any(r.label == 'Mark' for r in at.radio)   # the Spot-check tab is still drawn
-    next(b for b in at.button if b.label == 'Discard draft').click()
+    next(b for b in at.button if b.label == 'Yes, discard the draft').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert not at.error and at.session_state['draft_texts'] == at.session_state['rules'].texts
@@ -856,7 +856,7 @@ def test_typed_asset_with_a_trimmed_model_suffix_is_found():
     asset = at.selectbox(key='rd_asset').options[0]
     at.text_input(key='rd_typed').input(f'{asset.lower()} -').run()
     assert not at.exception, [e.value for e in at.exception]
-    assert not any(i.value.startswith('No tickets for that asset') for i in at.info)
+    assert not any(i.value.startswith('No loaded ticket') for i in at.info) and not at.warning
 
 
 def test_forgetting_data_forgets_screen_choices():
@@ -869,3 +869,190 @@ def test_forgetting_data_forgets_screen_choices():
     state.forget_data()
     assert not any(k in st.session_state for k in state.VIEW_KEYS)
     assert st.session_state['ri_base_value'] == 30
+
+
+# Usability sweep 1 (Stage 3).
+
+def _rt(at, tab=None):
+    """Rule tuning in at, opened on tab when given."""
+    if tab:
+        at.session_state['rt_tab_value'] = tab
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_unapplied_raw_yaml_survives_a_look_at_another_file():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    at.text_area[0].input(at.text_area[0].value + '\n# typed, not applied\n').run()
+    assert any(c.value.startswith('Not applied yet') for c in at.caption)
+    next(s for s in at.selectbox if s.label == 'File').select('tags').run()
+    next(s for s in at.selectbox if s.label == 'File').select('themes').run()
+    assert '# typed, not applied' in at.text_area[0].value
+
+
+def test_playbook_draft_preview_says_where_a_new_play_shows():
+    import yaml
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    rules = at.session_state['rules']
+    pb = yaml.safe_load(rules.texts['playbook'])
+    pb['plays'].insert(0, {'name': 'First check', 'kind': 'check', 'suggest': 'Look at {item} first.'})
+    pb['plays'].append({'name': 'Last action', 'suggest': 'Do something about {item}.'})
+    at.session_state['draft_texts'] = dict(rules.texts, playbook=yaml.safe_dump(pb, sort_keys=False))
+    _rt(at)
+    rows = next(d.value for d in at.dataframe if 'fits_but_not_shown' in d.value.columns).set_index('play')
+    assert rows.loc['First check', 'fits_but_not_shown'] == '' and rows.loc['First check', 'shown_on'] != 'none'
+    # Earlier plays fill card 1's three actions, so a play added at the end does not reach it.
+    assert rows.loc['Last action', 'fits_but_not_shown']
+    assert any(c.value.startswith('Fits but not shown') for c in at.caption)
+    assert any(e.label.startswith('Suggestions that change on') for e in at.expander)
+
+
+def test_several_rule_problems_are_listed_one_per_line():
+    import yaml
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    rules = at.session_state['rules']
+    pb = yaml.safe_load(rules.texts['playbook'])
+    pb['plays'][0]['when'] = {'tag': ['no_such_tag', 'another_missing_tag']}
+    at.session_state['draft_texts'] = dict(rules.texts, playbook=yaml.safe_dump(pb, sort_keys=False))
+    _rt(at)
+    err = next(e.value for e in at.error if 'found these problems' in e.value)
+    assert err.count('\n- ') == 2
+
+
+def test_new_files_say_the_filters_were_reset_and_can_apply_them_again():
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    # As if last month's files were loaded with a site filter set.
+    at.session_state['file_hashes'] = ['last month']
+    at.session_state['f_Location'] = ['Site D', 'Site Gone']
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    assert 'f_Location' not in at.session_state
+    assert any('went back to the defaults' in i.value and 'Site D' in i.value for i in at.info)
+    next(b for b in at.button if b.label == 'Apply the same filters to these files').click()
+    at.run()
+    assert at.session_state['f_Location'] == ['Site D']
+    assert any('left out: Site Gone' in s.value for s in at.success)
+
+
+def test_focus_names_the_window_and_filters_it_ranks_on():
+    at = AppTest.from_function(app_screen, args=('focus', {'f_Location': ['Site D']}), default_timeout=APP_TIMEOUT)
+    at.run()
+    s, e = at.session_state['window']
+    assert any(c.value == f'Ranked on {s} to {e}. Filters: Site: Site D.' for c in at.caption)
+    # The score is a caption under the heading, not a metric column that a narrow pane cuts.
+    assert not any(m.label == 'Score' for m in at.metric)
+    assert any(c.value.startswith('Score ') for c in at.caption)
+    ranking = next(e for e in at.expander if e.label.startswith('How problems are ranked'))
+    assert any('business days before the rollout, set on Release impact' in m.value for m in ranking.markdown)
+
+
+def test_explorer_names_the_screen_a_drill_came_from_and_a_later_visit():
+    at = AppTest.from_file('../app/streamlit_app.py', default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    next(b for b in at.button if b.label == 'Go to Focus').click()
+    at.run()
+    next(b for b in at.button if b.label == 'Open tickets').click()
+    at.run()
+    assert at.info[0].value.startswith('Opened from Focus: theme = ')
+    assert [p.proto.label for p in at.get('page_link')] == ['Back to Focus']
+    at.session_state['page'] = 'overview'   # as if the user went to Overview and came back through the sidebar
+    at.run()
+    assert at.info[0].value.startswith('Still narrowed by an earlier click on Focus: theme = ')
+
+
+def test_save_area_says_where_the_shipped_and_example_rules_lead():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    assert any(c.value.startswith('These are the shipped rules in the project folder') for c in at.caption)
+    at.session_state['file_hashes'] = ['a real export']
+    _rt(at)
+    assert any(c.value.startswith('A version that starts with example- keeps') for c in at.caption)
+
+
+def test_rule_tuning_opens_on_the_tab_last_used():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT), 'Spot-check')
+    assert at.session_state['rt_tab'] == 'Spot-check'
+
+
+def test_spot_check_counts_the_marks_on_every_sample():
+    at = _rt(AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT))
+    for r, mark in zip([r for r in at.radio if r.label == 'Mark'], ('right', 'right')):
+        r.set_value(mark)
+    at.run()
+    next(n for n in at.number_input if n.label == 'Sample number').set_value(2).run()
+    next(r for r in at.radio if r.label == 'Mark').set_value('wrong').run()
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics['Spot-check accuracy'] == '0%' and metrics['All samples'] == '67%'
+    assert any(b.label == 'Download all marks as CSV' for b in at.get('download_button'))
+
+
+def test_versions_list_newest_first_and_replacing_a_draft_says_so(tmp_path):
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.session_state['rules_dir'] = str(_rules_copy(tmp_path))
+    _rt(at)
+    box = next(s for s in at.selectbox if s.label == 'Earlier version')
+    assert box.value == 'example-13' and box.options[0].startswith('example-13 · 20')
+    at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    next(b for b in at.button if b.label == 'Load this version into the draft').click()
+    at.run()
+    assert any(s.value.endswith('Your draft changes to themes were replaced.') for s in at.success)
+    next(b for b in at.button if b.label == 'Yes, discard the draft').click()
+    at.run()
+    assert any(s.value == 'Draft discarded.' for s in at.success)
+
+
+def test_a_pick_in_the_asset_box_replaces_a_typed_id():
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
+    at.run()
+    opts = at.selectbox(key='rd_asset').options
+    at.text_input(key='rd_typed').input(opts[5]).run()
+    assert any(c.value.endswith('the typed ID. Clear the box to go back to the list.') for c in at.caption)
+    at.selectbox(key='rd_asset').select(opts[2]).run()
+    assert at.text_input(key='rd_typed').value == ''
+    assert not any('the typed ID' in c.value for c in at.caption)
+    df, (lo, hi) = at.session_state['data'], at.session_state['window']
+    day = df['Created'].dt.date
+    mine = df[(df['asset_id'] == opts[2]) & (df['platform'] == 'macOS') & (day >= lo) & (day <= hi)]
+    assert set(at.dataframe[-1].value['Number']) == set(mine['Number'])
+
+
+def test_an_asset_without_tickets_in_view_says_why():
+    import pandas as pd
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
+    at.run()
+    at.text_input(key='rd_typed').input('MAC-999999').run()
+    assert any(i.value == 'No loaded ticket has asset MAC\\-999999.' for i in at.info)
+    df, start = at.session_state['data'], pd.Timestamp(at.session_state['window'][0])
+    last = df[df['platform'] == 'macOS'].groupby('asset_id')['Created'].max()
+    early = last[last < start].index[0]
+    at.text_input(key='rd_typed').input(early).run()
+    assert any('loaded ticket' in w.value and 'all outside the window or the filters' in w.value for w in at.warning)
+
+
+def test_reopen_button_describes_the_files_and_an_old_cache_file_still_opens(tmp_path, monkeypatch):
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / '.cache')
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    fresh = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    fresh.run()
+    label = next(b.label for b in fresh.button if b.label.startswith('Reopen last files'))
+    assert '6,000 rows, 2031' in label and 'loaded 20' in label
+    state._write_private(state.CACHE_DIR / state.LAST_FILES, [('a.xlsx', b'1')])
+    assert state.last_load() == {'files': [('a.xlsx', b'1')]}
+
+
+def test_export_file_names_carry_the_filters():
+    from ticket_analysis.app.screens.export import filter_slug
+    assert filter_slug({}) == ''
+    assert filter_slug({'Location': ['Site H'], 'tag': ['vpn_reinstall']}) == 'Site-H-vpn-reinstall'
+    assert len(filter_slug({'Location': [f'Site {c}' for c in 'ABCDEFGHIJKLMNOP']})) <= 40

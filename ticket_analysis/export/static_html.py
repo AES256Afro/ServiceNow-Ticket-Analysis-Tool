@@ -17,7 +17,7 @@ from .. import APP_NAME
 from .. import example_notice as EX
 from ..labels import PERCENT, label
 from ..pipeline import focus as F
-from ..pipeline.privacy import export_hits
+from ..pipeline.privacy import describe, export_hits
 from ..pipeline.releases import markers as release_markers
 from .common import ExportContext, find_asset_ids
 
@@ -341,5 +341,9 @@ def check_snapshot(doc: str, asset_ids=(), what: str = 'snapshot', markup: str =
     if loaded:
         found['asset_id'] = loaded
     if found:
-        raise SnapshotPrivacyError(f'{what} blocked: personal data found ('
-                                   + '; '.join(f'{k}: {", ".join(map(repr, v))}' for k, v in found.items()) + ')')
+        # The document holds no ticket text, so the hit is in text it repeats; the message says where to look.
+        raise SnapshotPrivacyError(
+            f'{what} blocked: {describe(found, fixes=False)}. The {what} repeats the names of themes, sub-themes, '
+            'tags, releases and plays from the rules, play text, filter values, file names and site, group and '
+            'model names: change the one that holds it (rules in Rule tuning) or remove the filter, then build '
+            'again.')

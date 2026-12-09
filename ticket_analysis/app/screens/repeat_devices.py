@@ -10,6 +10,12 @@ from ...pipeline.load import split_asset
 from .. import charts, state
 
 
+def _picked_in_box() -> None:
+    # A pick in the box replaces a typed ID, which would otherwise keep deciding the timeline under the new pick.
+    state.copy_back('rd_asset_value', 'rd_asset')
+    st.session_state['rd_typed_value'] = st.session_state['rd_typed'] = ''
+
+
 def render():
     st.title('Repeat devices')
     st.caption('The asset ID stands in for the user, because exports have no caller column.')
@@ -82,23 +88,34 @@ def render():
     # A newly selected table row moves the box once; a row that stays selected does not undo later picks in it.
     if row_asset is not None and row_asset != st.session_state.get('rd_row_asset'):
         st.session_state['rd_asset_value'] = row_asset
+        st.session_state['rd_typed_value'] = st.session_state['rd_typed'] = ''
     st.session_state['rd_row_asset'] = row_asset
     asset = None
     if assets:
         want = st.session_state.get('rd_asset_value')
         st.session_state['rd_asset'] = want if want in assets else assets[0]
         asset = st.selectbox('Asset (top assets; select a row above to pick one)', assets, key='rd_asset',
-                             on_change=state.copy_back, args=('rd_asset_value', 'rd_asset'))
+                             on_change=_picked_in_box)
     typed = st.text_input('…or type any asset ID', value=st.session_state.get('rd_typed_value', ''), key='rd_typed',
                           help='Not case-sensitive; a model suffix such as " - Standard Laptop" is ignored.')
     st.session_state['rd_typed_value'] = typed
     if typed.strip():
         # A placeholder such as "unknown" is kept as typed, so it finds no tickets rather than none chosen.
         asset = split_asset(typed)[0] or typed.strip().upper()
+    if asset and typed.strip():
+        st.caption(f'Showing {state.md(asset)}, the typed ID. Clear the box to go back to the list.')
     if asset:
         tl = d[d['asset_id'] == asset].sort_values('Created')
-        if tl.empty:
-            st.info('No tickets for that asset in the current selection.')
+        loaded = int((state.data()['asset_id'] == asset).sum()) if tl.empty else 0
+        if tl.empty and not loaded:
+            st.info(f'No loaded ticket has asset {state.md(asset)}.')
+        elif tl.empty and platform == 'macOS' and (df['asset_id'] == asset).any():
+            st.info(f'{state.md(asset)} has no Mac tickets in the selection. Choose All above to see its other '
+                    'tickets.')
+        elif tl.empty:
+            state.no_match(f'tickets for {state.md(asset)}',
+                           f'It has {loaded:,} loaded ticket{"s" if loaded != 1 else ""}, all outside the window or '
+                           'the filters.')
         else:
             fig = px.scatter(tl, x='Created', y='theme', text='subtheme', hover_data=['Number', 'Short description'])
             fig.update_traces(textposition='top center', marker=dict(size=11, color=charts.BAR))

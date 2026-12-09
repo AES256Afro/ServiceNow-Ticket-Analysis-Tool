@@ -68,7 +68,9 @@ def render():
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)
-    base_days = c2.number_input('Baseline business days', 5, 60, baseline_days(), key='ri_base')
+    base_days = c2.number_input('Baseline business days', 5, 60, baseline_days(), key='ri_base',
+                                help='Business days before each rollout that set its expected rate. Focus and the '
+                                     'exports use the same length to link themes to releases.')
     st.session_state['ri_base_value'] = base_days
     # Keyed per release and its configured length: one shared key kept the previous release's length after
     # switching, and a length saved before a rules save would hide the new one from releases.yaml.

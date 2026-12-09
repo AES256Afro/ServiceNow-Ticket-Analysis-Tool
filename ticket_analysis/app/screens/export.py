@@ -1,6 +1,8 @@
 """Screen 8: workbook, aggregates-only snapshot, findings report and methodology note."""
 from __future__ import annotations
 
+import re
+
 import streamlit as st
 
 from ... import example_notice as EX
@@ -13,6 +15,12 @@ from ...pipeline import focus as F
 from .. import state
 from . import focus as focus_screen
 from . import release_impact
+
+
+def filter_slug(values: dict[str, list]) -> str:
+    """The filter values, for the file names: reports for two sites in one window would otherwise share one."""
+    picked = [str(v) for vs in values.values() for v in vs]
+    return re.sub(r'[^A-Za-z0-9]+', '-', '_'.join(picked)).strip('-')[:40].rstrip('-')
 
 
 def render():
@@ -41,7 +49,8 @@ def render():
         st.info('No tickets in this window and these filters, so there is nothing to export. Widen the window or '
                 'reset the filters in the sidebar.')
         return
-    stamp = f'{ctx.rules.version}_{s}_{e}'
+    slug = filter_slug(state.filter_values())
+    stamp = f'{ctx.rules.version}_{s}_{e}' + (f'_{slug}' if slug else '')
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.
     sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df),

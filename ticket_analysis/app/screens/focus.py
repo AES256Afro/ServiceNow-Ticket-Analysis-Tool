@@ -31,6 +31,9 @@ def render():
     if df.empty:
         state.no_match()
         st.stop()
+    s, e = st.session_state['window']
+    # The sidebar starts collapsed on a narrow pane, so the filters the list is ranked under are named here too.
+    st.caption(f'Ranked on {s} to {e}. Filters: ' + (state.md('; '.join(state.active_filters())) or 'none') + '.')
     rules = state.current_rules()
     full = state.filtered(use_window=False)
     # Refilled from focus_by / focus_top (see state.VIEW_KEYS); the Export screen reads the same choices.
@@ -59,6 +62,9 @@ def render():
                 'ticket_analysis/rules/playbook.yaml.')
     with st.expander('How problems are ranked' + (' and where suggestions come from' if rules.playbook else '')):
         st.write(F.SCORE_NOTE)
+        st.write(f'A release is linked when a {F.level_noun(by, 1)} had at least {F.MIN_RELEASE_EXCESS} more tickets '
+                 'during the rollout than its baseline predicts. The baseline is the '
+                 f'{release_impact.baseline_days()} business days before the rollout, set on Release impact.')
         if rules.playbook:
             st.write(F.suggestions_note(rules.playbook) + ' Edit or add plays in Rule tuning; they are versioned '
                      'with the other rule files.')
@@ -72,8 +78,9 @@ def render():
         if by == 'theme':
             cols.remove('subtheme')
         # None (no growth figure) as a missing number, so the column still formats as a percent.
+        # Rank and name stay in view while the dozen measures scroll sideways on a narrow pane.
         state.drill_table(p[cols].assign(growth=pd.to_numeric(p['growth'])), 'fo_all_tbl', by,
-                          row_fields=('theme',))
+                          row_fields=('theme',), pinned=('rank', 'theme', 'subtheme'))
 
 
 def _suggestion(s: dict) -> str:
@@ -84,11 +91,11 @@ def _suggestion(s: dict) -> str:
 def _card(r: dict, has_playbook: bool) -> None:
     actions, checks = F.split(r['suggestions'])
     with st.container(border=True):
-        head, score = st.columns([5, 1])
-        head.markdown(f'#### {r["rank"]}. {state.md(F.item(r))}')
-        if r['subtheme']:
-            head.caption(state.md(r['theme']))
-        score.metric('Score', f'{r["score"]:,.0f}', help='Weighted tickets; see "How problems are ranked".')
+        # The score in a caption, not a column: a metric column cut a four-digit score on a narrow pane, and
+        # stacked below 640 px it took a row of its own on every card.
+        st.markdown(f'#### {r["rank"]}. {state.md(F.item(r))}')
+        st.caption(f'Score {r["score"]:,.0f}' + (f' · {state.md(r["theme"])}' if r['subtheme'] else ''),
+                   help='Weighted tickets; see "How problems are ranked".')
         st.markdown(state.md(r['why']) + '.')
         if r['drivers']:
             st.caption('Largest sub-themes: ' + state.md(F.drivers_text(r['drivers'])))

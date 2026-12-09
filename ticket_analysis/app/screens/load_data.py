@@ -44,10 +44,41 @@ GUIDE = ('1. Load one or more exports below, or the bundled synthetic export to 
          'findings report, the workbook, the aggregates-only snapshot and the methodology note.')
 
 
+def _filters_before() -> tuple[list[str], dict]:
+    """The filters and a changed window as text, and the filter values, before other files reset them."""
+    old = state.data()
+    if old is None:
+        return [], {}
+    win = st.session_state.get('window')
+    text = state.active_filters() + ([f'Window: {win[0]} to {win[1]}'] if win and win != state.default_window(old)
+                                     else [])
+    return text, state.filter_values()
+
+
+def _last_label(last: dict) -> str:
+    names = ', '.join(n for n, _ in last['files'])
+    if 'rows' not in last:
+        return names
+    return f'{names} ({last["rows"]:,} rows, {last["first"]} to {last["last"]}, loaded {last["loaded"]})'
+
+
 def render():
     st.title('Load data')
     if st.session_state.get('ld_flash'):
         st.success(st.session_state.pop('ld_flash'))
+    note = st.session_state.get('ld_reset_note')
+    if note and state.data() is not None:
+        text, values = note
+        # set_data resets the filters for other files on purpose; this says so where the files were loaded, as the
+        # sidebar is not drawn here.
+        st.info('Other files were loaded, so the filters and the analysis window went back to the defaults. They '
+                'were: ' + state.md('; '.join(text)) + '.')
+        if values and st.button('Apply the same filters to these files'):
+            missing = state.restore_filters(values)
+            st.session_state.pop('ld_reset_note', None)
+            st.session_state['ld_flash'] = 'Filters applied again.' + (
+                f' Not in these files, so left out: {state.md(", ".join(missing))}.' if missing else '')
+            st.rerun()
     if st.session_state.get('ld_failed_report'):
         _show_report(st.session_state.pop('ld_failed_report'))
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
@@ -91,8 +122,8 @@ def render():
     row = st.container(horizontal=True)
     go_upload = row.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload')
     go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
-    last = state.last_files() if state.data() is None else None
-    go_last = row.button('Reopen last files: ' + state.md(', '.join(n for n, _ in last)), key='ld_last',
+    last = state.last_load() if state.data() is None else None
+    go_last = row.button('Reopen last files: ' + state.md(_last_label(last)), key='ld_last',
                         help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
 
     files = None
@@ -101,7 +132,7 @@ def render():
     elif go_sample:
         files = [(SAMPLE.name, SAMPLE.read_bytes())]
     elif go_last:
-        files = last
+        files = last['files']
     if files:
         with st.spinner('Loading and classifying…'):
             df, info, rep = state.load_and_analyze(files, rules)
@@ -111,8 +142,12 @@ def render():
             state.forget_data()
             st.session_state['ld_failed_report'] = rep
             st.rerun()
+        before, old_hashes = _filters_before(), st.session_state.get('file_hashes')
         state.set_data(df, info, rep, files)
-        state.remember_files(files)
+        st.session_state.pop('ld_reset_note', None)
+        if old_hashes and old_hashes != st.session_state['file_hashes'] and before[0]:
+            st.session_state['ld_reset_note'] = before
+        state.remember_files(files, rep)
         st.rerun()
 
     if state.data() is not None:

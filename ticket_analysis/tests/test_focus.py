@@ -176,13 +176,19 @@ def _with_playbook(rules, text):
     ({'name': 'x', 'suggest': 's', 'guidance': ['Doc', 7]}, 'guidance must be text or a list of texts'),
     # Policy wording the export privacy check would refuse the findings report and snapshot for.
     ({'name': 'x', 'suggest': 's', 'keeps': 'Password: never shared over chat or email.'},
-     "\\('x'\\): keeps reads as personal data to the export privacy check \\(password: 'Password: never'\\)"),
-    ({'name': 'x', 'suggest': 'Authorization: Kerberos only.'}, 'suggest reads as personal data'),
-    ({'name': 'x', 'suggest': 's', 'guidance': ['NIST SP 800-63B 5.1.1.2']}, 'guidance reads as personal data'),
+     "\\('x'\\): keeps would stop the findings report and the snapshot: 'Password: never' reads as a disclosed "
+     'password \\(leave out the colon, "is" or dash after the label\\)'),
+    ({'name': 'x', 'suggest': 'Authorization: Kerberos only.'}, 'suggest would stop the findings report'),
+    ({'name': 'x', 'suggest': 's', 'guidance': ['NIST SP 800-63B 5.1.1.2']},
+     "guidance would stop .*'5.1.1.2' reads as an IP address \\(write a four-part version another way"),
     # The asset ID shape, and a label and value a line break kept apart until the export collapsed it.
-    ({'name': 'x', 'suggest': 's', 'guidance': 'ISO-27001 A.8.32'}, "guidance reads as personal data .*asset_id"),
+    ({'name': 'x', 'suggest': 's', 'guidance': 'ISO-27001 A.8.32'},
+     "guidance would stop .*'ISO-27001' reads as an asset ID \\(write the dash as a space"),
     ({'name': 'x', 'suggest': 's', 'keeps': 'The FileVault recovery key\nis FV2-escrowed in Jamf'},
-     'keeps reads as personal data'),
+     'keeps would stop the findings report'),
+    # A near name is offered; a share written as a percentage says how to write it.
+    ({'name': 'x', 'when': {'theme': 'Backups'}, 'suggest': 's'}, "'Backups' is not a theme in the rules; did you mean"),
+    ({'name': 'x', 'when': {'tag': 'reimage', 'min_tag_rate': 50}, 'suggest': 's'}, r'\(0.5 means 50%\), got 50'),
 ])
 def test_playbook_problems_are_named(package_rules, play, message):
     text = yaml.safe_dump({'version': package_rules.version, 'plays': [play]})
@@ -360,6 +366,9 @@ def test_findings_report_lists_evidence_actions_and_checks(analyzed, package_rul
     assert '### Proposed actions' in doc and '### Our own setup to check' in doc
     assert '    - Must keep: ' in doc and '    - Reference: ' in doc
     assert 'Largest sub-themes: ' in doc
+    # Parentheses stay as written in the raw file: escaped, they showed as \( in mail and plain-text viewers.
+    assert '% of Mac tickets)' in doc and '\\(' not in doc
+    assert 'mobile and Windows tickets in the same window are out of scope)' in doc
     # Aggregates only: no incident number or asset ID from the export.
     assert not any(n in doc for n in raw['Number'].head(200))
     assert not any(a in doc for a in out['asset_id'].unique()[:200] if a)

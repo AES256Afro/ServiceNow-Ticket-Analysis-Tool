@@ -66,7 +66,7 @@ def findings_report(ctx: ExportContext) -> str:
     head = f"""# {EX.title(title, ctx.example_rules)}
 {EX.markdown_notice(ctx.example_rules)}
 - Data window: {m['data_window']} ({days} day{'s' if days != 1 else ''})
-- Tickets: {mac:,} Mac tickets in the window; its {other:,} mobile and Windows tickets are out of scope
+- Tickets: {mac:,} Mac tickets in the window ({other:,} mobile and Windows tickets in the same window are out of scope)
 - Rules version: {m['rules_version']}
 - Filters applied: {_md('; '.join(m['filters']))}
 - Generated: {m['generated']}

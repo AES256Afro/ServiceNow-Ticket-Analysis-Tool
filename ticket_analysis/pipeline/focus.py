@@ -358,13 +358,8 @@ def split(sugg: list[dict]) -> tuple[list[dict], list[dict]]:
     return [s for s in sugg if s['kind'] == 'action'], [s for s in sugg if s['kind'] == 'check']
 
 
-def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, baseline_days: int = DEFAULT_BASELINE_DAYS,
-          window_days: int | None = None, top: int | None = TOP, by: str = DEFAULT_LEVEL) -> pd.DataFrame:
-    """The top problems with their reasons and suggestions (from the rules' playbook, if any). top=None: all.
-
-    drivers holds a theme's largest sub-themes as {'subtheme', 'tickets', 'share'} (share of the theme's
-    tickets); it is empty when ranking by sub-theme.
-    """
+def _ranked(df, full, rules, end, ranges, baseline_days, window_days, top, by):
+    """The top problems, as a frame and as rows that keep their tag rates, and each row's largest sub-themes."""
     args = (df, full, rules.release_list, end, ranges, baseline_days, window_days)
     p = problems(*args, by)
     p = p if top is None else p.head(top)
@@ -373,7 +368,41 @@ def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, ba
         for row in problems(*args, 'subtheme').to_dict('records'):
             subs.setdefault(row['theme'], []).append(row)
     rows = p.to_dict('records')
-    lists = [sorted(subs.get(r['theme'], []), key=lambda d: -d['tickets'])[:DRIVERS] for r in rows]
+    return p, rows, [sorted(subs.get(r['theme'], []), key=lambda d: -d['tickets'])[:DRIVERS] for r in rows]
+
+
+def playbook_changes(df: pd.DataFrame, full: pd.DataFrame, rules, old_playbook: dict | None, plays: list[dict],
+                     end=None, ranges=None, baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None,
+                     top: int | None = TOP, by: str = DEFAULT_LEVEL) -> tuple[list, list]:
+    """What a playbook edit does to the top problems, ranked with rules (whose playbook is the edited one).
+
+    Returns (fits, changes). fits has a list for each play in plays: the problems it fits, as (item, shown). A
+    problem that fits a play does not show it when plays earlier in the file fill that kind's slots. changes holds
+    (item, dropped, added) for each problem whose suggestions differ from old_playbook's, as lead texts.
+    """
+    _, rows, lists = _ranked(df, full, rules, end, ranges, baseline_days, window_days, top, by)
+    fits: list[list] = [[] for _ in plays]
+    changes = []
+    for r, ds in zip(rows, lists):
+        now = suggestions(r, rules.playbook, ds)
+        for hits, play in zip(fits, plays):
+            mine = suggestions(r, {'plays': [play]}, ds)
+            if mine:
+                hits.append((item(r), mine[0] in now))
+        before, after = [lead(s) for s in suggestions(r, old_playbook, ds)], [lead(s) for s in now]
+        if before != after:
+            changes.append((item(r), [t for t in before if t not in after], [t for t in after if t not in before]))
+    return fits, changes
+
+
+def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, baseline_days: int = DEFAULT_BASELINE_DAYS,
+          window_days: int | None = None, top: int | None = TOP, by: str = DEFAULT_LEVEL) -> pd.DataFrame:
+    """The top problems with their reasons and suggestions (from the rules' playbook, if any). top=None: all.
+
+    drivers holds a theme's largest sub-themes as {'subtheme', 'tickets', 'share'} (share of the theme's
+    tickets); it is empty when ranking by sub-theme.
+    """
+    p, rows, lists = _ranked(df, full, rules, end, ranges, baseline_days, window_days, top, by)
     p['drivers'] = [[{'subtheme': d['subtheme'], 'tickets': d['tickets'], 'share': round(d['tickets'] / r['tickets'], 3)}
                      for d in ds] for r, ds in zip(rows, lists)]
     p['suggestions'] = [suggestions(r, rules.playbook, ds) for r, ds in zip(rows, lists)]
