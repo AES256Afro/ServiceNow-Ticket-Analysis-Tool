@@ -197,7 +197,8 @@ class ExportContext:
     compare_days: int = 0             # compare the Focus list with the one this many days earlier (0: no)
     actions: list = field(default_factory=list)   # the action log (pipeline.actions), normalised entries
     kept_lists: list = field(default_factory=list)   # lists kept from earlier findings reports (F.from_kept)
-    spot: dict = field(default_factory=dict)         # {theme: (right, marked)} from Spot-check (F.spot_results)
+    # {theme: (right, marked)} from Spot-check (F.spot_results); None where no marks are read (the command line).
+    spot: dict | None = None
     # Example rules ran on files that are not the bundled synthetic export (example_notice.applies): every
     # export is then stamped. The caller knows the files' hashes; this class only sees their rows.
     example_rules: bool = False
@@ -226,7 +227,7 @@ class ExportContext:
                    data_range=as_ranges(data_range, full) or None, asset_ids=ids,
                    focus_by=focus_by, focus_top=max(1, int(focus_top)), compare_days=max(0, int(compare_days or 0)),
                    actions=[A.normal(a) for a in actions or []], example_rules=bool(example_rules),
-                   kept_lists=list(kept_lists or []), spot=dict(spot or {}))
+                   kept_lists=list(kept_lists or []), spot=None if spot is None else dict(spot))
 
     # Cached: each access copied every Mac ticket with its note fields, and one export reads them a dozen times.
     # Nothing writes to a context after build(), nor to these frames.
@@ -378,9 +379,10 @@ class ExportContext:
             'Follow-up 30d': fm.reset_index().rename(columns={'from': 'from \\ to'}) if len(fm) else fm,
             'Tickets per asset': M.tickets_per_asset(mac),
             'Repeat assets': M.repeat_assets(mac),
-            'Documentation gaps': M.documentation_gaps(mac, self.rules.expected_tags),
-            **({'Expected evidence': M.expected_gaps(df, self.rules.expected_tags)}
-               if self.rules.expected_tags else {}),
+            'Documentation gaps': M.documentation_gaps(mac, self.rules.expected_tags).assign(
+                most_missed=lambda g: g['most_missed'].map(lambda t: L.tag_name(t) if t else t)),
+            **({'Expected tags': M.expected_gaps(df, self.rules.expected_tags).assign(
+                tag=lambda g: g['tag'].map(L.tag_name))} if self.rules.expected_tags else {}),
             'KB articles': kb_counts,
             **({'Actions': self.action_table()} if self.actions else {}),
         }
@@ -406,8 +408,11 @@ class ExportContext:
             'repeat_assets': M.REPEAT_ASSET_DEFINITION,
             'documentation_gap': M.DOC_GAP_DEFINITION,
             'concentration': F.CONCENTRATION_NOTE,
-            'spot_check': F.SPOT_NOTE + ('' if self.spot else '; none were made for this report'),
-            'expected_tags': [f'{k}: {", ".join(v)}' for k, v in self.rules.expected_tags.items()] or ['none'],
+            'spot_check': (F.SPOT_NOTE if self.spot else
+                           F.SPOT_NOTE + '. No spot-check marks for these files' if self.spot is not None else
+                           'Spot-check results are not included: the command line does not read the marks'),
+            'expected_tags': [f'{k}: {", ".join(map(L.tag_name, v))}' for k, v in self.rules.expected_tags.items()]
+            or ['none'],
             'escalated': M.ESCALATION_DEFINITION,
             'release_link': F.release_note(self.baseline_days),
             'focus_level': F.LEVEL_NOUNS[self.focus_by][1],

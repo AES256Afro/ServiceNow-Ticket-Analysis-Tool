@@ -268,7 +268,7 @@ def release_note(baseline_days: int) -> str:
     return (f'Release: an item is linked to a release when its tickets during the rollout exceed, by '
             f'{MIN_RELEASE_EXCESS} or more, what the rate of the {baseline_days} business days before predicts '
             f'(excess tickets, methodology step 6). The evidence line names the release from '
-            f'{EVIDENCE_RELEASE_EXCESS}.')
+            f'{EVIDENCE_RELEASE_EXCESS} excess tickets.')
 
 
 def signed_pct(x: float | None) -> str:
@@ -511,9 +511,9 @@ def from_kept(lists, by: str, start: dt.date, end: dt.date, days: int, filters: 
     if not fits:
         return None, ''
     x = min(fits, key=lambda f: f[0])[1]
-    other = f'; its counts came from rules {x["rules"]}, not {version}' if x['rules'] != version else ''
+    other = f', counted with rules {x["rules"]}, not {version}' if x['rules'] != version else ''
     return (pd.DataFrame(x['rows']),
-            f'{x["start"]} to {x["end"]}, from the findings report built on {x["built"]}{other}')
+            f'kept from the findings report built on {x["built"]}: window {x["start"]} to {x["end"]}{other}')
 
 
 def comparison_lines(listed: pd.DataFrame, changes: tuple[str, dict, list[str]], days: int) -> tuple[str, list[str]]:
@@ -613,7 +613,8 @@ CONCENTRATION_LIFT = 2.0
 CONCENTRATION_FIELDS = {'Location': 'at one site', 'Assignment Group': 'in one assignment group'}
 CONCENTRATION_NOTE = (f'Concentration: one site or assignment group with {CONCENTRATION_MIN_TICKETS} or more of an '
                       f'item\'s tickets, {CONCENTRATION_SHARE:.0%} or more of them and at least '
-                      f'{CONCENTRATION_LIFT:g} times its share of all Mac tickets')
+                      f'{"twice" if CONCENTRATION_LIFT == 2 else f"{CONCENTRATION_LIFT:g} times"} that site\'s or '
+                      'group\'s share of all Mac tickets')
 
 
 def shares(mac: pd.DataFrame) -> dict[str, pd.Series]:
@@ -621,9 +622,9 @@ def shares(mac: pd.DataFrame) -> dict[str, pd.Series]:
     return {c: mac[c].value_counts(dropna=False) / len(mac) for c in CONCENTRATION_FIELDS if c in mac and len(mac)}
 
 
-def concentration(t: pd.DataFrame, base: dict[str, pd.Series]) -> list[str]:
-    """Lines naming a site or assignment group that holds far more of t's tickets than of all Mac tickets
-    (base, from shares())."""
+def concentration(t: pd.DataFrame, base: dict[str, pd.Series], of: str = 'all Mac tickets') -> list[str]:
+    """Lines naming a site or assignment group that holds far more of t's tickets than of the tickets base
+    counts (shares() of them, named by `of`)."""
     out = []
     for col, where in CONCENTRATION_FIELDS.items():
         if col not in t or col not in base or t.empty:
@@ -635,8 +636,8 @@ def concentration(t: pd.DataFrame, base: dict[str, pd.Series]) -> list[str]:
         share, base_share = n / len(t), float(base[col].get(v, 0.0))
         if n >= CONCENTRATION_MIN_TICKETS and share >= CONCENTRATION_SHARE and base_share and \
                 share >= CONCENTRATION_LIFT * base_share:
-            out.append(f'Concentrated {where}: {v} has {pct(share)} of its tickets ({n:,}), against '
-                       f'{pct(base_share)} of all Mac tickets')
+            out.append(f'Concentrated {where}: {v} has {n:,} of its tickets ({pct(share)}), against '
+                       f'{pct(base_share)} of {of}')
     return out
 
 
@@ -659,8 +660,9 @@ def spot_results(df: pd.DataFrame, marks: dict) -> dict[str, tuple[int, int]]:
     return out
 
 
-SPOT_NOTE = ('Spot-check: tickets of the theme a keyword rule placed, marked right or wrong on Rule tuning for '
-             'the loaded files; marks on tickets the rules have since moved are left out')
+SPOT_NOTE = ('Spot-check: the share marked right of this theme\'s tickets marked on Rule tuning for the loaded '
+             'files. Only tickets a keyword rule placed are sampled; marks on tickets the rules have since moved are '
+             'left out')
 
 
 def spot_line(theme: str, spot: dict) -> str:
@@ -670,7 +672,7 @@ def spot_line(theme: str, spot: dict) -> str:
 
 
 def evidence(r: dict, t: pd.DataFrame, ra: pd.DataFrame, expected: dict, base: dict) -> list[str]:
-    """More evidence for problem r: assets that came back with the same fault (M.repeat_assets), the expected
+    """More evidence for problem r: assets with 2 or more of its tickets (M.repeat_assets), the expected
     tags its notes lack (tags.yaml expected_tags) and a site or group holding most of it (concentration). Each is
     left out when there is nothing to say. t is the problem's tickets, ra repeat_assets and base shares() of all
     Mac tickets."""

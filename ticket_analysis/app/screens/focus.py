@@ -60,8 +60,9 @@ def render():
                    on_change=state.copy_back, args=('focus_top', 'w_focus_top'), width=180)
     c.selectbox('Compare with', list(F.COMPARE_DAYS), format_func=F.COMPARE_DAYS.get, key='w_focus_cmp',
                 on_change=state.copy_back, args=('focus_cmp', 'w_focus_cmp'), width=300,
-                help='The list ranked on the same window moved back, from the loaded tickets, with the same filters '
-                     'and rules: each item says where it stood then, and items no longer on the list are named.')
+                help='The list ranked on the same window moved back, from the loaded tickets with the same filters '
+                     'and rules or, when they do not reach back that far, the list a findings report kept for that '
+                     'window: each item says where it stood then, and items no longer on the list are named.')
     by = level()
     p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by,
                 baseline_days=release_impact.baseline_days())
@@ -86,9 +87,9 @@ def render():
                            'comparison.')
         else:
             changes, left = F.compare(shown, p, before, days)
-            st.caption(f'Compared with the list {days} days earlier, ' + (
-                f'ranked on {state.md(kept)}, as the loaded files do not reach back that far.' if kept else
-                f'ranked on {when} from the loaded tickets with the same filters and rules.'))
+            st.caption(f'Compared with the list {days} days earlier' + (
+                f'. The loaded files do not reach back that far, so this is the list {state.md(kept)}.' if kept else
+                f', ranked on {when} from the loaded tickets with the same filters and rules.'))
     if rules.theme_groups:
         lines = F.group_lines(shown, df[df['platform'] == 'macOS'], rules.theme_groups)
         st.caption('**Theme groups**  \n' + '  \n'.join(state.md(x) for x in lines))
@@ -195,8 +196,9 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}'):
                 theme_detail.open_theme(r['theme'], r['subtheme'] or None)
             if checkable and st.button('Spot-check its theme', key=f'fo_spot_{r["rank"]}',
-                                       help='Rule tuning, Spot-check: mark 30 of its tickets a keyword rule placed '
-                                            'right or wrong. The result shows here and in the findings report.'):
+                                       help='Opens Rule tuning, Spot-check, with up to 30 of this theme\'s tickets '
+                                            'that a keyword rule placed. Mark each right or wrong; the result shows '
+                                            'here and in the findings report, snapshot and workbook.'):
                 _spot_check(r['theme'])
             with st.popover('Log an action'):
                 _log_form(r, owner)
@@ -237,7 +239,8 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
         t['live'] = pd.to_datetime(t['live'], errors='coerce').dt.date
         t['note'] = [a['note'] for a in logged]
         gen = st.session_state.get('fo_actions_gen', 0)
-        # A row can be deleted (select it, then the bin icon): an action logged twice or on the wrong item.
+        # A row can be deleted: an action logged twice or on the wrong item.
+        st.caption('To delete an action, select its row, click the bin icon, then Save changes to the actions.')
         edited = st.data_editor(
             t, hide_index=True, key=f'fo_actions_{gen}', disabled=['id', 'target', 'effect'], num_rows='delete',
             column_config={'status': st.column_config.SelectboxColumn('Status', options=list(A.STATUSES),

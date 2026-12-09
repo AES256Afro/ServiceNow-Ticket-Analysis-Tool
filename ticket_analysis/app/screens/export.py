@@ -155,8 +155,8 @@ def render():
             with row.popover('Save to a folder', icon=':material/folder:'):
                 _save_form({names[k]: body for k, body in every_file.items()}, e)
         elif failed:
-            st.caption(f'Not built: {" and ".join(failed)}; the reason is in its card below. The .zip needs all '
-                       'three.')
+            st.caption(f'Not built: {" and ".join(failed)}; the reason is in its card below. The two .zip '
+                       'downloads and Save to a folder need all of them.')
 
 
 def _save_form(files: dict[str, str | bytes], end) -> None:

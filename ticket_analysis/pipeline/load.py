@@ -55,8 +55,9 @@ class LoadReport:
         if self.duplicate_numbers:
             n = len(self.duplicate_numbers)
             out.append(f'{n:,} incident number{"s appear" if n != 1 else " appears"} more than once '
-                       f'(first: {", ".join(self.duplicate_numbers[:5])}). The copy from the file that reaches '
-                       'the latest date was kept, as the newer export; within one file, the first copy')
+                       f'(first: {", ".join(self.duplicate_numbers[:5])}). Each is kept once: the copy from the '
+                       'file whose newest ticket is latest (the newer export), or the first copy when both are in '
+                       'one file')
         for a, b in self.gaps:
             out.append(f'No loaded file covers {a} to {b}. Trends leave those days out and release phases skip '
                        'them')

@@ -20,6 +20,8 @@ OUTPUTS = ('findings', 'snapshot', 'workbook', 'methodology')
 # --filter FIELD names, besides the column names themselves.
 FILTER_NAMES = {'site': 'Location', 'group': 'Assignment Group', 'model': 'model', 'platform': 'platform',
                 'tag': 'tag'}
+# The window the app keeps by name (local/settings.json view window_preset), as the app's Window box calls them.
+WINDOW_PRESETS = {'month': 'last full calendar month', 'all': 'all loaded data'}
 
 
 def _load(args):
@@ -89,6 +91,9 @@ def _filter(s: str) -> tuple[str, str]:
     if col == 'platform':
         from .labels import PLATFORMS
         value = next((k for k, v in PLATFORMS.items() if value.lower() in (k.lower(), v.lower())), value)
+    elif col == 'tag':
+        # As the app shows it ("vpn reinstall") or as tags.yaml names it (vpn_reinstall).
+        value = re.sub(r'\s+', '_', value)
     return col, value
 
 
@@ -105,14 +110,21 @@ def _saved_view(a) -> list[str]:
         return v if isinstance(v, int) and not isinstance(v, bool) and ok(v) else None
     said = []
     days = kept('window_days', lambda v: 1 <= v <= 3660)
-    if days and not (a.start or a.last_days):
+    # The last full month and all data are kept by name: as a day count, next month's run would end on its last
+    # ticket and cover part of two months.
+    preset = view.get('window_preset') if view.get('window_preset') in WINDOW_PRESETS else None
+    a.window_preset = None
+    if preset and not (a.start or a.end or a.last_days):
+        a.window_preset = preset
+        said.append(f'window: {WINDOW_PRESETS[preset]}')
+    elif days and not (a.start or a.last_days):
         a.last_days = days
         said.append(f'window of {days} days')
     by = view.get('focus_by') if view.get('focus_by') in F.LEVELS else None
     if a.focus_by is None:
         a.focus_by = by or F.DEFAULT_LEVEL
         if by:
-            said.append(f'Focus ranks {by}s')
+            said.append(f'Focus ranks {F.LEVEL_NOUNS[by][1]}')
     top = kept('focus_top', lambda v: TOP_RANGE[0] <= v <= TOP_RANGE[1])
     if a.top is None:
         a.top = top or F.TOP
@@ -240,21 +252,26 @@ def _main(argv=None):
             p.add_argument('--out-dir', required=True, help='folder for the four files (made if missing)')
         else:
             p.add_argument('--out', required=True, help='file to write')
-        p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: all data')
+        p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: the window last '
+                                                    'set in the app, else all data')
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
         p.add_argument('--last-days', type=_count(1, 3660), metavar='N',
-                       help='analysis window: the N days up to --end, or up to the last ticket (the app uses 180)')
+                       help='analysis window: the N days up to --end, or up to the last ticket (the app\'s '
+                            'default is 180)')
         p.add_argument('--focus-by', choices=F.LEVELS,
                        help=f'what the Focus list ranks (default: as set in the app, else {F.DEFAULT_LEVEL})')
         p.add_argument('--top', type=_count(*TOP_RANGE), metavar='N',
-                       help=f'how many problems the Focus list holds (default: as set in the app, else {F.TOP})')
+                       help=f'how many themes or sub-themes the Focus list holds (default: as set in the app, '
+                            f'else {F.TOP})')
         p.add_argument('--compare-days', type=_count(1, 3660), metavar='N',
                        help='compare the Focus list with the list ranked on the same window N days earlier, from '
-                            'the loaded files (the Focus screen offers 7, 30 and 91)')
+                            'the loaded files or, when they do not reach back that far, the list an earlier '
+                            'findings report kept (the Focus screen offers 7, 30 and 91)')
         p.add_argument('--filter', type=_filter, action='append', default=[], metavar='FIELD=VALUE',
                        help='keep the tickets with this value, as the sidebar filters do; FIELD is site, group, '
-                            'model, platform or tag. Repeat it: values of one field add up, fields narrow. Given, '
-                            'it replaces the filters set in the app')
+                            'model, platform or tag (as the app shows it or as tags.yaml names it). Repeat it: a '
+                            'ticket is kept when it matches one of the values given for each field. Given, it '
+                            'replaces the filters set in the app')
         p.add_argument('--baseline-days', type=_count(5, 60), metavar='N',
                        help='release baseline in business days (default: as set in the app, else 20)')
         p.add_argument('--after-days', type=_count(0, 60), metavar='N',
@@ -262,7 +279,8 @@ def _main(argv=None):
                             'length)')
         p.add_argument('--no-saved-view', action='store_true',
                        help='ignore the window, Focus list, release lengths and filters last set in the app (kept in '
-                            'local/settings.json); the defaults are then all data, theme, top 10, no filters')
+                            'local/settings.json) and the lists kept from earlier findings reports; the defaults are '
+                            'then all data, theme, top 10, no filters')
         p.add_argument('--allow-example-rules', action='store_true',
                        help='write the file, marked as not a real result, when the rules version starts with '
                             '"example-" and the export is not the bundled synthetic one')
@@ -317,6 +335,7 @@ def _main(argv=None):
         return 0 if res['passed'] else 1
 
     from .export.common import ExportContext, apply_filters, filter_slug, filter_text, loaded_asset_ids, output_name
+    from .pipeline import metrics as M
     said = _saved_view(a)
     if a.start and a.end and a.start > a.end:
         print(f'error: --start {a.start} is after --end {a.end}', file=sys.stderr)
@@ -342,7 +361,8 @@ def _main(argv=None):
         have = {t for ts in out['tags'] for t in ts} if col == 'tag' else set(out[col].astype(str))
         lost = [v for v in values if v not in have]
         if lost:
-            print(f'warning: no loaded ticket has {col} {", ".join(lost)}', file=sys.stderr)
+            field = next(k for k, c in FILTER_NAMES.items() if c == col)
+            print(f'warning: no loaded ticket has {field} {", ".join(lost)}', file=sys.stderr)
     covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
     # As in the app, --last-days ends on the last day of all loaded data, not of the filtered tickets.
     last = dt.date.fromisoformat(a.end) if a.end else out['Created'].max().date()
@@ -354,6 +374,9 @@ def _main(argv=None):
     start = a.start
     if a.last_days:
         start = (last - dt.timedelta(days=a.last_days - 1)).isoformat()
+    elif getattr(a, 'window_preset', None) == 'month':
+        start, end = (d.isoformat() for d in M.last_full_month(out['Created'].min().date(), last))
+        a.end = end
     ctx = ExportContext.build(out, info, rules, start, a.end, baseline_days=a.baseline_days,
                               after_days=a.after_days, filters=filter_text(a.filters), data_range=cov,
                               asset_ids=ids, focus_by=a.focus_by, focus_top=a.top,

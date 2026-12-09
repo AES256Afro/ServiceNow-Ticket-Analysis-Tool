@@ -707,7 +707,7 @@ def test_the_release_play_and_the_evidence_line_use_one_wording(package_rules):
     assert note == ('Release: an item is linked to a release when its tickets during the rollout exceed, by '
                     f'{F.MIN_RELEASE_EXCESS} or more, what the rate of the 20 business days before predicts (excess '
                     f'tickets, methodology step 6). The evidence line names the release from '
-                    f'{F.EVIDENCE_RELEASE_EXCESS}.')
+                    f'{F.EVIDENCE_RELEASE_EXCESS} excess tickets.')
 
 
 def test_findings_define_escalated_and_the_release_link(analyzed, package_rules):
@@ -742,14 +742,15 @@ def test_a_report_keeps_its_list_so_a_month_without_the_earlier_export_can_still
     ctx = ExportContext.build(dec, info, package_rules, '2031-12-01', '2031-12-31', compare_days=30,
                               kept_lists=F.keep_list([], entry))
     when, lines, _ = ctx.changes
-    assert when.startswith('2031-11-01 to 2031-11-30, from the findings report built on ')
+    assert when.startswith('kept from the findings report built on ') and when.endswith(
+        ': window 2031-11-01 to 2031-11-30')
     assert len(lines) == len(ctx.focus()) and 'Compared with the list 30 days earlier' in findings_report(ctx)
     # Another level, other filters or a window more than a week off find nothing.
     for by, filters, days in (('subtheme', [], 30), ('theme', ['Site: Site A'], 30), ('theme', [], 7)):
         assert F.from_kept([entry], by, dt.date(2031, 12, 1), dt.date(2031, 12, 31), days, filters, 'x')[0] is None
     # Other rules are named, as their counts differ.
     assert F.from_kept([entry], 'theme', dt.date(2031, 12, 1), dt.date(2031, 12, 31), 30, [], 'mine')[1].endswith(
-        f'; its counts came from rules {package_rules.version}, not mine')
+        f', counted with rules {package_rules.version}, not mine')
 
 
 def test_kept_lists_replace_a_rebuilt_one_and_stay_few(analyzed, package_rules):
@@ -778,5 +779,6 @@ def test_the_cli_and_focus_use_the_list_kept_by_an_earlier_report(tmp_path, caps
                                default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert any(c.value.startswith('Compared with the list 30 days earlier, ranked on 2030') and
-               'from the findings report built on' in c.value for c in at.caption)
+    assert any(c.value.startswith('Compared with the list 30 days earlier. The loaded files do not reach back that '
+                                  'far, so this is the list kept from the findings report built on ') and
+               ': window 2030' in c.value for c in at.caption)

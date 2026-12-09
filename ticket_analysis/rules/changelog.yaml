@@ -139,3 +139,9 @@
   note: 'tags.yaml gains expected_tags: Account lockout & password reset expects account_unlock,
     so the share of its tickets lacking it shows as a documentation gap. No ticket
     changes theme, sub-theme or tag.'
+- version: example-20
+  previous: example-19
+  author: audit
+  saved: '2026-12-09T01:32:19'
+  note: 'tags.yaml comment: a documentation gap also counts a ticket with no usable
+    close note; Theme detail names the table Expected tags'

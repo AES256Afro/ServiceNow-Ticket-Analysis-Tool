@@ -55,7 +55,8 @@ def test_repeat_and_lacks_drills_narrow_to_the_counted_tickets():
     assert sorted(apply_drill(KNOWN, {'theme': 'Kit', 'subtheme': 'a2', 'repeat': 2})['asset_id']) == ['W', 'W']
     tagged = pd.concat([_rows('T', 's', ['A', 'B'], ['account_unlock']), _rows('T', 's', ['C'])], ignore_index=True)
     assert list(apply_drill(tagged, {'lacks': 'account_unlock'})['asset_id']) == ['C']
-    assert drill_text({'theme': 'Kit', 'repeat': 2}) == 'Theme: Kit; Repeat assets: 2 or more tickets each here'
+    assert drill_text({'theme': 'Kit', 'repeat': 2}) == ('Theme: Kit; Repeat assets: assets with 2 or more of these '
+                                                          'tickets')
     assert drill_text({'lacks': 'account_unlock'}) == 'Lacks tag: account unlock'
 
 
@@ -132,14 +133,17 @@ def test_focus_items_and_every_export_carry_the_repeat_and_gap_lines(analyzed, p
     assert f'{lock["evidence"][1]}.' in report and f'{lock["evidence"][0]}.' in report
     assert f'<p>{lock["evidence"][1]}.</p>' in build_snapshot(ctx)
     wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ctx)))
-    assert {'Repeat assets', 'Documentation gaps', 'Expected evidence'} <= set(wb.sheetnames)
-    assert [c.value for c in wb['Expected evidence'][2]] == [LOCKOUT, 'account_unlock', len(t), int(
+    assert {'Repeat assets', 'Documentation gaps', 'Expected tags'} <= set(wb.sheetnames)
+    assert [c.value for c in wb['Expected tags'][2]] == [LOCKOUT, 'account unlock', len(t), int(
         round(share * len(t))), share]
+    gaps = [[c.value for c in row] for row in wb['Documentation gaps'].iter_rows(min_row=2)]
+    assert any(row[0] == LOCKOUT and 'account unlock' in row for row in gaps)
     head = [c.value for c in wb['Focus'][1]]
     assert lock['evidence'][1] in wb['Focus'].cell(row=lock['rank'] + 1, column=head.index('more_evidence') + 1).value
     note = methodology_note(ctx)
     assert 'Repeat assets: assets with two or more tickets in the same theme' in note
-    assert f'Expected tags: {LOCKOUT}: account_unlock.' in note
+    assert f'Expected tags: {LOCKOUT}: account unlock.' in note
+    assert '8. More evidence for each item, inside the analysis window. Repeat assets:' in note
 
 
 def test_no_expected_tags_leaves_the_sheet_and_lines_out(analyzed, package_rules):
@@ -148,7 +152,7 @@ def test_no_expected_tags_leaves_the_sheet_and_lines_out(analyzed, package_rules
     ctx = ExportContext.build(M.add_repeat_flags(out), info, bare)
     assert not any(x.startswith('Notes lack') for ev in ctx.focus()['evidence'] for x in ev)
     wb = openpyxl.load_workbook(io.BytesIO(build_workbook(ctx)))
-    assert 'Expected evidence' not in wb.sheetnames and 'Documentation gaps' in wb.sheetnames
+    assert 'Expected tags' not in wb.sheetnames and 'Documentation gaps' in wb.sheetnames
     assert 'Expected tags: none.' in methodology_note(ctx)
 
 
@@ -188,7 +192,7 @@ def test_theme_detail_shows_expected_evidence_and_overview_ranks_the_gaps():
     at = AppTest.from_function(app_screen, args=('theme_detail', {'td_theme_value': LOCKOUT}),
                                default_timeout=APP_TIMEOUT)
     at.run()
-    assert 'Expected evidence' in [s.value for s in at.subheader]
+    assert 'Expected tags' in [s.value for s in at.subheader]
     gaps = next(d.value for d in at.dataframe if 'missing_share' in d.value.columns)
     want = M.expected_gaps(_in_window(at, LOCKOUT), {LOCKOUT: ['account_unlock']}).iloc[0]
     assert gaps.iloc[0]['tag'] == 'account unlock' and gaps.iloc[0]['missing'] == want['missing']
@@ -219,7 +223,7 @@ def test_a_theme_without_expected_tags_says_where_they_are_set():
                                default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert 'Expected evidence' not in [s.value for s in at.subheader]
+    assert 'Expected tags' not in [s.value for s in at.subheader]
     assert any('tags.yaml expected_tags names the tags' in c.value for c in at.caption)
 
 
@@ -255,7 +259,8 @@ def test_a_site_holding_most_of_an_item_is_named_and_the_fleet_majority_is_not()
                      _sited(80, 'Site A', 'Desk', theme='Other', sub='b1')], ignore_index=True)
     kit = mac[mac['theme'] == 'Kit']
     assert F.concentration(kit, F.shares(mac)) == [
-        'Concentrated at one site: Site C has 60% of its tickets (12), against 12% of all Mac tickets']
+        'Concentrated at one site: Site C has 12 of its tickets (60%), against 12% of all Mac tickets']
+    assert F.concentration(kit, F.shares(mac), 'all tickets')[0].endswith('against 12% of all tickets')
     # The service desk takes every ticket: a group that is the whole fleet says nothing about the item.
     assert not any('assignment group' in x for x in F.concentration(kit, F.shares(mac)))
     # Under the ticket floor nothing is said, however lopsided.
@@ -292,9 +297,12 @@ def test_the_findings_report_carries_a_spot_check_and_the_focus_card_opens_one(a
     ctx = ExportContext.build(M.add_repeat_flags(out), info, package_rules, spot={first: (9, 10)})
     assert 'Spot-check of its theme: 9 of 10 tickets marked right (90%).' in findings_report(ctx)
     assert 'Spot-check of its theme: 9 of 10 tickets marked right (90%).' in build_snapshot(ctx)
-    assert 'none were made for this report' not in methodology_note(ctx)
-    assert 'none were made for this report' in methodology_note(ExportContext.build(M.add_repeat_flags(out), info,
-                                                                                    package_rules))
+    assert 'No spot-check marks' not in methodology_note(ctx)
+    # Built in the app with no marks, against the command line, which reads none.
+    assert 'No spot-check marks for these files.' in methodology_note(ExportContext.build(
+        M.add_repeat_flags(out), info, package_rules, spot={}))
+    assert 'Spot-check results are not included: the command line does not read the marks.' in methodology_note(
+        ExportContext.build(M.add_repeat_flags(out), info, package_rules))
 
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)

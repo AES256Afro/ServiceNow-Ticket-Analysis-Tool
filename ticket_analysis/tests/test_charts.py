@@ -32,7 +32,7 @@ def test_heatmap_shortens_both_axes_and_hovers_full_names():
     assert fig.layout.coloraxis.showscale is False
     assert list(fig.layout.yaxis.ticktext) == ['Network acces…', 'Backup']
     assert list(fig.layout.xaxis.ticktext) == ['Network acces…', 'Backup']
-    assert fig.data[0].hovertemplate.startswith('%{y} → %{x}: %{z:,} next tickets')
+    assert fig.data[0].hovertemplate.startswith('%{y}, then %{x} within 30 days<br>Pairs: %{z:,}')
     assert not fig.layout.title.text and not fig.layout.xaxis.title.text
 
 

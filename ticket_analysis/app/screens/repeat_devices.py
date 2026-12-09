@@ -51,7 +51,7 @@ def render():
     st.caption('Assets by number of tickets.')
     fig = px.bar(bd, x='tickets per asset', y='assets', text='assets')
     fig.update_traces(marker_color=charts.BAR, textposition='outside', cliponaxis=False,
-                      hovertemplate='%{y:,} assets with %{x} tickets<extra></extra>')
+                      hovertemplate='Tickets per asset: %{x}<br>Assets: %{y:,}<extra></extra>')
     fig.update_xaxes(type='category', tickangle=0, title='Tickets per asset')
     fig.update_yaxes(title=None, showticklabels=False, showgrid=False)
     charts.layout(fig, 280)

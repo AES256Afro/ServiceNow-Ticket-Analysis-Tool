@@ -144,7 +144,7 @@ def test_view_settings_come_back_in_the_next_session_and_can_be_undone():
     first.session_state['focus_cmp'] = 30
     first.run()
     assert not first.exception, [e.value for e in first.exception]
-    assert settings.read()['view'] == {'filters': {'Location': ['Site H']}, 'window_days': 90,
+    assert settings.read()['view'] == {'filters': {'Location': ['Site H']}, 'window_days': 90, 'window_preset': None,
                                        'focus_by': 'subtheme', 'focus_top': 5, 'focus_cmp': 30,
                                        'ri_base': None, 'ri_after': None}
     nxt = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
@@ -162,6 +162,44 @@ def test_view_settings_come_back_in_the_next_session_and_can_be_undone():
     assert 'f_Location' not in nxt.session_state and 'focus_by' not in nxt.session_state
     assert 'focus_cmp' not in nxt.session_state
     assert (nxt.session_state['window'][1] - nxt.session_state['window'][0]).days == 179
+
+
+def test_the_last_full_month_is_kept_as_itself_not_as_a_day_count(tmp_path, capsys):
+    import datetime as dt
+
+    from ticket_analysis.pipeline import metrics as M
+    assert M.last_full_month(dt.date(2031, 1, 6), dt.date(2031, 3, 14)) == (dt.date(2031, 2, 1), dt.date(2031, 2, 28))
+    assert M.last_full_month(dt.date(2031, 1, 6), dt.date(2031, 1, 31)) == (dt.date(2031, 1, 6), dt.date(2031, 1, 31))
+    first = AppTest.from_function(_session, args=('focus',), default_timeout=APP_TIMEOUT)
+    first.run()
+    first.session_state['window'] = (dt.date(2031, 12, 1), dt.date(2031, 12, 31))
+    first.run()
+    assert not first.exception, [e.value for e in first.exception]
+    assert settings.read()['view']['window_preset'] == 'month'
+    nxt = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    nxt.run()
+    next(b for b in nxt.button if b.label == 'Load the bundled synthetic export').click()
+    nxt.run()
+    assert nxt.session_state['window'] == (dt.date(2031, 12, 1), dt.date(2031, 12, 31))
+    assert 'window: last full calendar month' in nxt.session_state['view_toast']
+    # The command line takes the month by name: 30 days kept as a count would start on 2 December.
+    settings.update(view={'window_days': 30, 'window_preset': 'month'})
+    out = tmp_path / 'f.md'
+    assert main(['findings', '--export', str(EXPORT), '--out', str(out)]) == 0
+    err = capsys.readouterr().err
+    assert 'window: last full calendar month' in err and 'window 2031-12-01 to 2031-12-31' in err
+    settings.update(view={'window_days': 30, 'window_preset': None})
+    assert main(['findings', '--export', str(EXPORT), '--out', str(out)]) == 0
+    assert 'window 2031-12-02 to 2031-12-31' in capsys.readouterr().err
+
+
+def test_cli_filter_takes_a_tag_as_the_app_shows_it_and_names_fields_as_typed(tmp_path, capsys):
+    out = tmp_path / 'f.md'
+    assert main(['findings', '--export', str(EXPORT), '--out', str(out), '--no-saved-view',
+                 '--filter', 'tag=vpn reinstall', '--filter', 'site=Nowhere', '--filter', 'site=Site A']) == 0
+    err = capsys.readouterr().err
+    assert 'warning: no loaded ticket has site Nowhere' in err
+    assert 'Tag: vpn reinstall' in out.read_text() and 'no loaded ticket has tag' not in err
 
 
 def test_a_screen_without_data_reopens_the_last_files_in_place():
@@ -405,7 +443,7 @@ def test_cli_takes_the_view_last_set_in_the_app_unless_told_not_to(tmp_path, cap
     assert main(['findings', '--export', str(EXPORT), '--out', str(out)]) == 0
     err = capsys.readouterr().err
     assert ("from the app's last settings (--no-saved-view to ignore them): window of 90 days; Focus ranks "
-            'subthemes; top 5; release baseline 30 business days; Site: Site A') in err
+            'sub-themes; top 5; release baseline 30 business days; Site: Site A') in err
     assert 'window 2031-10-03 to 2031-12-31' in err
     text = out.read_text()
     assert 'Site: Site A' in text and 'the top 5 sub-themes' in text.replace('**', '')
@@ -428,7 +466,7 @@ def test_cli_filters_narrow_the_tickets_and_name_the_files(tmp_path, capsys):
     assert 'is not FIELD=VALUE' in capsys.readouterr().err
     assert main(['findings', '--export', str(EXPORT), '--out', str(tmp_path / 'x.md'), '--filter', 'site=Mars']) == 2
     err = capsys.readouterr().err
-    assert 'no loaded ticket has Location Mars' in err and 'no loaded ticket matches the filters Site: Mars' in err
+    assert 'no loaded ticket has site Mars' in err and 'no loaded ticket matches the filters Site: Mars' in err
 
 
 def test_export_offers_a_zip_to_share_and_saves_the_four_files_into_a_month_folder(tmp_path):

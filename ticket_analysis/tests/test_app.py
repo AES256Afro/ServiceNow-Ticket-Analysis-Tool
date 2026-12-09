@@ -1557,7 +1557,7 @@ def test_repeat_devices_puts_figures_above_the_chart_and_names_the_heatmap_in_a_
     assert any(c.value.startswith('Rows: the theme of a ticket.') for c in at.caption)
     specs = [c.proto.spec for c in at.get('plotly_chart')]
     assert not any('Assets by number of tickets' in s or 'next ticket theme' in s for s in specs)
-    assert any('assets with %{x} tickets' in s for s in specs)
+    assert any('Tickets per asset: %{x}' in s and 'Assets: %{y:,}' in s for s in specs)
 
 
 def test_rule_tuning_buttons_sit_together_and_the_version_picker_is_wide():
@@ -1663,9 +1663,10 @@ def test_the_window_box_sets_quick_lengths_and_shows_custom_dates_as_custom():
     assert at.session_state['window'] == (lo, hi)
     at.date_input(key='window_input').set_value((lo + dt.timedelta(days=3), hi - dt.timedelta(days=3))).run()
     assert at.selectbox(key='window_pick').value == 'custom'
-    from ticket_analysis.app.state import _month
-    assert _month(dt.date(2031, 1, 6), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 1), dt.date(2031, 11, 30))
-    assert _month(dt.date(2031, 11, 20), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 20), dt.date(2031, 11, 30))
+    from ticket_analysis.pipeline.metrics import last_full_month
+    assert last_full_month(dt.date(2031, 1, 6), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 1), dt.date(2031, 11, 30))
+    assert last_full_month(dt.date(2031, 11, 20), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 20),
+                                                                             dt.date(2031, 11, 30))
 
 
 def test_spot_check_marks_the_rest_right_in_one_click_and_clears_a_sample():

@@ -21,6 +21,7 @@ from .. import labels as L
 from ..labels import LABELS, PERCENT
 from ..export.common import apply_filters, filter_text
 from ..mdtext import escape
+from ..pipeline import focus as F
 from ..pipeline import metrics as M
 from ..pipeline.load import load_exports
 from ..pipeline.releases import coverage as coverage_of
@@ -64,6 +65,7 @@ def view_settings() -> dict:
     new session loads data, so this month's report is set up like last month's."""
     win = st.session_state.get('window')
     return {'filters': filter_values(), 'window_days': (win[1] - win[0]).days + 1 if win else None,
+            'window_preset': kept_preset(data(), win),
             'focus_by': st.session_state.get('focus_by'), 'focus_top': st.session_state.get('focus_top'),
             'focus_cmp': st.session_state.get('focus_cmp') or None,
             'ri_base': st.session_state.get('ri_base_value'), 'ri_after': st.session_state.get('ri_after_value')}
@@ -89,11 +91,17 @@ def apply_view(view: dict, everything: bool = True) -> tuple[list[str], list[str
         said += [f'{dict(FILTER_FIELDS + [TAG_FILTER]).get(c, c)}: {", ".join(map(str, v))}'
                  for c, v in view['filters'].items() if any(x not in missing for x in map(str, v))]
     days = view.get('window_days')
-    if isinstance(days, int) and days > 0 and days != DEFAULT_WINDOW_DAYS:
+    if view.get('window_preset') in KEPT_PRESETS:
+        set_window_preset(df, view['window_preset'])
+        said.append(f'window: {WINDOWS[view["window_preset"]].lower()}')
+    elif isinstance(days, int) and days > 0 and days != DEFAULT_WINDOW_DAYS:
         set_window_days(df, days)
         said.append(f'window of {days} days ending on the last day of data')
     if everything:
-        for key, value_key, text in (('focus_by', 'focus_by', 'Focus ranks {}'), ('focus_top', 'focus_top', 'Focus shows {}'),
+        by = view.get('focus_by')
+        for key, value_key, text in (('focus_by', 'focus_by', 'Focus ranks ' + (
+                                         F.LEVEL_NOUNS[by][1] if by in F.LEVEL_NOUNS else '{}')),
+                                     ('focus_top', 'focus_top', 'Focus shows the top {}'),
                                      ('focus_cmp', 'focus_cmp', 'Focus compares with the list {} days earlier'),
                                      ('ri_base', 'ri_base_value', 'release baseline {} business days'),
                                      ('ri_after', 'ri_after_value', 'release after phase {} business days')):
@@ -102,6 +110,25 @@ def apply_view(view: dict, everything: bool = True) -> tuple[list[str], list[str
                 st.session_state[value_key] = v
                 said.append(text.format(v))
     return said, missing
+
+
+# The quick windows kept by name between sessions and loads: as a day count, the last full month of next month's
+# data would end on its last ticket and cover parts of two months.
+KEPT_PRESETS = ('month', 'all')
+
+
+def kept_preset(df: pd.DataFrame | None, win) -> str | None:
+    """'month' or 'all' when the window is that quick length and not the default one, else None."""
+    if df is None or not win or tuple(win) == default_window(df):
+        return None
+    p = window_preset(df, win)
+    return p if p in KEPT_PRESETS else None
+
+
+def set_window_preset(df: pd.DataFrame, preset: str) -> None:
+    lo, hi = df['Created'].min().date(), df['Created'].max().date()
+    st.session_state['window'] = M.last_full_month(lo, hi) if preset == 'month' else (lo, hi)
+    st.session_state.pop('window_input', None)
 
 
 def set_window_days(df: pd.DataFrame, days: int) -> None:
@@ -332,7 +359,9 @@ def set_data(df, info, rep, files) -> None:
     same = hashes == old and win
     # Files added to the loaded ones keep the filters: they were chosen for tickets that are all still loaded.
     extends = bool(old) and len(hashes) > len(old) and hashes[:len(old)] == old and win
-    # A window of the default length follows the data; a length of its own (90 days, say) carries over.
+    # A window of the default length follows the data; a length of its own (90 days, say) carries over, and so
+    # does the last full month or all data, as itself.
+    preset = kept_preset(old_df, win)
     days = (win[1] - win[0]).days + 1 if win and old_df is not None and win != default_window(old_df) else None
     st.session_state['data'] = df
     st.session_state['info'] = info
@@ -342,12 +371,16 @@ def set_data(df, info, rep, files) -> None:
     st.session_state['file_hashes'] = hashes
     if extends:
         # Dates picked by hand still fall inside the loaded data, so they stay.
-        if not days:
+        if preset:
+            set_window_preset(df, preset)
+        elif not days:
             st.session_state['window'] = default_window(df)
             st.session_state.pop('window_input', None)
     elif not same:
         reset_filters()
-        if days:
+        if preset:
+            set_window_preset(df, preset)
+        elif days:
             set_window_days(df, days)
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
     # and the Export screen's signature cannot see a change inside the rules.
@@ -511,18 +544,12 @@ WINDOWS = {'30': 'Last 30 days', '90': 'Last 90 days', '180': 'Last 180 days', '
            'month': 'Last full calendar month', 'all': 'All loaded data', 'custom': 'Custom dates'}
 
 
-def _month(lo: dt.date, hi: dt.date) -> tuple:
-    """The last calendar month the data covers to its end (the one before hi's, unless hi is a month's last day)."""
-    end = hi if (hi + dt.timedelta(days=1)).day == 1 else hi.replace(day=1) - dt.timedelta(days=1)
-    return max(lo, end.replace(day=1)), end
-
-
 def window_preset(df: pd.DataFrame, win) -> str:
     """Which quick length the window is, or custom."""
     lo, hi = df['Created'].min().date(), df['Created'].max().date()
     if tuple(win) == (lo, hi):
         return 'all'
-    if tuple(win) == _month(lo, hi):
+    if tuple(win) == M.last_full_month(lo, hi):
         return 'month'
     return next((k for k in ('30', '90', '180', '365')
                  if tuple(win) == (max(lo, hi - dt.timedelta(days=int(k) - 1)), hi)), 'custom')
@@ -530,12 +557,10 @@ def window_preset(df: pd.DataFrame, win) -> str:
 
 def _set_preset(df: pd.DataFrame) -> None:
     pick = st.session_state['window_pick']
-    lo, hi = df['Created'].min().date(), df['Created'].max().date()
     if pick.isdigit():
         set_window_days(df, int(pick))
     elif pick in ('month', 'all'):
-        st.session_state['window'] = _month(lo, hi) if pick == 'month' else (lo, hi)
-        st.session_state.pop('window_input', None)
+        set_window_preset(df, pick)
 
 
 def sidebar_filters(df: pd.DataFrame) -> None:
@@ -555,8 +580,9 @@ def sidebar_filters(df: pd.DataFrame) -> None:
     # picked there show as custom at once.
     st.session_state['window_pick'] = window_preset(df, st.session_state.get('window', (lo, hi)))
     slot.selectbox('Window', list(WINDOWS), format_func=WINDOWS.get, key='window_pick', on_change=_set_preset,
-                   args=(df,), help='Each length ends on the last day of the loaded data. Custom dates: pick them '
-                                    'below.')
+                   args=(df,), help='Each number of days ends on the last day of the loaded data; Last full '
+                                    'calendar month is the last month the data covers to its end. Custom dates: pick '
+                                    'them below.')
     for col, label in FILTER_FIELDS:
         _filter_widget(label, sorted(df[col].unique().tolist()), col,
                        show=(lambda v: L.PLATFORMS.get(v, v)) if col == 'platform' else None)

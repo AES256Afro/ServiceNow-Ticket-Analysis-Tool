@@ -622,7 +622,7 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                'themes before. '
                f'This judges the saved rules, version {state.md(rules.version)}: a draft change shows here once it '
                'is saved. Marks are kept for these files in the project .cache folder; each theme\'s result shows '
-               'on its Focus card and in the findings report.')
+               'on its Focus card and in the findings report, snapshot and workbook built here.')
     # Seeded from copies (see state.VIEW_KEYS): Streamlit drops a radio's state on a run that does not draw it, so
     # another sample or another screen would lose the marks.
     seed = st.number_input('Sample number', 0, 10_000, st.session_state.get('spot_seed_value', 1), key='spot_seed',

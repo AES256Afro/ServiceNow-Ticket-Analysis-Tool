@@ -86,12 +86,12 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
     # A weekly point is the week starting that day and a monthly one the whole month; "07 Jul 2031" read as a day.
     when = {'week': 'Week of %{x|%d %b %Y}', 'month': '%{x|%B %Y}'}.get(x, '%{x|%a %d %b %Y}')
     fig = go.Figure(go.Scatter(x=full[x], y=full[y], mode='lines+markers', line_color=BAR, name='full period',
-                               hovertemplate=when + ': %{y:,} tickets<extra></extra>'))
+                               hovertemplate=when + '<br>Tickets: %{y:,}<extra></extra>'))
     if part.any():
         # Open markers, not just a colour, set off periods the window only partly covers.
         fig.add_trace(go.Scatter(x=df.loc[part, x], y=df.loc[part, y], mode='markers', name='partial period',
                                  marker=dict(symbol='circle-open', size=9, color=FALL),
-                                 hovertemplate=when + ': %{y:,} tickets (partial)<extra></extra>'))
+                                 hovertemplate=when + ' (partial)<br>Tickets: %{y:,}<extra></extra>'))
         fig.update_layout(legend=dict(orientation='h', yanchor='bottom', y=-0.3, x=0))
     xs = pd.to_datetime(pd.concat([df[x], pd.Series([d for d, _ in markers], dtype='object')]))
     if len(xs):
@@ -125,5 +125,5 @@ def heatmap(matrix: pd.DataFrame, title: str = '') -> go.Figure:
     # counts ran together. The hover gives the full names.
     fig.update_xaxes(tickangle=-45, tickvals=list(matrix.columns), ticktext=_short(matrix.columns))
     fig.update_yaxes(tickvals=list(matrix.index), ticktext=_short(matrix.index))
-    fig.update_traces(hovertemplate='%{y} → %{x}: %{z:,} next tickets within 30 days<extra></extra>')
+    fig.update_traces(hovertemplate='%{y}, then %{x} within 30 days<br>Pairs: %{z:,}<extra></extra>')
     return layout(fig, max(360, 30 * len(matrix) + 160))

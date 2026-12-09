@@ -60,7 +60,8 @@ def render():
     base = df[df['platform'] == 'macOS'] if mac else df
     c[0].metric('Tickets', f'{len(t):,}', f'{len(t) / len(base):.1%} of {"Mac" if mac else "all"} tickets',
                 delta_color='off', delta_arrow='off',
-                help=('Share of the Mac tickets' if mac else 'Share of all tickets') + ' that match the filters.')
+                help=f'Tickets of this theme in the window and filters. Below: their share of the '
+                     f'{"Mac tickets" if mac else "tickets"} in the same window and filters.')
     c[1].metric('Escalated', f'{row["escalation_rate"]:.1%}', help=state.ESCALATED_HELP)
     c[2].metric('Repeats (30 days before)', f'{row["repeat_share"]:.1%}', help=state.REPEAT_HELP)
     low = int(t['low_info'].sum())
@@ -68,7 +69,7 @@ def render():
     c[3].metric('No usable close note', f'{low / len(t):.1%}',
                 help=f'{low:,} of the {len(t):,} tickets: their close notes say nothing ("Resolved.") and they carry '
                      'no tag. Their cause is not guessed.')
-    for line in F.concentration(t, F.shares(base)):
+    for line in F.concentration(t, F.shares(base), 'all Mac tickets' if mac else 'all tickets'):
         st.markdown(':material/location_on: ' + state.md(line) + '.', help=F.CONCENTRATION_NOTE + '.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):
         state.drill(theme=theme)
@@ -158,8 +159,8 @@ def _repeat_assets(t: pd.DataFrame, theme: str) -> None:
         st.info('No ticket in this theme carries an asset ID, so repeats on one device cannot be counted.')
         return
     w = ra.iloc[0]
-    st.caption('Assets with two or more tickets in this theme within the window and filters: the same fault came '
-               'back on one device, so the fix did not last.'
+    st.caption('Assets with two or more tickets in this theme within the window and filters. Two tickets of one '
+               'theme on one device often mean the first fix did not last; open them to check.'
                + (f' {_n(no_id, "ticket")} with no asset ID left out.' if no_id else ''))
     st.markdown(f'**{w.assets_2plus:,}** of {_n(int(w.assets), "asset")} had 2 or more tickets here '
                 f'({_n(int(w.repeat_tickets), "ticket")}); **{w.assets_3plus:,}** had 3 or more.')
@@ -193,7 +194,7 @@ def _expected(t: pd.DataFrame, theme: str) -> None:
         st.caption('No expected tags for this theme. tags.yaml expected_tags names the tags a theme\'s notes '
                    'should carry; the share lacking one is then shown here and on Overview.')
         return
-    st.subheader('Expected evidence')
+    st.subheader('Expected tags')
     st.caption('Tags this theme\'s notes should carry (tags.yaml expected_tags), and the share of its tickets '
                'that lack each: a fact the notes should record but do not.')
     gaps = M.expected_gaps(t, {theme: want}).drop(columns='theme')

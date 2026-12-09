@@ -127,7 +127,7 @@ def drill_text(drill: dict) -> str:
     """What a drill narrows to, in words: "Theme: Backup; Tag: self service fix; created 2031-02-11 to
     2031-02-20, weekdays only"."""
     show = {'tag': L.tag_name, 'lacks': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v),
-            'numbers': ', '.join, 'repeat': lambda v: f'{v} or more tickets each here'}
+            'numbers': ', '.join, 'repeat': lambda v: f'assets with {v} or more of these tickets'}
     parts = [f'{DRILL_NAMES.get(k, k)}: {show.get(k, str)(v)}' for k, v in drill.items()
              if k not in FLAGS + ('start', 'end')]
     if drill.get('start'):

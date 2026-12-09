@@ -21,14 +21,14 @@ LABELS = {
     'tickets_gaining': 'Tickets gaining', 'tickets_losing': 'Tickets losing', 'phase': 'Phase',
     'play': 'Play', 'kind': 'Kind', 'shown_on': 'Shown on', 'fits_but_not_shown': 'Fits but not shown',
     'theme_rule': 'Keyword rule', 'id': 'ID', 'action': 'Action', 'target': 'Target', 'status': 'Status', 'owner': 'Owner', 'live': 'Live',
-    'effect': 'Effect', 'group': 'Theme group', 'assets_2plus': 'Assets with 2 or more',
-    'assets_3plus': 'Assets with 3 or more', 'repeat_tickets': 'Tickets on those assets', 'missing': 'Tickets lacking it',
+    'effect': 'Effect', 'group': 'Theme group', 'assets_2plus': 'Assets with 2+ tickets',
+    'assets_3plus': 'Assets with 3+ tickets', 'repeat_tickets': 'Tickets on those assets', 'missing': 'Tickets lacking it',
     'most_missed': 'Most missed expected tag', 'more_evidence': 'More evidence', 'first_day': 'First day', 'last_day': 'Last day', 'tickets_per_business_day': 'Tickets per business day',
 }
 PERCENT = {'share': 'Share', 'escalation_rate': 'Escalated', 'repeat_share': 'Repeats (30 days before)', 'reopen_rate': 'Reopened',
            'low_info_share': 'No usable close note', 'rate': 'Rate', 'growth': 'Trend, last 28 days', 'top_tag_rate': 'Top tag share',
            'missing_share': 'Share lacking it', 'lacking_expected': 'Lacks an expected tag',
-           'documentation_gap': 'Documentation gap', 'most_missed_share': 'Its share missing'}
+           'documentation_gap': 'Documentation gap', 'most_missed_share': 'Share lacking that tag'}
 
 
 # Rates with two decimals in every row, in the app and the snapshot: the default printed 1.7 next to 2.45, and 8

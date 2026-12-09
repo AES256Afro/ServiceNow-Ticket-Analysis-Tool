@@ -1,6 +1,7 @@
 """Aggregate tables: themes, sub-themes, tags, trends, repeat devices and follow-up chains."""
 from __future__ import annotations
 
+import datetime as dt
 from collections import Counter
 
 import pandas as pd
@@ -183,16 +184,24 @@ def top_assets(df: pd.DataFrame, n: int = 25) -> pd.DataFrame:
     return t.reset_index()
 
 
+def last_full_month(lo: dt.date, hi: dt.date) -> tuple[dt.date, dt.date]:
+    """The last calendar month data from lo to hi covers to its end (the one before hi's, unless hi is a month's
+    last day), cut at lo."""
+    end = hi if (hi + dt.timedelta(days=1)).day == 1 else hi.replace(day=1) - dt.timedelta(days=1)
+    return max(lo, end.replace(day=1)), end
+
+
 # The theme's own row in repeat_assets, above its sub-themes.
 WHOLE_THEME = '(whole theme)'
 REPEAT_ASSET_DEFINITION = ('assets with two or more tickets in the same theme or sub-theme within the analysis '
-                           'window, where a fix did not last; tickets with no asset ID are left out')
+                           'window, which often means the first fix did not last; tickets with no asset ID are left '
+                           'out')
 
 
 def repeat_assets(df: pd.DataFrame) -> pd.DataFrame:
     """Per theme, then per sub-theme in it: the assets with a ticket there, those with 2 or more and 3 or more,
     and the tickets on the assets with 2 or more. Counted inside df, unlike repeat_30d, which looks back through
-    all loaded data: this is the same fault coming back on one device, whenever in the window."""
+    all loaded data: these are tickets of one theme coming back on one device, whenever in the window."""
     cols = ['theme', 'subtheme', 'assets', 'assets_2plus', 'assets_3plus', 'repeat_tickets']
     d = df.loc[df['asset_id'] != '']
     if d.empty:
@@ -234,7 +243,10 @@ def expected_gaps(df: pd.DataFrame, expected: dict[str, list[str]]) -> pd.DataFr
 
 
 DOC_GAP_DEFINITION = ('a ticket with no usable close note, or one that lacks a tag its theme expects '
-                      '(tags.yaml expected_tags)')
+                      '(tags.yaml expected_tags). In the workbook sheet Documentation gaps, low_info_share is the '
+                      'share with no usable close note, lacking_expected the share lacking an expected tag, '
+                      'documentation_gap the share with either, and most_missed the expected tag lacked most, with '
+                      'its share in most_missed_share')
 
 
 def documentation_gaps(df: pd.DataFrame, expected: dict[str, list[str]]) -> pd.DataFrame:

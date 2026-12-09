@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: readability sweep 3
+Current category / sweep: stage 3: usability sweep 3
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -264,6 +264,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | QoL | 2 | 20 | 20 | 0 | no |
 | 3 | new features | 2 | 7 | 7 | 0 | no |
 | 3 | optimization | 2 | 4 | 3 | 0 | no |
+| 3 | readability | 3 | 25 | 25 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1931,6 +1932,28 @@ Profiled load, analyze, Focus and the screens at 12k and 50k rows (the generated
 - Seen in the browser: Theme detail's Evidence snippets table and the explorer's Tag evidence block on the bundled export, opened from a snippet row; no server errors.
 - Tests: snippets built later equal analyze(evidence=True)'s for 1,500 tickets under three template_cleaning settings, for the whole frame and for one row as the explorer asks; re-analysis drops what other rules left and equals a fresh analysis, column order included, from wider to narrower cleaning and back; analyze without evidence has no tag_evidence column (each fails on the old code). Tests that read tag_evidence build it with run.tag_evidence; the concentration and evidence tests pass the problem's tickets and shares().
 - Status: 1,391 tests pass (full run 122 s), check passes, lint clean.
+
+### S3 readability #3
+Reviewer read the text added since readability sweep 2 (cdf007e: new features 1 and 2, QoL 2) on every screen, the CLI help and output, and the four exports built from the synthetic export. 25 findings, all fixed; rules saved as example-20 (history/example-19 holds every file, playbook.yaml included).
+- Focus comparison with a kept list (1, 2): the reason now comes first: "Compared with the list 30 days earlier. The loaded files do not reach back that far, so this is the list kept from the findings report built on D: window S to E, counted with rules A, not B." The exports' heading uses the same words. The Compare with help, --compare-days and --no-saved-view say a kept list can stand in.
+- The window last set in the app (3, 4): --start, --last-days and the README said the CLI default was all data; it is the window kept from the app. "Last full calendar month" was kept as a day count, so the next session and a monthly CLI run took N days up to the last ticket, across two months. The app now keeps the last full month and all loaded data by name (view window_preset): a new session, a new load in the same session and the CLI take next month's month. The Window box help says what the month option is.
+- Concentration line (5): "Site C has 12 of its tickets (60%), against 12% of all Mac tickets"; a mobile or Windows theme on Theme detail is compared with all tickets and says so; the note says "twice that site's or group's share".
+- CLI --filter (6, 7): a tag is taken as the app shows it ("vpn reinstall") or as tags.yaml names it; the no-match warning names the field as typed ("site Nowhere", not "Location Nowhere"); help and README say "a ticket is kept when it matches one of the values given for each field".
+- Methodology (8): the repeat assets, documentation gap, expected tags, concentration and spot-check definitions are their own step 8 ("More evidence for each item, inside the analysis window"); the duplicate window sentence is gone; expected tags are named with spaces; the spot-check line says "No spot-check marks for these files" when built in the app and "Spot-check results are not included: the command line does not read the marks" from the CLI (it said "none were made" from the CLI too).
+- Spot-check (9): SPOT_NOTE says what the percentage is; the Focus button says "up to 30 of this theme's tickets that a keyword rule placed"; the button, Rule tuning caption and README name the snapshot and workbook too.
+- Documentation gap (10): README and the tags.yaml comment (example-20) count a ticket with no usable close note too, as the code does; Theme detail's table and the workbook sheet are "Expected tags".
+- Repeat assets (11): the caption, definition and README say two tickets of one theme on one device often mean the first fix did not last, rather than claiming the same fault came back.
+- Names (12, 13): --top "how many themes or sub-themes"; "Focus ranks sub-themes" and "Focus shows the top 15" in the CLI's stderr and Load data's note.
+- Explorer drill banner (14): "Repeat assets: assets with 2 or more of these tickets".
+- Hovers (15): Repeat devices "Tickets per asset: 3 / Assets: 12"; trend points "Tickets: 1" (and "(partial)") on their own line; the follow-up heatmap "Keychain, then Wi-Fi within 30 days / Pairs: 4", as its caption counts pairs.
+- Actions logged (16): a caption says how to delete one (row, bin icon, Save changes to the actions).
+- Export (17): "The two .zip downloads and Save to a folder need all of them"; README "right under it".
+- Duplicate tickets (18): "Each is kept once: the copy from the file whose newest ticket is latest (the newer export), or the first copy when both are in one file", in the load warning and README.
+- README (19, 22, 23, 24): Spot-check CSV names are the exception to ticket_<kind>_...; the file name parts in words; kept lists hold sub-theme names and scores too; the Focus row split into sentences.
+- Theme detail Tickets help (20) says what the count and the share under it are. Release link note (21): "from 10 excess tickets".
+- Workbook (25): the new sheets show tags with spaces (Expected tags, Documentation gaps most_missed), the methodology defines the Documentation gaps columns, and the app labels read "Assets with 2+ tickets", "Share lacking that tag". The workbook's other headers stay column keys, as before this range.
+- Tests: the last full month kept by name (app next session and CLI, against a 30-day count), the CLI tag filter as shown and the warning's field name, the methodology spot-check line from app and CLI, the concentration base, the Expected tags sheet and Documentation gaps tag names (each fails on the old code); wording assertions updated in test_focus, test_settings, test_app, test_charts and test_repeats_and_evidence.
+- Status: 1,393 tests pass (the full run had 8 failures: 5 tests updated after it started, 3 wording pins; all 8 updated and pass), check passes, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

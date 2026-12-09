@@ -60,10 +60,10 @@ def methodology_note(ctx: ExportContext) -> str:
    the rollout). Release baselines use all loaded data, not only the analysis window.
 7. Repeats (30 days before): {m['repeat_30d']}. All loaded data is used because a repeat describes the
    device's history. {m['escalated']}.
-   Repeat assets: {m['repeat_assets']}. These are counted inside the analysis window.
+8. More evidence for each item, inside the analysis window. Repeat assets: {m['repeat_assets']}.
    Documentation gap: {m['documentation_gap']}. Expected tags: {escape('; '.join(m['expected_tags']), links_only=True)}.
    {m['concentration']}. {m['spot_check']}.
-8. Focus (what to work on first): Mac {m['focus_level']} ranked by score. {m['focus_score']}
+9. Focus (what to work on first): Mac {m['focus_level']} ranked by score. {m['focus_score']}
    {m['focus_suggestions']}
 
 ## Privacy
