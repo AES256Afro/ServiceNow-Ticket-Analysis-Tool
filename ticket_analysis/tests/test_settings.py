@@ -61,6 +61,27 @@ def later_export(tmp_path_factory):
     return out
 
 
+def test_an_added_month_overlaps_as_a_note_and_a_loaded_file_can_be_left_out(later_export):
+    at = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    assert not any(s.key == 'ld_drop_pick' for s in at.selectbox)
+    at.file_uploader[0].set_value((later_export.name, later_export.read_bytes(), XLSX))
+    at.run()
+    at.button(key='ld_add').click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    pick = at.selectbox(key='ld_drop_pick')
+    assert pick.options[0].startswith('synthetic_export.xlsx (2031-01-06 to ')
+    assert pick.options[1].startswith('incident.xlsx (')
+    pick.select(0).run()
+    at.button(key='ld_drop').click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert set(at.session_state['data']['source_file']) == {'incident.xlsx'}
+    # A replace like any other: Go back brings the first file back.
+    assert any(b.key == 'ld_prev' for b in at.button)
+
+
 def test_a_typed_folder_loses_quotes_and_expands_home():
     assert settings.folder('  "~/rules" ') == Path.home() / 'rules'
     assert settings.folder("'/srv/rules'") == Path('/srv/rules')
@@ -144,9 +165,14 @@ def test_view_settings_come_back_in_the_next_session_and_can_be_undone():
     first.session_state['focus_cmp'] = 30
     first.run()
     assert not first.exception, [e.value for e in first.exception]
+    # A filter set for a look is not kept: only the filters of a report built here are.
+    assert settings.read()['view']['filters'] == {}
+    first.session_state['_screen'] = 'export'
+    first.run()
+    next(b for b in first.button if b.label == 'Build findings report').click().run()
     assert settings.read()['view'] == {'filters': {'Location': ['Site H']}, 'window_days': 90, 'window_preset': None,
                                        'focus_by': 'subtheme', 'focus_top': 5, 'focus_cmp': 30,
-                                       'ri_base': None, 'ri_after': None}
+                                       'ri_base': None, 'ri_after': None, 'ri_pick': None}
     nxt = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
     nxt.run()
     next(b for b in nxt.button if b.label == 'Load the bundled synthetic export').click()
@@ -162,6 +188,20 @@ def test_view_settings_come_back_in_the_next_session_and_can_be_undone():
     assert 'f_Location' not in nxt.session_state and 'focus_by' not in nxt.session_state
     assert 'focus_cmp' not in nxt.session_state
     assert (nxt.session_state['window'][1] - nxt.session_state['window'][0]).days == 179
+
+
+def test_a_default_window_is_not_kept_as_a_length():
+    import pandas as pd
+    # A first export of 91 days opens on all 91 of them; kept as 91 days, a 180-day export next session opened on
+    # its last 91.
+    first = AppTest.from_function(_session, args=('focus',), default_timeout=APP_TIMEOUT)
+    first.run()
+    d = first.session_state['data']
+    from ticket_analysis.app import state
+    first.session_state['data'] = d[d['Created'] >= d['Created'].max() - pd.Timedelta(days=90)]
+    first.session_state['window'] = state.default_window(first.session_state['data'])
+    first.run()
+    assert settings.read()['view']['window_days'] is None
 
 
 def test_the_last_full_month_is_kept_as_itself_not_as_a_day_count(tmp_path, capsys):
@@ -262,7 +302,7 @@ def test_other_files_drop_the_open_ticket_marks_and_drill_and_a_rules_reload_kee
     at.session_state['drill'] = {'theme': df['theme'].iloc[0]}
     at.session_state['ex_table_value'] = df.index[0]
     at.session_state['ex_q_value'] = 'printer'
-    at.session_state['spot_marks'] = {(df.index[0], df['Number'].iloc[0], '', df['theme'].iloc[0], ''): 'right'}
+    at.session_state['spot_marks'] = {(df['Number'].iloc[0], '', df['theme'].iloc[0], ''): 'right'}
     at.run()
     # The same files again, as a rules save or rules folder reload does: the drill still applies.
     next(b for b in at.button if b.label == 'Use this rules folder').click()
@@ -330,6 +370,57 @@ def test_cli_all_writes_the_four_files_named_like_the_export_screen(tmp_path):
         assert n.endswith(kinds[pre])
         stamps.add(n[len(pre):].rsplit('.', 1)[0])
     assert len(names) == 4 and len(stamps) == 1 and stamps.pop().endswith('_2031-10-03_2031-12-31')
+
+
+def test_cli_all_files_the_month_like_save_to_a_folder_and_can_leave_the_workbook_out(tmp_path, capsys):
+    settings.update(reports_dir=str(tmp_path / 'filed'))
+    assert main(['all', '--export', str(EXPORT), '--start', '2031-12-01', '--end', '2031-12-31',
+                 '--no-workbook']) == 0
+    names = sorted(p.name for p in (tmp_path / 'filed' / '2031-12').iterdir())
+    assert len(names) == 3 and not any(n.startswith('ticket_workbook_') for n in names)
+    assert str(tmp_path / 'filed' / '2031-12') in capsys.readouterr().out
+
+
+def test_cli_writes_a_report_to_standard_output_and_reads_a_folder_of_exports(tmp_path, capsys):
+    folder = tmp_path / 'exports'
+    folder.mkdir()
+    shutil.copy(EXPORT, folder / EXPORT.name)
+    (folder / '~$lock.xlsx').write_bytes(b'')
+    assert main(['findings', '--export', str(folder), '--out', '-', '--last-days', '30']) == 0
+    got = capsys.readouterr()
+    assert got.out.startswith('# ') and 'wrote' not in got.out
+    assert not (tmp_path / '-').exists() and not (Path.cwd() / '-').exists()
+    assert main(['workbook', '--export', str(EXPORT), '--out', '-']) == 2
+    assert 'cannot take the workbook' in capsys.readouterr().err
+    (folder / EXPORT.name).unlink()
+    (folder / '~$lock.xlsx').unlink()
+    assert main(['findings', '--export', str(folder), '--out', str(tmp_path / 'f.md')]) == 2
+    assert 'is a folder with no .xlsx file in it' in capsys.readouterr().err
+
+
+def test_cli_reads_the_files_the_app_loaded_last(tmp_path, capsys):
+    from ticket_analysis.app import state
+    # The test cache is shared; another test's app session may have kept files.
+    (state.CACHE_DIR / state.LAST_FILES).unlink(missing_ok=True)
+    assert main(['findings', '--last-files', '--out', str(tmp_path / 'f.md')]) == 2
+    assert 'keeps no last files' in capsys.readouterr().err
+    state.remember_files([(EXPORT.name, EXPORT.read_bytes())])
+    try:
+        assert main(['findings', '--last-files', '--out', str(tmp_path / 'f.md'), '--last-days', '30']) == 0
+        assert 'window 2031-12-02 to 2031-12-31' in capsys.readouterr().err
+    finally:
+        (state.CACHE_DIR / state.LAST_FILES).unlink(missing_ok=True)
+
+
+def test_cli_window_defaults_to_the_apps_180_days():
+    from ticket_analysis import __main__ as cli
+    from ticket_analysis.app import state
+    assert cli.DEFAULT_WINDOW_DAYS == state.DEFAULT_WINDOW_DAYS
+
+
+def test_cli_default_window_is_the_last_180_days(tmp_path, capsys):
+    assert main(['findings', '--export', str(EXPORT), '--out', str(tmp_path / 'f.md'), '--no-saved-view']) == 0
+    assert 'window 2031-07-05 to 2031-12-31' in capsys.readouterr().err
 
 
 def test_cli_refuses_an_output_it_cannot_write_before_loading(tmp_path, capsys):

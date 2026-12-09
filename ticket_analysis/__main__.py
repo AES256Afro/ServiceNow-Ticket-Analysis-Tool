@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import re
 import sys
@@ -17,6 +18,8 @@ from .pipeline.rules import RulesError
 SYN = PROJECT_DIR / 'synthetic_data'
 # The export commands; `all` writes the four under the names the Export screen gives (export.common.output_name).
 OUTPUTS = ('findings', 'snapshot', 'workbook', 'methodology')
+# The app's default window (app.state.DEFAULT_WINDOW_DAYS), here so the CLI need not import Streamlit.
+DEFAULT_WINDOW_DAYS = 180
 # --filter FIELD names, besides the column names themselves.
 FILTER_NAMES = {'site': 'Location', 'group': 'Assignment Group', 'model': 'model', 'platform': 'platform',
                 'tag': 'tag'}
@@ -32,6 +35,8 @@ def _load(args):
     df, rep = load_exports(args.export)
     for w in rep.warnings():
         print('warning:', w, file=sys.stderr)
+    for n in rep.notes():
+        print('note:', n, file=sys.stderr)
     if df is None:
         print('error: cannot analyze: ' + '; '.join(rep.problems()), file=sys.stderr)
         return None
@@ -140,6 +145,10 @@ def _saved_view(a) -> list[str]:
         if getattr(a, attr) is None and v is not None:
             setattr(a, attr, v)
             said.append(text.format(v))
+    if not (a.window_preset or a.start or a.last_days):
+        # The app's default window, so a run with no saved view (another account's cron, --no-saved-view) writes
+        # what the app shows; it covered all data before.
+        a.last_days = DEFAULT_WINDOW_DAYS
     a.baseline_days = a.baseline_days or DEFAULT_BASELINE_DAYS
     if a.filter:
         a.filters = {}
@@ -155,6 +164,32 @@ def _saved_view(a) -> list[str]:
     return said
 
 
+def _sources(a) -> list | str:
+    """--export with each folder replaced by its .xlsx files in name order, then the app's last files with
+    --last-files; or why there is nothing to read."""
+    out: list = []
+    for e in a.export:
+        p = Path(e).expanduser()
+        if p.is_dir():
+            # Excel's own lock files (~$name.xlsx) are not exports.
+            found = sorted(x for x in p.glob('*.xlsx') if not x.name.startswith('~$'))
+            if not found:
+                return f'--export {e} is a folder with no .xlsx file in it'
+            out += [str(x) for x in found]
+        else:
+            out.append(e)
+    if getattr(a, 'last_files', False):
+        from .app import state
+        last = state.last_files()
+        if not last:
+            return ('--last-files: the app keeps no last files (load files in the app first, or "Clear cached data" '
+                    'removed them)')
+        out = list(last) + out
+    if not out:
+        return 'give --export with the incident exports, or --last-files for the files the app loaded last'
+    return out
+
+
 def _example_rules(a) -> str | None:
     """The rules version, when it is an example version and the exports are not the bundled synthetic one.
 
@@ -164,7 +199,7 @@ def _example_rules(a) -> str | None:
     from .pipeline.rules import load_rules
     try:
         version = load_rules(a.rules).version
-        hashes = [EX.file_hash(p) for p in a.export]
+        hashes = [hashlib.sha256(p[1]).hexdigest() if isinstance(p, tuple) else EX.file_hash(p) for p in a.export]
     except (RulesError, OSError):
         return None
     return str(version) if EX.applies(version, hashes) else None
@@ -195,7 +230,8 @@ def _overwrites_input(a, target=None) -> str | None:
         return f'the output would go into the rules folder {rules}, which every load reads: {t}'
     if not t.exists():
         return None
-    inputs = [Path(e) for e in a.export] + [Path(getattr(a, n)) for n in ('truth', 'expected') if hasattr(a, n)]
+    inputs = [Path(e) for e in a.export if not isinstance(e, tuple)] + [Path(getattr(a, n)) for n in ('truth', 'expected')
+                                                                         if hasattr(a, n)]
     if rules.is_dir():
         inputs += [p for p in rules.rglob('*') if p.is_file()]
     # samefile compares device and inode, so another case on macOS or a hard link is caught too.
@@ -245,15 +281,24 @@ def _main(argv=None):
                       ('all', 'write all four (findings report, snapshot, workbook, methodology note) into one '
                               'folder, named like the Export screen names them')):
         p = sub.add_parser(name, help=hlp)
-        p.add_argument('--export', nargs='+', required=True, help='one or more incident exports (.xlsx)')
+        p.add_argument('--export', nargs='+', default=[],
+                       help='one or more incident exports (.xlsx), or folders whose .xlsx files are all read')
+        p.add_argument('--last-files', action='store_true',
+                       help='also read the files the app loaded last (kept in the project .cache folder), as its '
+                            'Reopen last files does; with --export, next month\'s export is added to them')
         p.add_argument('--rules', help='rules folder (default: the folder last chosen in the app, kept in '
                                        'local/settings.json; else the shipped rules)')
         if name == 'all':
-            p.add_argument('--out-dir', required=True, help='folder for the four files (made if missing)')
+            p.add_argument('--out-dir', help='folder for the four files (made if missing); default: the month of the '
+                                             'window end in the reports folder the app\'s Save to a folder uses, '
+                                             'such as reports/2031-12')
+            p.add_argument('--no-workbook', action='store_true',
+                           help='leave the workbook, which lists asset IDs, out: the other three hold aggregates only')
         else:
-            p.add_argument('--out', required=True, help='file to write')
+            p.add_argument('--out', required=True, help='file to write; - writes the findings report, snapshot or '
+                                                        'methodology note to standard output')
         p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: the window last '
-                                                    'set in the app, else all data')
+                                                    'set in the app, else the last 180 days as in the app')
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
         p.add_argument('--last-days', type=_count(1, 3660), metavar='N',
                        help='analysis window: the N days up to --end, or up to the last ticket (the app\'s '
@@ -280,7 +325,7 @@ def _main(argv=None):
         p.add_argument('--no-saved-view', action='store_true',
                        help='ignore the window, Focus list, release lengths and filters last set in the app (kept in '
                             'local/settings.json) and the lists kept from earlier findings reports; the defaults are '
-                            'then all data, theme, top 10, no filters')
+                            'then the last 180 days, theme, top 10, no filters')
         p.add_argument('--allow-example-rules', action='store_true',
                        help='write the file, marked as not a real result, when the rules version starts with '
                             '"example-" and the export is not the bundled synthetic one')
@@ -303,18 +348,32 @@ def _main(argv=None):
     elif a.cmd in OUTPUTS or a.cmd == 'all':
         # The app's choice, so the monthly CLI run classifies with the rules the app shows.
         a.rules = str(settings.folder(a.rules) if a.rules else settings.rules_dir() or DEFAULT_RULES_DIR)
-        # Checked before the load, which takes a while: a result that cannot be written would be lost.
-        out = Path(a.out_dir if a.cmd == 'all' else a.out).expanduser()
-        if a.cmd == 'all' and out.exists() and not out.is_dir():
+        sources = _sources(a)
+        if isinstance(sources, str):
+            print(f'error: {sources}', file=sys.stderr)
+            return 2
+        a.export = sources
+        if getattr(a, 'out', None) == '-':
+            if a.cmd == 'workbook':
+                print('error: --out - writes to standard output, which cannot take the workbook (a binary .xlsx); '
+                      'name a file', file=sys.stderr)
+                return 2
+            a.out = None
+        # Checked before the load, which takes a while: a result that cannot be written would be lost. The default
+        # month folder is named once the window is known; write_files makes it.
+        target = a.out_dir if a.cmd == 'all' else a.out
+        out = Path(target).expanduser() if target else None
+        if out and a.cmd == 'all' and out.exists() and not out.is_dir():
             print(f'error: --out-dir {out} is a file, not a folder', file=sys.stderr)
             return 2
-        if a.cmd != 'all' and (out.is_dir() or not out.resolve().parent.is_dir()):
+        if out and a.cmd != 'all' and (out.is_dir() or not out.resolve().parent.is_dir()):
             print(f'error: --out {out} must name a file in a folder that exists', file=sys.stderr)
             return 2
-        if a.cmd == 'all' and not out.exists() and not out.resolve().parent.is_dir():
+        if out and a.cmd == 'all' and not out.exists() and not out.resolve().parent.is_dir():
             print(f'error: --out-dir {out}: the folder above it does not exist', file=sys.stderr)
             return 2
-    clash = _overwrites_input(a, Path(a.out_dir).expanduser() / 'ticket_findings.md' if a.cmd == 'all' else None)
+    clash = _overwrites_input(a, Path(a.out_dir).expanduser() / 'ticket_findings.md'
+                              if a.cmd == 'all' and a.out_dir else None)
     if clash:
         print(f'error: {clash}', file=sys.stderr)
         return 2
@@ -395,11 +454,13 @@ def _main(argv=None):
         print(f'error: no tickets between {ctx.start} and {ctx.end} ({covers})', file=sys.stderr)
         return 2
     if a.cmd != 'all':
-        jobs = [(a.cmd, Path(a.out).expanduser())]
+        jobs = [(a.cmd, Path(a.out).expanduser() if a.out else None)]
     else:
-        folder = Path(a.out_dir).expanduser()
+        # As Save to a folder files it: the month the window ends in, under the reports folder kept in the app.
+        folder = Path(a.out_dir).expanduser() if a.out_dir else settings.reports_dir() / f'{ctx.end:%Y-%m}'
         slug = filter_slug(a.filters)
-        jobs = [(k, folder / output_name(k, ctx, slug)) for k in OUTPUTS]
+        jobs = [(k, folder / output_name(k, ctx, slug)) for k in OUTPUTS
+                if not (a.no_workbook and k == 'workbook')]
         for _, target in jobs:
             clash = _overwrites_input(a, target)
             if clash:
@@ -409,6 +470,9 @@ def _main(argv=None):
     # Built before any is written, so a privacy refusal of one leaves no half set behind.
     built = [(target, _build(kind, ctx)) for kind, target in jobs]
     for target, body in built:
+        if target is None:
+            sys.stdout.write(body)
+            continue
         if isinstance(body, bytes):
             target.write_bytes(body)
         else:

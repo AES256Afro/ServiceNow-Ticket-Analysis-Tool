@@ -31,7 +31,8 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     """Narrow df to a drill from another screen.
 
     Keys: theme, subtheme, platform, asset, number, site (Location), agroup (Assignment Group) (exact match);
-    numbers (any of these); group (a theme of that
+    numbers (any of these); rule (the keyword rule, by number in the saved rules, decided the theme); group (a
+    theme of that
     theme group); tag (ticket carries it); lacks (ticket does not carry it); week (week start); start and end
     (Created dates, end inclusive); business_days (weekdays only); doc_gap (a documentation gap: no usable close
     note, or lacking a tag its theme expects); repeat (the asset has at least this many of the tickets left by the
@@ -44,6 +45,8 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
                      ('number', 'Number'), ('site', 'Location'), ('agroup', 'Assignment Group')):
         if drill.get(key):
             out = out[out[col] == drill[key]]
+    if drill.get('rule'):
+        out = out[out['theme_rule'] == int(drill['rule'])]
     if drill.get('group'):
         out = out[out['theme'].isin(state.current_rules().theme_groups.get(drill['group'], []))]
     if drill.get('tag'):
@@ -107,7 +110,7 @@ def _drill_scope(drill: dict) -> tuple[pd.DataFrame, str]:
 DRILL_NAMES = {'theme': 'Theme', 'subtheme': 'Sub-theme', 'group': 'Theme group', 'tag': 'Tag', 'platform': 'Platform',
                'asset': 'Asset', 'number': 'Ticket', 'numbers': 'Tickets', 'week': 'Week of', 'lacks': 'Lacks tag',
                'repeat': 'Repeat assets', 'site': 'Site', 'agroup': 'Assignment group',
-               'doc_gap': 'Documentation gap'}
+               'doc_gap': 'Documentation gap', 'rule': 'Keyword rule'}
 # A ticket number as ServiceNow writes it (INC0012345, RITM0001234).
 NUMBER = re.compile(r'[A-Za-z]+\d+')
 # The copyable number list stops here: a longer one is slow to draw on every rerun and too long to paste anywhere.
@@ -151,6 +154,11 @@ def _numbers_text(numbers: list[str]) -> str:
 
 def render():
     st.title('Ticket explorer')
+    linked = state.from_address('ticket')
+    if linked and not st.session_state.get('drill') and linked in set(state.require_data()['Number']):
+        # A link to one ticket: open it among all loaded tickets, as a pasted number is.
+        st.session_state['drill'] = {'numbers': [linked], 'all_loaded': True, 'open': linked}
+        st.session_state['drill_fresh'] = True
     drill = st.session_state.get('drill') or {}
     fresh = st.session_state.get('drill_fresh', False)
     df, note = _drill_scope(drill)
@@ -178,7 +186,7 @@ def render():
         else:
             st.info(f'Opened from {where}. Showing ' + state.md(shown) + '.' + note)
         row = st.container(horizontal=True)
-        if row.button('Clear this filter'):
+        if row.button('Clear this filter', shortcut='Alt+X', key='ex_clear_drill'):
             st.session_state.pop('drill', None)
             st.session_state.pop('drill_stale', None)
             st.rerun()
@@ -187,7 +195,12 @@ def render():
         df = apply_drill(df, drill)
 
     # Search on a row of its own: four across left each multiselect about 90 px wide on a narrow pane.
-    q = st.text_input('Search all text (case-insensitive)', **_kept('ex_q', ''))
+    srow = st.container(horizontal=True, vertical_alignment='bottom')
+    q = srow.text_input('Search all text (case-insensitive)', **_kept('ex_q', ''))
+    # A keyword rule's pattern pasted here shows the tickets it would match before it is applied to the draft.
+    as_pattern = srow.checkbox('As a pattern', **_kept('ex_regex', False), width='content',
+                               help='Read the search as a regular expression, as keyword rules are written, such as '
+                                    r'\bpdf (?:editor|viewer)\b.')
     c = st.columns(3)
     opts = sorted(df['theme'].unique(), key=str.casefold)
     themes = c[0].multiselect('Theme', opts, **_kept('ex_theme', [], opts))
@@ -200,6 +213,10 @@ def render():
     tags = c2[0].multiselect('Tag', opts, format_func=L.tag_name, **_kept('ex_tag', [], opts))
     low = c2[1].selectbox('No usable close note', list(LOW_LABELS), format_func=LOW_LABELS.get,
                           **_kept('ex_low', 'any', list(LOW_LABELS)))
+    opts = sorted(int(n) for n in df['theme_rule'].unique() if n)
+    by_rule = c2[2].multiselect('Keyword rule', opts, format_func=lambda n: f'rule {n}',
+                                help='The keyword rule that decided the theme, numbered as in the saved rules '
+                                     '(Rule tuning, Keyword rules).', **_kept('ex_rule', [], opts))
     if themes:
         df = df[df['theme'].isin(themes)]
     if subs:
@@ -210,6 +227,8 @@ def render():
         df = df[C.carries(df, tags)]
     if low != 'any':
         df = df[df['low_info'] == (low == 'only low-information')]
+    if by_rule:
+        df = df[df['theme_rule'].isin(by_rule)]
     numbers = number_list(q) if q else None
     not_found = []
     if numbers:
@@ -219,14 +238,25 @@ def render():
     elif q:
         hay = (df['Number'] + ' ' + df['Short description'] + ' ' + df['Description'] + ' ' + df['Close notes']
                + ' ' + df['Work notes'] + ' ' + df['Additional comments'])
-        df = df[hay.str.contains(q, case=False, regex=False)]
+        if not as_pattern:
+            df = df[hay.str.contains(q, case=False, regex=False)]
+        else:
+            # Python's re, as the keyword rules are matched: pandas' string columns use RE2, which refuses the
+            # lookbehinds the shipped rules use.
+            try:
+                rx = re.compile(q, re.IGNORECASE)
+            except re.error as e:
+                st.error(f'The search is not a valid pattern: {e}. Untick "As a pattern" to search for the text as '
+                         'typed.')
+                rx = None
+            df = df[[bool(rx and rx.search(x)) for x in hay]]
     df = df.sort_values('Created', ascending=False)
 
     head = st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center')
     head.write(f'**{len(df):,}** ticket{"s" if len(df) != 1 else ""}. Select a row to read its full text above '
                'the table.')
     head.button('Clear explorer filters', on_click=_clear_own_filters,
-              disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
+              disabled=all(st.session_state.get(k) in (None, '', [], 'any', False) for k in OWN_FILTERS))
     if numbers:
         # A pasted list often names tickets outside the window: say which are loaded elsewhere and open them.
         everywhere = state.require_data()['Number'].str.upper()
@@ -294,6 +324,7 @@ def render():
         st.session_state.pop('ex_table_value', None)
         pos = None
     st.session_state['_ex_seen'] = (key, rows if pos is not None else [])
+    state.to_address('ticket', df.iloc[pos]['Number'] if pos is not None else None)
     with detail:
         if pos is not None:
             _ticket(df.iloc[pos], df.index, pos)

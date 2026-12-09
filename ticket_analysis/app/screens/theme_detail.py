@@ -37,10 +37,13 @@ def render():
     if drilled and seq != st.session_state.get('td_drill_seen'):
         st.session_state['td_drill_seen'] = seq
         st.session_state['td_theme_value'] = drilled
+    if (linked := state.from_address('theme')) in themes:
+        st.session_state['td_theme_value'] = linked
     want = st.session_state.get('td_theme_value')
     st.session_state['td_theme'] = want if want in themes else themes[0]
     theme = st.selectbox('Theme', themes, key='td_theme', on_change=state.copy_back,
                          args=('td_theme_value', 'td_theme'))
+    state.to_address('theme', theme)
     came = st.session_state.get('td_from')
     origin = (st.session_state.get('pages') or {}).get(came[0]) if came and came[1] == theme else None
     if origin:

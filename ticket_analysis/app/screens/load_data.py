@@ -29,6 +29,8 @@ def _show_report(rep, info=None):
     st.caption('Rows per file: ' + state.md(', '.join(f'{f} ({n:,})' for f, n in rep.rows_per_file.items())))
     for w in rep.warnings():
         st.warning(state.md(w) + '.')
+    for n in rep.notes():
+        st.info(state.md(n) + '.', icon=':material/merge:')
     if not rep.warnings():
         st.success('No missing columns, duplicate incident numbers or rows without an asset.')
     if info:
@@ -145,6 +147,31 @@ def _add_files(ups, have=None) -> list[tuple[str, bytes]]:
     return have + [(u.name, u.getvalue()) for u in ups if EX.sha256(u.getvalue()) not in seen]
 
 
+def _leave_out_row() -> int | None:
+    """With several files loaded, the one to leave out (its place in the loaded files) when its button is
+    clicked: each monthly Add keeps every earlier export, and dropping the oldest meant uploading the rest again."""
+    files, rep, df = st.session_state.get('files') or [], st.session_state.get('report'), state.data()
+    if df is None or rep is None or len(files) < 2 or len(rep.files) != len(files):
+        return None
+    created = df.groupby('source_file')['Created'].agg(['min', 'max'])
+
+    def label(i: int) -> str:
+        name = rep.files[i]
+        if name not in created.index:
+            return f'{name} (no ticket kept from it)'
+        lo, hi = created.loc[name]
+        return f'{name} ({lo:%Y-%m-%d} to {hi:%Y-%m-%d}, {rep.rows_per_file.get(name, 0):,} rows)'
+    row = st.container(horizontal=True, vertical_alignment='bottom')
+    which = row.selectbox('Loaded files', range(len(files)), format_func=label, key='ld_drop_pick',
+                          help='Every Add keeps the files loaded before. Leave out one that is no longer needed, '
+                               'such as the oldest month.')
+    # A replace like any other load: Go back undoes it.
+    go = row.button('Leave it out', key='ld_drop', icon=':material/remove:',
+                    help='Analyzes the other loaded files without this one. Go back to the files loaded before '
+                         'undoes it.')
+    return which if go and which is not None else None
+
+
 def _view_note() -> None:
     note = st.session_state.get('view_note')
     if not note or state.data() is None:
@@ -210,22 +237,26 @@ def render():
 
     ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True)
     row = st.container(horizontal=True)
-    go_upload = row.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload',
-                           help='Replaces the loaded files.' if state.data() is not None else None)
-    # Next month's export joins this month's without picking this month's file again.
-    go_add = row.button('Add to the loaded files', disabled=not ups, key='ld_add',
-                        help='Analyzes the loaded files and these together; the filters stay.') \
-        if state.data() is not None else False
-    go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
+    # With last files kept, the monthly step is adding this month's export to them: it comes first, as the primary
+    # button with a shortcut, and the bundled export, a first-visit thing, last and plain.
+    go_add_last = row.button('Add to the last files', type='primary', disabled=not ups, key='ld_add_last',
+                             shortcut='Alt+A',
+                             help='Analyzes these uploads together with the last files: '
+                                  + state.last_label(last) + '.') if last else False
     # The files in a caption, not the label: with the shortcut badge the label was cut at 800 px, and the dates cut
     # off are what tell two incident.xlsx sets apart.
     go_last = row.button('Reopen last files', key='ld_last', shortcut='Alt+O',
                          help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
-    # A new session has nothing loaded, so "Add to the loaded files" is not offered; next month's export still
-    # joins the files kept from last time in one step.
-    go_add_last = row.button('Add to the last files', disabled=not ups, key='ld_add_last',
-                             help='Analyzes these uploads together with the last files: '
-                                  + state.last_label(last) + '.') if last else False
+    # Next month's export joins this month's without picking this month's file again.
+    go_add = row.button('Add to the loaded files', type='primary', disabled=not ups, key='ld_add', shortcut='Alt+A',
+                        help='Analyzes the loaded files and these together; the filters stay.') \
+        if state.data() is not None else False
+    go_upload = row.button('Analyze uploaded files', type='secondary' if last or state.data() is not None else 'primary',
+                           disabled=not ups, key='ld_upload',
+                           help='Replaces the loaded files.' if state.data() is not None else
+                           'Analyzes these uploads alone; the last files are not read.' if last else None)
+    go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample',
+                           type='tertiary' if last or state.data() is not None else 'secondary')
     if last:
         st.caption('Last files: ' + state.md(state.last_label(last)) + '.')
     # The set loaded before this one, while it is kept: undoes a load that replaced the wrong files.
@@ -237,8 +268,11 @@ def render():
         st.caption('Replaced the wrong files? Loaded before: ' + state.md(state.last_label(prev)) + '.')
         go_prev = st.button('Go back to the files loaded before', key='ld_prev', icon=':material/undo:')
 
+    go_drop = _leave_out_row()
     files = None
-    if go_upload and ups:
+    if go_drop is not None:
+        files = [f for i, f in enumerate(st.session_state['files']) if i != go_drop]
+    elif go_upload and ups:
         files = [(u.name, u.getvalue()) for u in ups]
     elif go_add and ups:
         files = _add_files(ups)
@@ -293,8 +327,9 @@ def render():
 
     st.divider()
     with st.popover('Clear cached data', help='Deletes the .cache folder in the project and forgets loaded data.'):
-        st.write('Delete the cached runs and the kept copy of the last files, and forget the loaded data? The '
-                 'exports themselves and the rules are not touched.')
+        st.write('Delete the cached runs, the kept copy of the last files and of the files loaded before them, and '
+                 'every Spot-check mark, and forget the loaded data? The exports themselves, the rules, the action '
+                 'log and the lists kept from findings reports are not touched.')
         if st.button('Yes, clear cached data', key='ld_clear'):
             state.clear_cache()
             st.session_state['ld_flash'] = 'Cached data cleared. Loaded data and filters were forgotten.'

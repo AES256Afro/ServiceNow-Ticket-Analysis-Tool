@@ -151,9 +151,17 @@ def test_an_action_logged_on_a_focus_card_shows_on_the_card_and_in_the_log():
     line, = [m.value for m in at.markdown if m.value.startswith(':material/task_alt:')]
     assert line.startswith(':material/task_alt: **Action logged:** '
                            + md('Self Service item linked from the FileVault notice')
-                           + f' ({md("done, Mac engineering, live 2031-09-01")}). ' + md('No clear change: 92 tickets'))
+                           + f' ({md("Mac engineering, live 2031-09-01")}). ' + md('No clear change: 92 tickets'))
     assert 'Actions logged (1)' in [e.label for e in at.expander]
     # Saved, the form is empty again.
     assert [t for t in at.text_input if t.label == 'What was done'][i].value == ''
+    # The status beside the line is saved when changed, without the table at the bottom.
+    status = next(s for s in at.selectbox if s.key and s.key.startswith('fo_status_'))
+    assert status.value == 'done'
+    status.select('in progress').run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert A.read()[0]['status'] == 'in progress'
+    assert next(s for s in at.selectbox if s.key and s.key.startswith('fo_status_')).value == 'in progress'
+    assert any(t.value == 'Status set to in progress.' for t in at.toast)
     at.button(key='fo_act_open').click().run()
     assert at.session_state['drill'] == {'theme': FILEVAULT, 'platform': 'macOS'}

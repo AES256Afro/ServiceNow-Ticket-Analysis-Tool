@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import io
 import zipfile
-from pathlib import Path
 
 import streamlit as st
 
-from ... import PROJECT_DIR, settings
+from ... import settings
 from ...export.common import ExportContext, filter_slug, loaded_asset_ids, output_name, write_files
 from ...export.findings import findings_report
 from ...export.methodology import methodology_note
@@ -20,15 +19,9 @@ from . import focus as focus_screen
 from . import release_impact
 
 
-# Where Save to a folder puts the files until another folder is chosen; git ignores it.
-REPORTS_DIR = PROJECT_DIR / 'reports'
 # The three files that hold no asset IDs or ticket text: what goes to colleagues.
 SHARED = ('findings', 'html', 'note')
-
-
-def reports_dir() -> Path:
-    p = settings.read().get('reports_dir')
-    return settings.folder(p) if isinstance(p, str) and p.strip() else REPORTS_DIR
+reports_dir = settings.reports_dir
 
 
 def render():
@@ -99,6 +92,7 @@ def render():
                 st.session_state['findings_sig'] = sig
                 # Next month's Focus compares with this list without this month's export loaded.
                 settings.keep_list(ctx.kept_entry())
+                state.keep_report_filters()
             except SnapshotPrivacyError as err:
                 st.session_state.pop('findings', None)
                 failed.append('findings report')
@@ -115,6 +109,7 @@ def render():
             with st.spinner('Building the workbook…'):
                 st.session_state['xlsx'] = build_workbook(ctx)
             st.session_state['xlsx_sig'] = sig
+            state.keep_report_filters()
         if st.session_state.get('xlsx'):
             st.download_button('Download workbook', st.session_state['xlsx'], names['xlsx'],
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -126,6 +121,7 @@ def render():
                 with st.spinner('Building the snapshot…'):
                     st.session_state['html'] = build_snapshot(ctx)
                 st.session_state['html_sig'] = sig
+                state.keep_report_filters()
             except SnapshotPrivacyError as err:
                 st.session_state.pop('html', None)
                 failed.append('snapshot')
@@ -174,9 +170,11 @@ def _save_form(files: dict[str, str | bytes], names: dict, end) -> None:
     # left the disabled Save unexplained.
     if bad:
         st.warning(bad, icon=':material/folder_off:')
-    book = st.checkbox('Include the workbook', value=True, key='ex_save_book',
+    # Kept with the folder: a team that files to a shared folder leaves the workbook out every month.
+    book = st.checkbox('Include the workbook', value=settings.read().get('save_workbook', True) is not False,
+                       key='ex_save_book',
                        help='The workbook lists asset IDs. Leave it out for a folder people outside the team can '
-                            'read: the other three hold aggregates only.')
+                            'read: the other three hold aggregates only. Kept for next time.')
     keep = {names[k]: body for k, body in files.items() if book or k in SHARED}
     dest = root / f'{end:%Y-%m}'
     if not bad:
@@ -187,7 +185,7 @@ def _save_form(files: dict[str, str | bytes], names: dict, end) -> None:
         except OSError as err:
             st.error(f'Not saved: {err}')
         else:
-            settings.update(reports_dir=str(root))
+            settings.update(reports_dir=str(root), save_workbook=book)
             st.success(f'Wrote {len(wrote)} files to {dest}.')
 
 

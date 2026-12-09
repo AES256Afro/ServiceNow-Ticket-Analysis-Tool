@@ -321,7 +321,20 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
         st.caption('Not applied yet. Click Apply keyword rules to draft to add this to the draft.')
     else:
         st.session_state.pop('kw_unapplied', None)
-    if st.button('Apply keyword rules to draft', disabled=th is None):
+        # The tickets behind a count, to see what a rule catches that it should not. The saved rules decided them,
+        # so only rules of the saved set are offered, numbered as the explorer's Keyword rule filter numbers them.
+        saved = state.current_rules().themes.get('keyword_rules') or []
+        number = {(r.get('theme'), r.get('pattern')): i for i, r in enumerate(saved, 1)}
+        offer = [(number[(t, pt)], t, pt, n) for t, pt, n in zip(kw['theme'], kw['pattern'], kw['tickets'])
+                 if (t, pt) in number and n]
+        if offer:
+            pick = st.container(horizontal=True, vertical_alignment='bottom')
+            which = pick.selectbox('Open the tickets a rule decides', range(len(offer)), key='kw_open_pick',
+                                   format_func=lambda i: f'{offer[i][0]}. {offer[i][1]}: {offer[i][3]:,} tickets')
+            if pick.button('Open', key='kw_open', icon=state.OPEN_ICON) and which is not None:
+                # All loaded tickets, as the count beside the rule is: the window would show fewer.
+                state.drill(rule=offer[which][0], all_loaded=True)
+    if st.button('Apply keyword rules to draft', disabled=th is None, shortcut='Alt+K'):
         ed = ed.drop(columns='tickets').dropna(subset=['theme', 'pattern'])
         ed = ed.sort_values('order', kind='stable')
         th['keyword_rules'] = [{'theme': r.theme, 'pattern': r.pattern} for r in ed.itertuples()]
@@ -407,7 +420,7 @@ def _raw_tab(draft: dict[str, str], gen: int) -> None:
         st.caption('Not applied yet. Click Apply YAML to draft to add this to the draft.')
     else:
         kept.pop(name, None)
-    if st.button('Apply YAML to draft'):
+    if st.button('Apply YAML to draft', shortcut='Alt+Y'):
         # The editors already show what was applied, so they keep their keys.
         _apply_draft(dict(draft, **{name: txt}), 'raw', f'Draft updated: {name}.yaml. Its impact is below.',
                      reset_editors=False)
@@ -455,6 +468,12 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
                 shown = sample[(sample['from'] == pick['from']) & (sample['to'] == pick['to'])]
                 st.caption(f'All {len(shown):,} tickets of this move, of the {len(sample):,} moved tickets.')
             state.table(shown.assign(new_basis=shown['new_basis'].map(L.basis)))
+            # Read with the saved rules in the explorer, so a move that looks wrong can be read in full.
+            known = [n for n in shown['Number'] if n]
+            if known and st.button(f'Open these {len(known):,} tickets' if len(known) != 1 else 'Open this ticket',
+                                   key='rt_open_moved', icon=state.OPEN_ICON,
+                                   help='In the explorer, with their full text; it shows the saved rules\' themes.'):
+                state.drill(numbers=known, all_loaded=True)
         if len(tag_delta):
             st.subheader('Tag changes')
             state.table(tag_delta)
@@ -477,7 +496,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
     waiting = unapplied()
     go = False
     if not waiting:
-        go = b1.button('Save rules', type='primary', disabled=not changed or invalid)
+        go = b1.button('Save rules', type='primary', disabled=not changed or invalid, shortcut='Alt+S')
     else:
         with b1.popover('Save rules', type='primary', disabled=not changed or invalid):
             st.write('Text typed in ' + ', '.join(waiting) + ' is not applied to the draft, so it is not saved and '
@@ -621,8 +640,9 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                'the share marked right of those you marked. Use this on real data, where no one has checked the '
                'themes before. '
                f'This judges the saved rules, version {state.md(rules.version)}: a draft change shows here once it '
-               'is saved. Marks are kept for these files in the project .cache folder; each theme\'s result shows '
-               'on its Focus card and in the findings report, snapshot and workbook built here.')
+               'is saved. Marks are kept in the project .cache folder and count whenever the ticket is loaded with the '
+               'theme it was judged with, next month\'s export included; each theme\'s result shows on its Focus card '
+               'and in the findings report, snapshot and workbook built here.')
     # Seeded from copies (see state.VIEW_KEYS): Streamlit drops a radio's state on a run that does not draw it, so
     # another sample or another screen would lose the marks.
     seed = st.number_input('Sample number', 0, 10_000, st.session_state.get('spot_seed_value', 1), key='spot_seed',
@@ -657,9 +677,9 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                            f'({L.basis(r["theme_basis"])}{rule})')
                 with a.expander('Description and close notes'):
                     st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
-                # Row labels are positions, so other loaded files or another rules folder put another ticket or
-                # another classification at the same label; the mark judged this one.
-                judged = (idx, r['Number'], r['Short description'], r['theme'], r['subtheme'])
+                # Not the row label, a position that other loaded files give another ticket: the mark judged this
+                # ticket's classification, which next month's export carries again.
+                judged = (r['Number'], r['Short description'], r['theme'], r['subtheme'])
                 key = f'spot_{rules.version}_{seed}_{idx}'
                 cards.append((key, judged))
                 marks[idx] = kept[judged] = b.radio('Mark', MARKS, key=key, label_visibility='collapsed',
@@ -667,17 +687,21 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
         # Most cards are right: mark the wrong ones, then the rest in one click.
         row = st.container(horizontal=True)
         row.button('Mark the unmarked ones right', on_click=_mark_all, args=(cards, 'right'),
-                   disabled='unmarked' not in marks.values())
-        row.button('Clear the marks on this sample', on_click=_mark_all, args=(cards, None),
-                   disabled=set(marks.values()) <= {'unmarked'})
+                   disabled='unmarked' not in marks.values(), shortcut='Alt+M')
+        # Asked first: one click wiped the marks with no way back.
+        n = sum(v != 'unmarked' for v in marks.values())
+        with row.popover('Clear the marks on this sample', disabled=not n):
+            st.write(f'Clear the {n} mark{"s" if n != 1 else ""} on this sample? Marks on other samples stay.')
+            st.button('Yes, clear them', key='spot_clear', on_click=_mark_all, args=(cards, None))
     # Only real marks: every card drawn adds an "unmarked" entry, and a look at a sample is not worth a file.
     marked = {k: v for k, v in kept.items() if v != 'unmarked'}
     if marked != {k: v for k, v in before.items() if v != 'unmarked'}:
         state.keep_marks(marked)
     right = sum(v == 'right' for v in marks.values())
     wrong = sum(v == 'wrong' for v in marks.values())
-    # Every mark since the data was loaded, on any sample: one sample of 30 is too few to judge the rules by.
-    every = {k: v for k, v in kept.items() if v != 'unmarked'}
+    # Every kept mark on a loaded ticket, on any sample: one sample of 30 is too few to judge the rules by. The
+    # store also holds marks on tickets of months no longer loaded.
+    every = F.loaded_marks(df, kept)
     if not every:
         return
     others = len(every) > right + wrong
@@ -697,7 +721,7 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
         all_right = sum(v == 'right' for v in every.values())
         c[1].metric('All samples', f'{all_right / len(every):.0%}', f'{all_right} right of {len(every)} marked',
                     delta_color='off', delta_arrow='off',
-                    help='Every mark made since the data was loaded, on any sample number or rules version.')
+                    help='Every kept mark on a loaded ticket, on any sample number or rules version.')
     wrong_ids = [s.at[k, 'Number'] or '(no number)' for k, v in marks.items() if v == 'wrong']
     if wrong_ids:
         row = st.container(horizontal=True, vertical_alignment='center')
@@ -721,7 +745,7 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                                       f'spot_check_{rules.version}_seed{int(seed)}{tail}.csv')
         st.download_button('Download marks as CSV', data, name, 'text/csv')
     if others:
-        res = pd.DataFrame([{'Number': k[1], 'Short description': k[2], 'theme': k[3], 'subtheme': k[4], 'mark': v}
+        res = pd.DataFrame([{'Number': k[0], 'Short description': k[1], 'theme': k[2], 'subtheme': k[3], 'mark': v}
                             for k, v in every.items()])
         data, name = state.csv_export(res if keep else scrub_frame(res),
                                       f'spot_check_all_marks_{rules.version}{tail}.csv')

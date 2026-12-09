@@ -34,7 +34,8 @@ class LoadReport:
     date_max: pd.Timestamp | None = None
     unparsed_dates: int = 0
     short_year_dates: int = 0                      # of unparsed_dates, written with a two-digit year
-    duplicate_numbers: list[str] = field(default_factory=list)
+    duplicate_numbers: list[str] = field(default_factory=list)   # repeated inside one file
+    overlap_numbers: list[str] = field(default_factory=list)     # in more than one file, once in each
     rows_without_asset: int = 0
     coverage: list = field(default_factory=list)   # (first, last) day ranges the files cover, see releases.coverage
     gaps: list = field(default_factory=list)       # (first, last) missing day between those ranges
@@ -50,14 +51,21 @@ class LoadReport:
                         f'{self._short_year_hint()}') if self.unparsed_dates else 'No rows loaded')
         return out
 
+    def notes(self) -> list[str]:
+        """What the load did that is expected, such as the overlap of this month's export with last month's.
+        Kept apart from warnings(): the monthly add made the overlap a warning every month."""
+        n = len(self.overlap_numbers)
+        return [f'{n:,} ticket{"s are" if n != 1 else " is"} in more than one file. Each is kept once: the copy from '
+                'the newer export (the file whose newest ticket is latest), which carries the later state and close '
+                'notes'] if n else []
+
     def warnings(self) -> list[str]:
         out = []
         if self.duplicate_numbers:
             n = len(self.duplicate_numbers)
-            out.append(f'{n:,} incident number{"s appear" if n != 1 else " appears"} more than once '
-                       f'(first: {", ".join(self.duplicate_numbers[:5])}). Each is kept once: the copy from the '
-                       'file whose newest ticket is latest (the newer export), or the first copy when both are in '
-                       'one file')
+            out.append(f'{n:,} incident number{"s appear" if n != 1 else " appears"} more than once in one file '
+                       f'(first: {", ".join(self.duplicate_numbers[:5])}). Each is kept once: the first copy in the '
+                       'newer export (the file whose newest ticket is latest) that holds it')
         for a, b in self.gaps:
             out.append(f'No loaded file covers {a} to {b}. Trends leave those days out and release phases skip '
                        'them')
@@ -366,7 +374,11 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     preferred = df['source_file'].map(rank).sort_values(kind='stable').index
     dup_mask = (df.loc[preferred, 'Number'].duplicated(keep='first') & (df.loc[preferred, 'Number'] != '')) \
         .reindex(df.index)
-    rep.duplicate_numbers = sorted(df.loc[dup_mask, 'Number'].unique().tolist())
+    named = df['Number'] != ''
+    within = set(df.loc[named & df.duplicated(['source_file', 'Number']), 'Number'])
+    dropped = set(df.loc[dup_mask, 'Number'])
+    rep.duplicate_numbers = sorted(dropped & within)
+    rep.overlap_numbers = sorted(dropped - within)
     df = df[~dup_mask].reset_index(drop=True)
     rep.rows = len(df)
     rep.rows_without_asset = int((df['asset_id'] == '').sum())

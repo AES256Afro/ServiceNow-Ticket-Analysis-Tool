@@ -511,7 +511,9 @@ def test_export_screen_builds_the_findings_report_at_the_focus_level():
                                           default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert 'ranks up to 5 sub-themes, as set on the Focus screen' in _markdown(at)
+    # The loaded year reaches last month's window, so the list is compared with it without being asked.
+    assert ('ranks up to 5 sub-themes and is compared with the list 30 days earlier, as set on the Focus screen'
+            in _markdown(at))
     next(b for b in at.button if b.label == 'Build findings report').click()
     at.run()
     assert at.session_state['findings'].startswith('# Mac helpdesk tickets: the top 5 sub-themes to address')
@@ -520,6 +522,51 @@ def test_export_screen_builds_the_findings_report_at_the_focus_level():
     at.session_state['focus_by'] = 'theme'
     at.run()
     assert not any(b.label == 'Download findings report' for b in at.get('download_button'))
+
+
+def test_focus_compares_with_last_month_unless_another_choice_was_made():
+    at = st_testing.AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert at.selectbox(key='w_focus_cmp').value == 30 and 'focus_cmp' not in at.session_state
+    at.selectbox(key='w_focus_cmp').select(0).run()
+    assert at.session_state['focus_cmp'] == 0 and at.selectbox(key='w_focus_cmp').value == 0
+    # A window at the start of the files, with no kept list: last month's list cannot be had.
+    from ticket_analysis.app.screens import focus as screen
+    short = st_testing.AppTest.from_function(app_screen, args=('focus', None, False), default_timeout=APP_TIMEOUT)
+    short.run()
+    short.session_state['window'] = (dt.date(2031, 1, 6), dt.date(2031, 3, 31))
+    short.run()
+    assert short.selectbox(key='w_focus_cmp').value == 0
+    assert screen.DEFAULT_COMPARE == 30
+
+
+def test_change_words_follow_the_comparison_lines(analyzed, package_rules):
+    out = analyzed[0]
+    listed = F.focus(out, out, package_rules, end=dt.date(2031, 12, 31))
+    before = listed.copy()
+    before['rank'] = before['rank'].iloc[::-1].values
+    lines, _ = F.compare(listed, listed, before, 30)
+    words = {F.change_word(x) for x in lines.values()}
+    assert words <= {'same rank'} | {f'up from {n}' for n in range(1, 50)} | {f'down from {n}' for n in range(1, 50)} \
+        | {f'new, was {n}' for n in range(1, 50)}
+    assert '' not in words
+    assert F.change_word('New: fewer than 5 tickets 30 days earlier, so not ranked then.') == 'new'
+    assert F.change_word(None) == ''
+
+
+def test_focus_lists_the_items_at_the_top_and_goes_back_to_the_card_a_drill_left():
+    at = st_testing.AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
+    at.run()
+    glance = next(e for e in at.expander if e.label == 'The list at a glance')
+    text = ' '.join(m.value for m in glance.markdown)
+    assert '1. [' in text and '](#fo-card-1) · ' in text and ' tickets · ' in text
+    assert '(#fo-card-10)' in text
+    at.button(key='fo_open_3').click().run()
+    assert at.session_state['fo_return'] == 3
+    at.session_state['_screen'] = 'focus'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert 'fo_return' not in at.session_state
 
 
 def test_evidence_line_reads_tags_trend_and_releases_in_plain_words():
@@ -738,7 +785,7 @@ def test_a_report_keeps_its_list_so_a_month_without_the_earlier_export_can_still
     # December alone: the loaded files do not reach back to November.
     dec = out[out['Created'] >= pd.Timestamp('2031-12-01')]
     ctx = ExportContext.build(dec, info, package_rules, '2031-12-01', '2031-12-31', compare_days=30)
-    assert ctx.changes[0].startswith('The list 30 days earlier ranks 2031-11-01 to 2031-12-01, but')
+    assert ctx.changes[0].startswith('The list 30 days earlier ranks 2031-11-01 to 2031-11-30, but')
     ctx = ExportContext.build(dec, info, package_rules, '2031-12-01', '2031-12-31', compare_days=30,
                               kept_lists=F.keep_list([], entry))
     when, lines, _ = ctx.changes
@@ -751,6 +798,17 @@ def test_a_report_keeps_its_list_so_a_month_without_the_earlier_export_can_still
     # Other rules are named, as their counts differ.
     assert F.from_kept([entry], 'theme', dt.date(2031, 12, 1), dt.date(2031, 12, 31), 30, [], 'mine')[1].endswith(
         f', counted with rules {package_rules.version}, not mine')
+
+
+def test_a_calendar_month_is_compared_with_the_month_before():
+    d = dt.date
+    assert F.earlier_window(d(2031, 12, 1), d(2031, 12, 31), 30) == (d(2031, 11, 1), d(2031, 11, 30))
+    assert F.earlier_window(d(2032, 3, 1), d(2032, 3, 31), 30) == (d(2032, 2, 1), d(2032, 2, 29))
+    assert F.earlier_window(d(2032, 1, 1), d(2032, 1, 31), 30) == (d(2031, 12, 1), d(2031, 12, 31))
+    assert F.earlier_window(d(2032, 2, 1), d(2032, 2, 29), 91) == (d(2031, 11, 1), d(2031, 11, 30))
+    # Other windows move back by the days, and so does a calendar month compared 7 days back.
+    assert F.earlier_window(d(2031, 12, 1), d(2031, 12, 31), 7) == (d(2031, 11, 24), d(2031, 12, 24))
+    assert F.earlier_window(d(2031, 7, 5), d(2031, 12, 31), 30) == (d(2031, 6, 5), d(2031, 12, 1))
 
 
 def test_a_short_comparison_never_finds_this_windows_own_kept_list(analyzed, package_rules):

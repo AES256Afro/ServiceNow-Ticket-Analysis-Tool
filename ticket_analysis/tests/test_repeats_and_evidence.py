@@ -338,18 +338,22 @@ def test_the_focus_card_opens_an_evidence_line():
 def test_spot_check_marks_count_only_tickets_that_kept_their_theme(analyzed):
     out = analyzed[0]
     kw = out[out['theme_basis'].str.startswith('keyword')].head(4)
-    keys = [(i, r['Number'], r['Short description'], r['theme'], r['subtheme']) for i, r in kw.iterrows()]
-    theme = keys[0][3]
+    keys = [(r['Number'], r['Short description'], r['theme'], r['subtheme']) for _, r in kw.iterrows()]
+    theme = keys[0][2]
     marks = {keys[0]: 'right', keys[1]: 'wrong', keys[2]: 'unmarked',
              # Judged under a theme the ticket no longer has: other rules were judged.
-             (keys[3][0], keys[3][1], keys[3][2], 'Moved away', keys[3][4]): 'right'}
+             (keys[3][0], keys[3][1], 'Moved away', keys[3][3]): 'right',
+             # Not loaded now.
+             ('INC_NOT_LOADED', 'x', theme, ''): 'right'}
     got = F.spot_results(out, marks)
     want: dict = {}
     for k, m in ((keys[0], 'right'), (keys[1], 'wrong')):
-        right, n = want.get(k[3], (0, 0))
-        want[k[3]] = (right + (m == 'right'), n + 1)
+        right, n = want.get(k[2], (0, 0))
+        want[k[2]] = (right + (m == 'right'), n + 1)
     assert got == want
-    if keys[1][3] == theme:
+    # Other files put the same tickets at other row labels, as next month's export added to this one does.
+    assert F.spot_results(out.iloc[::-1].reset_index(drop=True), marks) == want
+    if keys[1][2] == theme:
         assert F.spot_line(theme, got) == 'Spot-check of its theme: 1 of 2 tickets marked right (50%)'
     assert F.spot_line('Nothing marked', got) == ''
 

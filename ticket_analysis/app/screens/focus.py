@@ -30,9 +30,31 @@ def top_n() -> int:
 
 
 def compare_days() -> int:
-    """The earlier list Focus compares with, in days back (0: none), as last chosen; the Export screen reads it."""
+    """The earlier list Focus compares with, in days back (0: none), as last chosen; the Export screen reads it.
+    Never chosen, it is last month's list whenever the loaded files or a kept list reach it."""
     v = st.session_state.get('focus_cmp')
+    if v is None:
+        # Not stored: a default is no choice to keep, and next month's files may not reach it.
+        v = DEFAULT_COMPARE if _reachable(DEFAULT_COMPARE) else 0
     return v if v in F.COMPARE_DAYS else 0
+
+
+# The monthly report's question is what changed since last month's.
+DEFAULT_COMPARE = 30
+
+
+def _reachable(days: int) -> bool:
+    """The list `days` earlier can be ranked from the loaded files or read from a kept list."""
+    win = st.session_state.get('window')
+    if not win or state.data() is None:
+        return False
+    s, e = F.earlier_window(*win, days)
+    if not F.uncovered_days(s, e, state.coverage()):
+        return True
+    filters = safe_filters(state.active_filters(), state.require_data())
+    level = st.session_state.get('focus_by') or F.DEFAULT_LEVEL
+    return F.from_kept(settings.read().get('kept_lists'), level, *win, days, filters,
+                       state.current_rules().version)[0] is not None
 
 
 def render():
@@ -123,14 +145,15 @@ def render():
     # The themes Spot-check can sample: it draws from tickets a keyword rule placed.
     checkable = set(loaded.loc[(loaded['platform'] == 'macOS') & loaded['theme_basis'].str.startswith('keyword'),
                                'theme'])
-    for r in shown.to_dict('records'):
-        mine = [(a, A.effect(mac_all, a, state.coverage())['text']) for a in logged if A.applies_to(a, r)]
-        _card(r, bool(rules.playbook), changes.get((r['theme'], r['subtheme'] or '')), mine,
+    rows = shown.to_dict('records')
+    mine = {r['rank']: [a for a in logged if A.applies_to(a, r)] for r in rows}
+    _glance(rows, changes, mine, left, days)
+    for r in rows:
+        _card(r, bool(rules.playbook), changes.get((r['theme'], r['subtheme'] or '')),
+              [(a, A.effect(mac_all, a, state.coverage())['text']) for a in mine[r['rank']]],
               owner=next((a['owner'] for a in reversed(logged) if a['owner']), ''),
               spot=F.spot_line(r['theme'], spot), checkable=r['theme'] in checkable)
-    if left:
-        st.markdown(f'**No longer on the list** (on it {days} days earlier)\n\n'
-                    + '\n'.join(f'- {state.md(x)}' for x in left))
+    _back_to_card()
     if logged:
         _action_log(logged, mac_all, df[df['platform'] == 'macOS'])
     with st.expander(f'All {len(p)} ranked {F.level_noun(by, len(p))}' if len(p) > 1
@@ -161,10 +184,56 @@ def _spot_check(theme: str) -> None:
     st.switch_page(st.session_state['pages']['rules'])
 
 
+def _glance(rows: list[dict], changes: dict, logged: dict, left: list[str], days: int) -> None:
+    """The list in a few lines above the cards, each linking to its card: ten cards run about 12,000 px, and the
+    change since the earlier list and the items that left it were at the bottom."""
+    lines = []
+    for r in rows:
+        word = F.change_word(changes.get((r['theme'], r['subtheme'] or '')))
+        acts = ', '.join(a['status'] for a in logged.get(r['rank']) or [])
+        lines.append(f'{r["rank"]}. [{state.md(F.item(r))}](#fo-card-{r["rank"]}) · {r["tickets"]:,} tickets'
+                     + (f' · {word}' if word else '') + (f' · action {acts}' if acts else ''))
+    with st.expander('The list at a glance', expanded=True):
+        st.markdown('\n'.join(lines))
+        if left:
+            st.markdown(f'**No longer on the list** (on it {days} days earlier)\n\n'
+                        + '\n'.join(f'- {state.md(x)}' for x in left))
+
+
+def _set_status(action_id: int, key: str) -> None:
+    try:
+        A.set_status(action_id, st.session_state[key])
+    except A.ActionError as e:
+        st.session_state['fo_action_flash'] = f'Not saved: {e}'
+        return
+    # The table below shows the file as it was; a new key draws it again from the file.
+    st.session_state['fo_actions_gen'] = st.session_state.get('fo_actions_gen', 0) + 1
+    st.session_state['fo_action_flash'] = f'Status set to {st.session_state[key]}.'
+
+
+def _from_card(rank: int) -> None:
+    """Remember the card a drill leaves from, so the way back lands on it, not at the top of ten cards."""
+    st.session_state['fo_return'] = rank
+
+
+def _back_to_card() -> None:
+    rank = st.session_state.pop('fo_return', None)
+    if rank is None:
+        return
+    # The card may not be laid out yet, and Streamlit puts a page it switched to back at the top once the run
+    # ends: look for the card for up to 4 s, then scroll to it again twice in the next second. No "<" in the
+    # script: the HTML sanitizer drops a script whose text has "<" before a letter or digit.
+    st.html(f'''<script>(function(){{let n=0;const go=()=>{{const el=document.getElementById('fo-card-{int(rank)}');
+if(el){{const s=()=>el.scrollIntoView({{block:'start'}});s();setTimeout(s,300);setTimeout(s,900);}}
+else if(40>n++){{setTimeout(go,100);}}}};go();}})();</script>''', unsafe_allow_javascript=True, width=1)
+
+
 def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list | None = None,
           owner: str = '', spot: str = '', checkable: bool = False) -> None:
     actions, checks = F.split(r['suggestions'])
     with st.container(border=True):
+        # Where the list at the top links to and a way back from a drill scrolls to.
+        st.html(f'<div id="fo-card-{int(r["rank"])}"></div>')
         # The score in a caption, not a column: a metric column cut a four-digit score on a narrow pane, and
         # stacked below 640 px it took a row of its own on every card.
         st.markdown(f'#### {r["rank"]}. {state.md(F.item(r))}')
@@ -183,6 +252,7 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
                     'explorer.' if 'lacks' in extra else 'Opens the tickets this line counts in the explorer.')
             # The figure's own tickets: the explorer drill adds the platform, as Focus counts Mac tickets only.
             if state.line_with_open(state.md(x) + '.', f'fo_ev_{r["rank"]}_{i}', hint):
+                _from_card(r['rank'])
                 state.drill(theme=r['theme'], subtheme=r['subtheme'] or None, platform='macOS', **extra)
         if spot:
             st.markdown(state.md(spot) + '.', help=F.SPOT_NOTE + '.')
@@ -195,21 +265,32 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
         if not r['suggestions'] and has_playbook:
             st.caption(F.NO_PLAY)
         for a, effect in logged or []:
-            who = ', '.join(x for x in (a['status'], a['owner'], f'live {a["date"]}' if a['date'] else '') if x)
-            st.markdown(f':material/task_alt: **Action logged:** {state.md(a["title"])} ({state.md(who)}). '
-                        + state.md(effect))
+            who = ', '.join(x for x in (a['owner'], f'live {a["date"]}' if a['date'] else '') if x)
+            # The status beside its action, saved on change: marking an action done took a trip to the table at
+            # the bottom of the page.
+            with st.container(horizontal=True, vertical_alignment='center', gap='small', wrap=False):
+                st.markdown(f':material/task_alt: **Action logged:** {state.md(a["title"])}'
+                            + (f' ({state.md(who)})' if who else '') + '. ' + state.md(effect), width='stretch')
+                key = f'fo_status_{r["rank"]}_{a["id"]}'
+                st.session_state[key] = a['status']
+                st.selectbox('Status', list(A.STATUSES), key=key, label_visibility='collapsed', width=140,
+                             on_change=_set_status, args=(a['id'], key),
+                             help='Saved to local/actions.yaml when changed.')
         # A horizontal container sizes each button to its label; equal columns cut the labels on a narrow pane.
         # The two that go to another screen are tertiary, with a small gap: four bordered buttons needed 463 px in
         # a 436 px card at 800 px, and "Log action" wrapped alone.
         with st.container(horizontal=True, gap='xsmall', vertical_alignment='center'):
             if st.button(f'Open {r["tickets"]:,} tickets', key=f'fo_open_{r["rank"]}', icon=state.OPEN_ICON):
+                _from_card(r['rank'])
                 state.drill(theme=r['theme'], subtheme=r['subtheme'] or None)
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}', type='tertiary'):
+                _from_card(r['rank'])
                 theme_detail.open_theme(r['theme'], r['subtheme'] or None)
             if checkable and st.button('Spot-check', key=f'fo_spot_{r["rank"]}', type='tertiary',
                                        help='Opens Rule tuning, Spot-check, with up to 30 of this theme\'s tickets '
                                             'that a keyword rule placed. Mark each right or wrong; the result shows '
                                             'here and in the findings report, snapshot and workbook.'):
+                _from_card(r['rank'])
                 _spot_check(r['theme'])
             with st.popover('Log action'):
                 _log_form(r, owner)
@@ -279,6 +360,9 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
                 go = st.button('Delete and save', key='fo_actions_del')
         else:
             go = st.button('Save changes to the actions', disabled=not changed, key='fo_actions_save')
+        if changed:
+            st.caption(':material/edit_note: Not saved yet. Leaving Focus drops these edits; the status of an action '
+                       'can also be set on its card, where it is saved at once.')
         if go:
             merged = [{**by_id[row['id']], 'title': row['action'], 'status': row['status'],
                        'owner': row['owner'] or '', 'date': row['live'], 'note': row['note'] or ''}
@@ -297,7 +381,9 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
         which = pick.selectbox('Open the tickets an action targets', range(len(logged)), key='fo_act_target',
                                format_func=lambda i: f'{t["id"].iloc[i]}. {t["target"].iloc[i]}: '
                                                      + _cut(logged[i]['title'], 40))
-        if pick.button('Open its tickets', key='fo_act_open', icon=state.OPEN_ICON) and which is not None:
+        if pick.button('Open its tickets', key='fo_act_open', icon=state.OPEN_ICON, disabled=changed,
+                       help='Save or undo the edits in the table first: opening the explorer would drop them.'
+                       if changed else None) and which is not None:
             a = logged[which]
             state.drill(theme=a['theme'], subtheme=a['subtheme'] or None, platform='macOS')
 

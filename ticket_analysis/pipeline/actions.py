@@ -127,6 +127,14 @@ def add(entry: dict) -> list[dict]:
     return write(read() + [entry])
 
 
+def set_status(action_id: int, status: str) -> list[dict]:
+    """Change one logged action's status, found by its ID, and write the log."""
+    got = read()
+    if not any(a['id'] == action_id for a in got):
+        raise ActionError(f'no logged action has ID {action_id}; it may have been deleted in another session')
+    return write([{**a, 'status': status} if a['id'] == action_id else a for a in got])
+
+
 def target(a: dict) -> str:
     return ' / '.join(x for x in (a['theme'], a['subtheme']) if x) + (f' (tag {a["tag"]})' if a['tag'] else '')
 

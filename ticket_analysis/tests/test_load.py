@@ -483,7 +483,8 @@ def test_load_warnings_count_in_words_and_say_what_follows():
     raw.loc[3, 'Number'] = raw.loc[2, 'Number']
     _, rep = load_exports([('one.xlsx', _xlsx(raw))])
     w = rep.warnings()
-    assert any(x.startswith('1 incident number appears more than once') and 'the newer export' in x for x in w)
+    assert any(x.startswith('1 incident number appears more than once in one file') and 'the newer export' in x
+               for x in w)
     assert '1 row has no asset. Such rows count as tickets, but never as repeats or on Repeat devices' in w
     assert any(x.startswith('1 row has an unreadable Created date and was left out') for x in w)
     assert not any('(s)' in x for x in w)
@@ -500,7 +501,11 @@ def test_overlapping_exports_keep_the_copy_from_the_newer_export_in_any_order():
     new['Close notes'] = 'Closed later: replaced the keyboard.'
     for order in ([('old.xlsx', old), ('new.xlsx', new)], [('new.xlsx', new), ('old.xlsx', old)]):
         df, rep = load_exports([(n, _xlsx(d)) for n, d in order])
-        assert len(df) == 6 and len(rep.duplicate_numbers) == 2
+        # The overlap of two exports is what a monthly add expects: a note, not a warning.
+        assert len(df) == 6 and rep.duplicate_numbers == [] and len(rep.overlap_numbers) == 2
+        assert rep.warnings() == [] and rep.notes() == [
+            '2 tickets are in more than one file. Each is kept once: the copy from the newer export (the file whose '
+            'newest ticket is latest), which carries the later state and close notes']
         kept = df.set_index('Number').loc[raw['Number'].iloc[2:4], 'source_file']
         assert kept.eq('new.xlsx').all(), kept
         assert set(df.loc[df['Number'].isin(raw['Number'].iloc[:2]), 'source_file']) == {'old.xlsx'}

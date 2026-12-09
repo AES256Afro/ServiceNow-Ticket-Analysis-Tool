@@ -60,15 +60,36 @@ def current_rules() -> Rules:
     return st.session_state['rules']
 
 
+def kept_filters() -> dict:
+    """The filters the last report built in the app used (keep_report_filters), which the view keeps."""
+    if '_kept_filters' not in st.session_state:
+        v = settings.read().get('view')
+        st.session_state['_kept_filters'] = (v.get('filters') if isinstance(v, dict) else None) or {}
+    return st.session_state['_kept_filters']
+
+
+def keep_report_filters() -> None:
+    """Keep the sidebar filters a report was just built with. Only then: kept on every run, a site picked for a
+    quick look became the next session's filters and the next monthly CLI run's, its files named for that site."""
+    st.session_state['_kept_filters'] = filter_values()
+
+
 def view_settings() -> dict:
     """What the exports depend on besides the data and the rules. Kept between sessions and applied again when a
-    new session loads data, so this month's report is set up like last month's."""
+    new session loads data, so this month's report is set up like last month's. The filters are those of the
+    last report built here; a window of the default length is not kept, so a short first export does not fix
+    the length for longer ones."""
     win = st.session_state.get('window')
-    return {'filters': filter_values(), 'window_days': (win[1] - win[0]).days + 1 if win else None,
+    own = bool(win) and data() is not None and tuple(win) != default_window(data())
+    return {'filters': kept_filters(), 'window_days': (win[1] - win[0]).days + 1 if own else None,
             'window_preset': kept_preset(data(), win),
             'focus_by': st.session_state.get('focus_by'), 'focus_top': st.session_state.get('focus_top'),
-            'focus_cmp': st.session_state.get('focus_cmp') or None,
-            'ri_base': st.session_state.get('ri_base_value'), 'ri_after': st.session_state.get('ri_after_value')}
+            # 0 kept as itself: "Nothing" chosen on purpose is not the never-chosen None, which compares with last
+            # month's list when it can.
+            'focus_cmp': st.session_state.get('focus_cmp'),
+            'ri_base': st.session_state.get('ri_base_value'), 'ri_after': st.session_state.get('ri_after_value'),
+            'ri_pick': st.session_state.get('ri_pick_value') if st.session_state.get('ri_pick_value') != 'Custom date…'
+            else None}
 
 
 def save_view() -> None:
@@ -110,7 +131,14 @@ def apply_view(view: dict, everything: bool = True) -> tuple[list[str], list[str
             v = view.get(key)
             if v is not None:
                 st.session_state[value_key] = v
-                said.append(text.format(v))
+                said.append('Focus compares with nothing' if key == 'focus_cmp' and v == 0 else text.format(v))
+        # A release kept from last month is set again only while these files reach it; otherwise Release impact
+        # opens on the latest one they hold.
+        rel = next((r for r in current_rules().release_list if r['name'] == view.get('ri_pick')), None)
+        cov = coverage()
+        if rel and cov and cov[0][0] <= pd.Timestamp(rel['start']).date() <= cov[-1][1]:
+            st.session_state['ri_pick_value'] = rel['name']
+            said.append(f'release {rel["name"]}')
     return said, missing
 
 
@@ -159,7 +187,8 @@ def restore_last_view() -> None:
 def default_view() -> None:
     """Undo restore_last_view: default filters, window, Focus list and release phases."""
     reset_filters()
-    for k in ('focus_by', 'focus_top', 'focus_cmp', 'ri_base_value', 'ri_after_value'):
+    st.session_state['_kept_filters'] = {}
+    for k in ('focus_by', 'focus_top', 'focus_cmp', 'ri_base_value', 'ri_after_value', 'ri_pick_value'):
         st.session_state.pop(k, None)
 
 
@@ -291,20 +320,34 @@ def last_files() -> list[tuple[str, bytes]] | None:
     return (last_load() or {}).get('files')
 
 
+# One store for every load: a mark judges a ticket's classification (number, short description, theme, sub-theme),
+# which next month's export carries again. Kept per set of files before, adding a month dropped every mark.
+MARKS_FILE = 'spot_marks.marks'
+
+
 def _marks_path() -> Path | None:
-    hashes = st.session_state.get('file_hashes')
-    if not hashes:
-        return None
-    # Per set of loaded files: a mark judged one ticket's classification in these files.
-    return CACHE_DIR / f'spot_marks_{hashlib.sha256(chr(0).join(hashes).encode()).hexdigest()[:24]}.marks'
+    return CACHE_DIR / MARKS_FILE if st.session_state.get('file_hashes') else None
+
+
+def _old_marks() -> dict:
+    """Marks kept per set of files by earlier versions, for the files loaded now, keyed as the store keys them."""
+    hashes = st.session_state.get('file_hashes') or []
+    path = CACHE_DIR / f'spot_marks_{hashlib.sha256(chr(0).join(hashes).encode()).hexdigest()[:24]}.marks'
+    try:
+        got = _read_private(path) if path.exists() else None
+    except Exception:
+        return {}
+    return {k[1:]: v for k, v in got.items() if isinstance(k, tuple) and len(k) == 5} if isinstance(got, dict) else {}
 
 
 def kept_marks() -> dict:
-    """Spot-check marks kept for the loaded files in an earlier session. In the cache, not local/: they name
-    tickets, and "Clear cached data" removes them with the rest of the ticket data."""
+    """Spot-check marks kept from earlier sessions. In the cache, not local/: they name tickets, and "Clear cached
+    data" removes them with the rest of the ticket data."""
     path = _marks_path()
-    if path is None or not path.exists():
+    if path is None:
         return {}
+    if not path.exists():
+        return _old_marks()
     try:
         got = _read_private(path)
     except Exception:  # damaged like a cache entry; the marks are a convenience
@@ -435,7 +478,7 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_res
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'ri_rank_row', 'rd_plat_value',
              'rd_pair_value', 'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_from', 'td_freq_value',
              'spot_seed_value', 'spot_theme_value', 'spot_from', 'spot_marks', 'ex_q_value', 'ex_theme_value', 'ex_sub_value',
-             'ex_basis_value', 'ex_tag_value', 'ex_low_value', 'ex_table_value')
+             'ex_basis_value', 'ex_tag_value', 'ex_low_value', 'ex_table_value', 'ex_rule_value', 'ex_regex_value')
 
 
 def forget_data() -> None:
@@ -635,7 +678,29 @@ ESCALATED_HELP = 'T' + M.ESCALATION_DEFINITION.removeprefix('Escalated: t') + '.
 REPEAT_HELP = M.REPEAT_DEFINITION[0].upper() + M.REPEAT_DEFINITION[1:] + '. A one-day window can still show repeats.'
 
 
-EXPLORER_KEYS = ('ex_q', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low', 'ex_table')
+EXPLORER_KEYS = ('ex_q', 'ex_regex', 'ex_theme', 'ex_sub', 'ex_basis', 'ex_tag', 'ex_low', 'ex_rule', 'ex_table')
+
+
+def from_address(name: str) -> str | None:
+    """A choice the page address carries (?theme=…, ?ticket=…, ?release=…), the first time a screen asks for it
+    in this session: a refresh or a link sent to a colleague opens the same theme, ticket or release once the
+    files are loaded, and later visits keep what was picked since."""
+    seen = st.session_state.setdefault('_address_read', set())
+    v = st.query_params.get(name)
+    if not v or name in seen:
+        return None
+    seen.add(name)
+    return v
+
+
+def to_address(name: str, value: str | None) -> None:
+    """Put a screen's main choice in the page address, or take it out."""
+    st.session_state.setdefault('_address_read', set()).add(name)
+    if value:
+        if st.query_params.get(name) != str(value):
+            st.query_params[name] = str(value)
+    elif name in st.query_params:
+        del st.query_params[name]
 
 
 def drill(**filters) -> None:

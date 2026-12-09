@@ -438,7 +438,24 @@ COMPARE_DAYS = {0: 'Nothing', 7: 'The list 7 days earlier', 30: 'The list 30 day
                 91: 'The list 91 days earlier (last quarter)'}
 
 
-def _uncovered(start: dt.date, end: dt.date, ranges) -> int:
+# A calendar month is compared with the month before (30) or the same month a quarter back (91): moved back 30
+# days, December's list met 1 November to 1 December, a day of December in it, and March's 30 January to 1 March.
+MONTHS_BACK = {30: 1, 91: 3}
+
+
+def earlier_window(start: dt.date, end: dt.date, days: int) -> tuple[dt.date, dt.date]:
+    """The window the list `days` earlier ranked: this one moved back, or for a whole calendar month the month
+    MONTHS_BACK before it."""
+    whole = (start.day == 1 and (end + dt.timedelta(days=1)).day == 1
+             and (start.year, start.month) == (end.year, end.month))
+    if whole and days in MONTHS_BACK:
+        k = start.year * 12 + start.month - 1 - MONTHS_BACK[days]
+        s = dt.date(k // 12, k % 12 + 1, 1)
+        return s, dt.date((k + 1) // 12, (k + 1) % 12 + 1, 1) - dt.timedelta(days=1)
+    return start - dt.timedelta(days=days), end - dt.timedelta(days=days)
+
+
+def uncovered_days(start: dt.date, end: dt.date, ranges) -> int:
     """Days from start to end that no loaded file covers."""
     covered: set[int] = set()
     for a, b in ranges or []:
@@ -450,15 +467,15 @@ def _uncovered(start: dt.date, end: dt.date, ranges) -> int:
 def earlier(full: pd.DataFrame, rules, start: dt.date, end: dt.date, days: int, ranges=None,
             baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None,
             by: str = DEFAULT_LEVEL) -> tuple[pd.DataFrame | None, str]:
-    """The ranking of the same window moved `days` back, from the loaded tickets: (ranked, its window as text), or
-    (None, why it cannot be ranked).
+    """The ranking of the window `days` earlier (earlier_window), from the loaded tickets: (ranked, its window as
+    text), or (None, why it cannot be ranked).
 
     Tickets after the earlier window's end are cut first, so that list is the one a run on that day would have
     given: later tickets would otherwise count toward its trend and repeats.
     """
-    s, e = start - dt.timedelta(days=days), end - dt.timedelta(days=days)
+    s, e = earlier_window(start, end, days)
     ranges = as_ranges(ranges, full)
-    missing = _uncovered(s, e, ranges)
+    missing = uncovered_days(s, e, ranges)
     if missing:
         # Fewer days of tickets would rank every item lower and read as an improvement.
         return None, (f'The list {days} days earlier ranks {s} to {e}, but the loaded files do not cover '
@@ -501,9 +518,9 @@ def keep_list(lists, entry: dict) -> list[dict]:
 
 def from_kept(lists, by: str, start: dt.date, end: dt.date, days: int, filters: list[str],
               version: str) -> tuple[pd.DataFrame | None, str]:
-    """The kept list closest to the window moved `days` back, for the same level and filters: (ranked, its window
-    as text), or (None, '')."""
-    s, e = start - dt.timedelta(days=days), end - dt.timedelta(days=days)
+    """The kept list closest to the window `days` earlier (earlier_window), for the same level and filters:
+    (ranked, its window as text), or (None, '')."""
+    s, e = earlier_window(start, end, days)
     slack = kept_slack(days)
     fits = []
     for x in lists or []:
@@ -560,6 +577,20 @@ def compare(listed: pd.DataFrame, ranked_now: pd.DataFrame, before: pd.DataFrame
             + (f'rank {now[key(o)]} now.' if key(o) in now else f'fewer than {MIN_TICKETS} tickets now, so not ranked.')
             for o in before.head(top).to_dict('records') if key(o) not in lines]
     return lines, left
+
+
+def change_word(line: str | None) -> str:
+    """A compare() line in a few words, for the list at the top of Focus: 'new', 'up from 4', 'down from 2',
+    'same rank', 'not in the kept list', or '' with no comparison."""
+    if not line:
+        return ''
+    for pattern, word in ((r'New on the list: rank (\d+)', 'new, was {}'), (r'New:', 'new'),
+                          (r'Up from rank (\d+)', 'up from {}'), (r'Down from rank (\d+)', 'down from {}'),
+                          (r'Same rank', 'same rank'), (r'Not in the list kept', 'not in the kept list')):
+        m = re.match(pattern, line)
+        if m:
+            return word.format(*m.groups())
+    return ''
 
 
 def playbook_changes(df: pd.DataFrame, full: pd.DataFrame, rules, old_playbook: dict | None, plays: list[dict],
@@ -664,28 +695,32 @@ def concentration_items(t: pd.DataFrame, base: dict[str, pd.Series],
     return out
 
 
+def loaded_marks(df: pd.DataFrame, marks: dict) -> dict:
+    """The right and wrong marks on tickets loaded now with the classification they were judged with. The store
+    keeps every month's marks, (number, short description, theme, sub-theme) -> mark."""
+    marked = {k: m for k, m in (marks or {}).items()
+              if m in ('right', 'wrong') and isinstance(k, tuple) and len(k) == 4}
+    if not marked or df.empty:
+        return {}
+    rows = df.loc[df['Number'].isin({k[0] for k in marked}), ['Number', 'Short description', 'theme', 'subtheme']]
+    loaded = set(rows.itertuples(index=False, name=None))
+    return {k: m for k, m in marked.items() if k in loaded}
+
+
 def spot_results(df: pd.DataFrame, marks: dict) -> dict[str, tuple[int, int]]:
-    """{theme: (marked right, marked)} from Rule tuning's Spot-check marks, keyed (row label, number, short
-    description, theme, sub-theme) as it keeps them. Only tickets that still carry the theme and sub-theme they
-    were judged with count: a mark on a ticket the rules have since moved judged other rules."""
+    """{theme: (marked right, marked)} from Rule tuning's Spot-check marks, keyed (number, short description,
+    theme, sub-theme) as it keeps them. Only loaded tickets that still carry the theme and sub-theme they were
+    judged with count: a mark on a ticket the rules have since moved judged other rules."""
     out: dict[str, tuple[int, int]] = {}
-    for key, mark in (marks or {}).items():
-        if mark not in ('right', 'wrong') or not isinstance(key, tuple) or len(key) != 5:
-            continue
-        idx, number, _, theme, sub = key
-        if idx not in df.index:
-            continue
-        row = df.loc[idx]
-        if row['Number'] != number or row['theme'] != theme or row['subtheme'] != sub:
-            continue
+    for key, mark in loaded_marks(df, marks).items():
+        theme = key[2]
         right, n = out.get(theme, (0, 0))
         out[theme] = (right + (mark == 'right'), n + 1)
     return out
 
 
-SPOT_NOTE = ('Spot-check: the share marked right of this theme\'s tickets marked on Rule tuning for the loaded '
-             'files. Only tickets a keyword rule placed are sampled; marks on tickets the rules have since moved are '
-             'left out')
+SPOT_NOTE = ('Spot-check: the share marked right of this theme\'s loaded tickets marked on Rule tuning. Only '
+             'tickets a keyword rule placed are sampled; marks on tickets the rules have since moved are left out')
 
 
 def spot_line(theme: str, spot: dict) -> str:

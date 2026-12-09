@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: QoL sweep 3 (reviewer running)
+Current category / sweep: stage 3: new features sweep 3 (rule coverage)
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -267,6 +267,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | readability | 3 | 25 | 25 | 0 | no |
 | 3 | usability | 3 | 16 | 16 | 0 | no |
 | 3 | visual | 3 | 24 | 24 | 0 | no |
+| 3 | qol | 3 | 22 | 22 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1996,6 +1997,29 @@ Reviewer ran the app at 800 px and 1280 px viewports (at 800 the sidebar stays o
 - Tests: hover units, the Overview table (blank cells, column order, one decimal), export evidence lists and workbook wrap, the explorer banner for its own drill and the shortened number list, Spot-check wording and the counted Open button, the Reopen and Go back labels with their captions, the save warnings; label updates for "Open N tickets" and the findings report's "Before acting" line.
 - Checks: the nine changed tests fail on the old code. Browser at 800 px: evidence, documentation gap and pasted-numbers rows keep their button beside the text; all ten Focus cards keep one button row.
 - Status: 1,399 tests pass (126 s), lint clean, rules check passes.
+
+### S3 qol #3
+Reviewer walked the monthly routine in the app (AppTest and a live app at 800 and 1280 px) and from the CLI: 21 findings, 13 confirmed by running. All 21 fixed.
+- Filters from a quick look (1): the view kept the sidebar filters of every run, so a site picked for a look became the next session's filters and the next monthly CLI run's, its files named for that site. Only the filters of the last report built in the app (findings report, workbook or snapshot) are kept now.
+- Calendar month comparison (2): a whole calendar month is compared with the month before (30) or the same month a quarter back (91), from the loaded files and from kept lists; moved back 30 days, December met 1 November to 1 December and March 30 January to 1 March (`F.earlier_window`).
+- Spot-check marks (3): one store for every load, keyed (number, short description, theme, sub-theme) instead of per set of files and row label, so adding next month's export keeps them; they count while the ticket is loaded with the theme it was judged with (`F.loaded_marks`). Marks kept per set of files by the old version are read for those files.
+- Monthly add (4): the overlap of two exports is a note (app info, CLI `note:`), and only a number repeated inside one file stays a warning.
+- Focus (5): "The list at a glance" above the cards gives each item's tickets, change since the earlier list and action status, and links to its card; "No longer on the list" moved up with it. Coming back from a card's Open, evidence line, Theme detail or Spot-check lands on that card (checked in the browser: card 7 at the top after Back to Focus).
+- Release impact (6) opens on the latest release inside the loaded files, not the first in releases.yaml (no baseline day on next month's export); the pick is kept for the next session while the files reach it.
+- CLI (7, 17, 18, 19): `all` without `--out-dir` files the month as Save to a folder does (`<reports folder>/<YYYY-MM>`), `--no-workbook`; the default window is the app's 180 days instead of all data; `--out -` writes the findings report, snapshot or methodology note to stdout (the workbook is refused); `--export` takes folders (their .xlsx files) and `--last-files` reads the app's kept files.
+- Load data (8): with last files kept, Add to the last files is the primary button with Alt+A, Reopen next, the bundled export last and plain; Add to the loaded files has Alt+A too.
+- Actions (9): each card's logged action has its status beside it, saved on change; unsaved table edits are named and Open its tickets waits until they are saved.
+- Rule tuning and the explorer (10): moved tickets in the preview open in the explorer; each keyword rule's tickets open from the table (all loaded tickets, as the count is); the explorer filters by keyword rule and can read the search as a pattern (Python re, as rules are matched: pandas' string columns use RE2, which refuses the shipped rules' lookbehinds).
+- Window length (11): a default window is not kept as a length, so a short first export does not fix the length for longer ones.
+- Page address (12): the theme on Theme detail, the open ticket in the explorer and the release on Release impact are in the address (`?theme=`), applied once the files are loaded.
+- Shortcuts (13): Alt+K and Alt+Y apply the keyword table and raw YAML, Alt+S saves the rules, Alt+M marks the rest of a sample right (Streamlit refuses C and R), Alt+X clears the explorer drill.
+- Confirmations (14, 15): clearing a sample's marks asks first and names the count; Clear cached data names every Spot-check mark and the files loaded before among what it deletes, and what it keeps.
+- Loaded files (16): Leave it out drops one loaded file, such as the oldest month; Go back undoes it.
+- Compare with (20): last month's list by default when the loaded files or a kept list reach it; "Nothing" chosen is kept as itself.
+- Include the workbook (21) is kept with the reports folder.
+- Found in the browser: the scroll-back script never ran, because the HTML sanitizer drops a script whose text has "<" before a letter or digit (`n++<40`); written without one.
+- Checks: 22 of the 23 new or changed tests fail on the old code, and the 23rd was rewritten to fail there too (the marks test now uses a new session). Browser at 800 and 1100 px: the list at a glance links to its card, Back to Focus lands on card 7, a card's status box saves on change, Load data's buttons in their new order.
+- Status: 1,414 tests pass (287 s; the machine's load average was about 5, and two modules take the same time with and without this change), lint clean, rules check passes.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

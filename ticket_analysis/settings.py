@@ -46,6 +46,16 @@ def folder(text) -> Path:
     return Path(str(text).strip().strip('"\'').strip()).expanduser()
 
 
+# Where the app's Save to a folder and the CLI's `all` put a month's files until another folder is chosen; git
+# ignores it.
+REPORTS_DIR = PROJECT_DIR / 'reports'
+
+
+def reports_dir() -> Path:
+    p = read().get('reports_dir')
+    return folder(p) if isinstance(p, str) and p.strip() else REPORTS_DIR
+
+
 def keep_list(entry: dict | None) -> None:
     """Add a findings report's ranked list (pipeline.focus.kept_entry) for next month's comparison."""
     if entry:

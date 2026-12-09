@@ -27,6 +27,16 @@ def _default_date(cov: list) -> dt.date:
     return max(a, b - dt.timedelta(days=60))
 
 
+def latest_inside(configured: list, cov) -> str | None:
+    """The latest release that starts inside the loaded files: the first in releases.yaml is usually the oldest,
+    and opened on next month's export it had no baseline day and showed no change."""
+    if not cov:
+        return None
+    lo, hi = cov[0][0], cov[-1][1]
+    inside = [r for r in configured if lo <= pd.Timestamp(r['start']).date() <= hi]
+    return max(inside, key=lambda r: pd.Timestamp(r['start']))['name'] if inside else None
+
+
 def render():
     st.title('Release impact')
     df = state.require_data()
@@ -51,9 +61,14 @@ def render():
     # reset every choice here. Each one keeps a copy that seeds the widget when it is drawn again: ri_*_value,
     # and ri_win_values for the window length of each release. Focus and the export read ri_base_value (through
     # baseline_days), the export ri_after_value; state.VIEW_KEYS lists the copies that go with the loaded data.
+    if (linked := state.from_address('release')) in names:
+        st.session_state['ri_pick_value'] = linked
     saved = st.session_state.get('ri_pick_value')
+    if saved not in names:
+        saved = latest_inside(configured, cov)
     pick = c1.selectbox('Release', names, index=names.index(saved) if saved in names else 0, key='ri_pick')
     st.session_state['ri_pick_value'] = pick
+    state.to_address('release', pick if pick != 'Custom date…' else None)
     if pick == 'Custom date…':
         # From the loaded files, not the filtered tickets, so a filter never moves the limits or the saved date.
         lo, hi = cov[0][0], cov[-1][1]

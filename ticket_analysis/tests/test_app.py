@@ -20,11 +20,49 @@ def test_screen_renders(name):
 
 
 def test_release_screen_reproduces_reference_alpha():
-    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at = AppTest.from_function(app_screen, args=('release_impact', {'ri_pick_value': 'Release Alpha'}),
+                               default_timeout=APP_TIMEOUT)
     at.run()
     vals = {m.label: m.value for m in at.metric}
     assert vals['Change vs baseline'] == '+26.4%'
     assert vals['Excess tickets during rollout'] == '+47'
+
+
+def test_release_impact_opens_on_the_latest_release_inside_the_loaded_files():
+    import datetime as dt
+    from ticket_analysis.app.screens.release_impact import latest_inside
+    rels = [{'name': 'A', 'start': dt.date(2031, 2, 11)}, {'name': 'C', 'start': dt.date(2031, 11, 4)},
+            {'name': 'B', 'start': dt.date(2031, 5, 13)}]
+    assert latest_inside(rels, [(dt.date(2031, 1, 6), dt.date(2031, 12, 31))]) == 'C'
+    assert latest_inside(rels, [(dt.date(2031, 3, 1), dt.date(2031, 6, 30))]) == 'B'
+    assert latest_inside(rels, [(dt.date(2032, 1, 1), dt.date(2032, 1, 31))]) is None
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert at.selectbox(key='ri_pick').value == 'Configuration Change Charlie'
+
+
+def test_the_page_address_carries_the_theme_ticket_and_release():
+    # A refresh, or a link sent to a colleague, opens the same choice once the files are loaded.
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
+    at.query_params['theme'] = 'Backup'
+    at.run()
+    assert at.selectbox(key='td_theme').value == 'Backup'
+    other = next(o for o in at.selectbox(key='td_theme').options if o != 'Backup')
+    at.selectbox(key='td_theme').select(other).run()
+    assert at.query_params['theme'] == other
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at.query_params['release'] = 'Release Bravo'
+    at.run()
+    assert at.selectbox(key='ri_pick').value == 'Release Bravo'
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    number = at.session_state['data']['Number'].iloc[5]
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.query_params['ticket'] = number
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state['data'].at[at.session_state['ex_table_value'], 'Number'] == number
+    assert at.query_params['ticket'] == number
 
 
 def test_rule_preview_shows_moves():
@@ -38,6 +76,45 @@ def test_rule_preview_shows_moves():
     assert not at.exception, [e.value for e in at.exception]
     vals = {m.label: m.value for m in at.metric}
     assert int(vals['Tickets that change theme'].replace(',', '')) > 0
+    # The moved tickets open in the explorer, to read the ones a draft would move.
+    at.button(key='rt_open_moved').click().run()
+    drill = at.session_state['drill']
+    assert drill['all_loaded'] and 0 < len(drill['numbers']) <= 25
+
+
+def test_a_keyword_rule_opens_the_tickets_it_decides_and_the_explorer_filters_and_searches_by_pattern():
+    import pandas as pd
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.run()
+    pick = at.selectbox(key='kw_open_pick')
+    df = at.session_state['data']
+    # Only rules that decide a ticket are offered, by their number in the saved rules.
+    first = int(pick.options[0].split('.')[0])
+    assert pick.options[0] == (f'{first}. {df.loc[df["theme_rule"] == first, "theme"].iloc[0]}: '
+                               f'{(df["theme_rule"] == first).sum():,} tickets')
+    assert len(pick.options) == df.loc[df['theme_rule'] > 0, 'theme_rule'].nunique()
+    at.button(key='kw_open').click().run()
+    assert at.session_state['drill'] == {'rule': first, 'all_loaded': True}
+    at.session_state['_screen'] = 'explorer'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert f'**{(df["theme_rule"] == first).sum():,}** tickets' in ' '.join(m.value for m in at.markdown)
+    # The same tickets from the explorer's own filter, and a rule's pattern tried before it is applied.
+    at.button(key='ex_clear_drill').click().run()
+    win = df[df['Created'] >= pd.Timestamp(at.session_state['window'][0])]
+    at.multiselect(key='ex_rule').set_value([first]).run()
+    assert f'**{(win["theme_rule"] == first).sum():,}** tickets' in ' '.join(m.value for m in at.markdown)
+    at.multiselect(key='ex_rule').set_value([]).run()
+    at.text_input(key='ex_q').input(r'file ?vault').run()
+    plain = next(m.value for m in at.markdown if ' tickets' in m.value and m.value.startswith('**'))
+    at.checkbox(key='ex_regex').check().run()
+    hits = next(m.value for m in at.markdown if ' tickets' in m.value and m.value.startswith('**'))
+    assert plain.startswith('**0**') and not hits.startswith('**0**')
+    at.text_input(key='ex_q').input('(unclosed').run()
+    assert any(e.value.startswith('The search is not a valid pattern') for e in at.error)
+    # A rule written with a lookbehind, as the shipped ones are, works here as it does in the rules.
+    at.text_input(key='ex_q').input(r'(?<![\w.])file ?vault').run()
+    assert not at.error and not next(m.value for m in at.markdown if m.value.startswith('**')).startswith('**0**')
 
 
 @pytest.mark.parametrize('name', SCREENS)
@@ -487,6 +564,23 @@ def test_spot_check_marks_survive_a_seed_change_and_another_screen():
     assert next(n for n in at.number_input if n.label == 'Sample number').value == 1
     assert _spot_marks(at) == ['right', 'right', 'wrong']
     assert any(m.label == 'This sample' and m.value == '67%' for m in at.metric)
+
+
+def test_spot_check_marks_are_kept_when_other_files_are_loaded():
+    # Next month's export added to this one is another set of files; the marks judged tickets it still holds.
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.run()
+    radios = [r for r in at.radio if r.label == 'Mark']
+    radios[0].set_value('wrong')
+    radios[1].set_value('right')
+    at.run()
+    # A new session (the radios keep their own state within one) on files that hash otherwise.
+    nxt = AppTest.from_function(app_screen, args=('rule_tuning', {'file_hashes': ['another set of files']}),
+                                default_timeout=APP_TIMEOUT)
+    nxt.run()
+    assert not nxt.exception, [e.value for e in nxt.exception]
+    assert nxt.session_state['file_hashes'] == ['another set of files']
+    assert _spot_marks(nxt)[:2] == ['wrong', 'right']
 
 
 def test_save_note_starts_empty_after_a_save(tmp_path):
@@ -1283,9 +1377,9 @@ def test_a_release_ranking_row_shows_that_release():
     at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     rank = next(d for d in at.dataframe if 'rank' in d.value.columns).value
-    want = rank.iloc[2]['name']
-    assert at.selectbox(key='ri_pick').value != want
-    _select_row(at, 'ri_rank_rows', 2)
+    row = next(i for i in range(len(rank)) if rank.iloc[i]['name'] != at.selectbox(key='ri_pick').value)
+    want = rank.iloc[row]['name']
+    _select_row(at, 'ri_rank_rows', row)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.selectbox(key='ri_pick').value == want
@@ -1750,7 +1844,7 @@ def test_spot_check_marks_the_rest_right_in_one_click_and_clears_a_sample():
     assert at.button(key='spot_open_wrong').label == 'Open 1 ticket'
     kept = at.session_state['spot_marks']
     assert sum(v == 'right' for v in kept.values()) == len(marks) - 1
-    next(b for b in at.button if b.label == 'Clear the marks on this sample').click().run()
+    at.button(key='spot_clear').click().run()
     assert {r.value for r in at.radio if r.key and r.key.startswith('spot_')} == {'unmarked'}
 
 
