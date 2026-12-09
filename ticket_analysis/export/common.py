@@ -125,8 +125,8 @@ class ExportContext:
         first, last = (full['Created'].min().date(), full['Created'].max().date()) if len(full) else (None, None)
         s = pd.Timestamp(start).date() if start else first
         e = pd.Timestamp(end).date() if end else last
-        # The app passes the coverage because its `full` is filtered; from the CLI `full` is the whole
-        # export, so its own files' day ranges (all platforms, not the Mac tickets') are the coverage.
+        # The app and the CLI pass the load report's coverage, taken before duplicates are dropped; without one,
+        # full's own rows give the day ranges (all platforms, not the Mac tickets').
         return cls(df=df, full=full, info=info, rules=rules, start=s, end=e,
                    baseline_days=baseline_days, window_days=window_days, after_days=after_days,
                    filters=safe_filters(list(filters or []), full, ids),

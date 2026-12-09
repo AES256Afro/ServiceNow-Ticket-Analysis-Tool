@@ -23,10 +23,6 @@ def top_n() -> int:
     return v if isinstance(v, int) and SHOWN[0] <= v <= SHOWN[1] else F.TOP
 
 
-def _keep(name: str) -> None:
-    st.session_state[name] = st.session_state[f'w_{name}']
-
-
 def render():
     st.title('Focus')
     st.caption('The Mac problems to work on first in the analysis window, with suggested actions and settings of '
@@ -41,10 +37,10 @@ def render():
     st.session_state['w_focus_by'], st.session_state['w_focus_top'] = level(), top_n()
     c = st.container(horizontal=True, vertical_alignment='bottom')
     c.segmented_control('Rank by', list(F.LEVELS), format_func=F.LEVEL_LABELS.get, key='w_focus_by',
-                        on_change=_keep, args=('focus_by',), required=True,
+                        on_change=state.copy_back, args=('focus_by', 'w_focus_by'), required=True,
                         help='Themes cover more tickets per item. Sub-themes are narrower.')
     c.number_input('Problems to show', min_value=SHOWN[0], max_value=SHOWN[1], step=1, key='w_focus_top',
-                   on_change=_keep, args=('focus_top',), width=180)
+                   on_change=state.copy_back, args=('focus_top', 'w_focus_top'), width=180)
     by = level()
     p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by,
                 baseline_days=release_impact.baseline_days())

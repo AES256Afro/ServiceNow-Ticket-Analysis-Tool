@@ -142,6 +142,36 @@ def test_names_the_exports_cannot_hold_are_refused(package_rules, name, old, new
         rules_from_texts(t)
 
 
+@pytest.mark.parametrize('old, new, message', [
+    ('category_map:', 'category_map:\nold_category_map:', 'themes.yaml category_map: expected a mapping, got NoneType'),
+    ('generic_categories:', 'generic_categories:\nold_generic:', 'themes.yaml generic_categories: expected a list'),
+    ('always_drop_patterns:', "always_drop_patterns: ['(']\n  old_drop:",
+     'themes.yaml template_cleaning.always_drop_patterns[0]: invalid regex'),
+])
+def test_rule_problems_name_the_key(package_rules, old, new, message):
+    """An empty required key failed on a trial ticket with a message that named nothing."""
+    t = dict(package_rules.texts)
+    assert old in t['themes']
+    t['themes'] = t['themes'].replace(old, new, 1)
+    with pytest.raises(RulesError, match=re.escape(message)):
+        rules_from_texts(t)
+
+
+def test_mobile_keyword_rule_without_a_theme_is_named(package_rules):
+    mb = yaml.safe_load(package_rules.texts['mobile'])
+    mb['keyword_rules'].insert(0, {'pattern': 'x'})
+    with pytest.raises(RulesError, match=re.escape('mobile.yaml keyword_rules[0]: needs theme and pattern')):
+        rules_from_texts(dict(package_rules.texts, mobile=yaml.safe_dump(mb, sort_keys=False)))
+
+
+def test_device_pattern_that_is_not_text_gets_one_message(package_rules):
+    sb = yaml.safe_load(package_rules.texts['subthemes'])
+    sb['device_pattern'] = 5
+    with pytest.raises(RulesError) as e:
+        rules_from_texts(dict(package_rules.texts, subthemes=yaml.safe_dump(sb, sort_keys=False)))
+    assert str(e.value).count('device_pattern') == 1
+
+
 def test_tags_as_a_list_is_a_rules_error(package_rules):
     t = dict(package_rules.texts, tags=package_rules.texts['tags'].replace('tags:', 'tags: [a, b]\nold_tags:', 1))
     with pytest.raises(RulesError):

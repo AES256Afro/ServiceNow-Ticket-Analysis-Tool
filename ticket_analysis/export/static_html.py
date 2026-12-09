@@ -17,14 +17,11 @@ from .. import APP_NAME
 from .. import example_notice as EX
 from ..labels import PERCENT, label
 from ..pipeline import focus as F
-from ..pipeline.privacy import pii_in_text
+from ..pipeline.privacy import export_hits
 from ..pipeline.releases import markers as release_markers
 from .common import ExportContext, find_asset_ids
 
 VERSION_TOKEN, GENERATED_TOKEN = 'RULESVERSIONTOKEN', 'GENERATEDTOKEN'
-# Upper case only: split_asset upper-cases every ID, and a lower-case export file name such as
-# snow-20261201.xlsx in the methodology section must not block the snapshot.
-ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
 INK, MUTED, BAR, GRID, MARK = '#1f2933', '#52606d', '#2f6f9f', '#d9e2ec', '#b44d12'
 # Characters of a bar label that fit the 300-pixel label column; a longer name is cut and kept whole in the tooltip.
 LABEL_CHARS = 40
@@ -333,13 +330,16 @@ def check_snapshot(doc: str, asset_ids=(), what: str = 'snapshot', markup: str =
     """Refuse to produce a document (what: the name the error gives it) that contains PII, incident numbers or
     asset IDs. markup is 'html' or 'md'.
 
-    ASSET_ID knows one format in upper case; asset_ids, the IDs actually loaded, catch any other format or case.
+    privacy.ASSET_ID knows one format in upper case; asset_ids, the IDs actually loaded, catch any other format or case.
     IDs without both a letter and a digit are left to the pattern, as they could equal an ordinary word or year.
     """
-    # Both the file and what a reader sees: an escape splits a pattern ("&quot;password&quot;: ...",
-    # "CORP\\svc_jamf") that the rendered page shows whole.
+    # What a reader sees: an escape splits a pattern ("&quot;password&quot;: ...", "CORP\\svc_jamf") that the
+    # rendered page shows whole. The escaped text itself only adds false hits ("won&#x27;t" looks like a credential).
     shown = html.unescape(doc) if markup == 'html' else re.sub(r'\\(.)', r'\1', doc)
-    found = pii_in_text(doc) | pii_in_text(shown)
-    assets = ASSET_ID.findall(shown) + find_asset_ids(shown, asset_ids)
-    if found or assets:
-        raise SnapshotPrivacyError(f'{what} blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())
+    found = export_hits(shown)
+    loaded = list(dict.fromkeys(found.get('asset_id', []) + find_asset_ids(shown, asset_ids)))[:5]
+    if loaded:
+        found['asset_id'] = loaded
+    if found:
+        raise SnapshotPrivacyError(f'{what} blocked: personal data found ('
+                                   + '; '.join(f'{k}: {", ".join(map(repr, v))}' for k, v in found.items()) + ')')

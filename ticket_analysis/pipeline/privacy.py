@@ -77,18 +77,32 @@ _DASH = r'-|–|—'
 _COLON = rf'[ \t]*(?>=>|:=|::|[:=])(?:(?:[ \t]*(?:\r*\n|\r)){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
 _LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b(?:[ \t]+now\b)?:?|{_DASH}|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
           rf'(?=[^\s,;"\'<>=:|(-])(?![\w.-]+=[^\s=]){_CREDENTIAL}{_LONG_VALUE}')
-# Between a password label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest network". After
-# one only a _COLON form (":", "=", "=>", ":=", "::"), "is" or a dash separates, so "password for user jdoe123
-# locked" keeps the account name for its own pattern, and the value must look like a credential, so "Password for
-# Wi-Fi: see poster" stays.
+# Between a password or secret label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest
+# network". After one only a _COLON form (":", "=", "=>", ":=", "::"), "is" or a dash separates, so "password for
+# user jdoe123 locked" keeps the account name for its own pattern, and the value must look like a credential, so
+# "Password for Wi-Fi: see poster" stays.
 _QUALIFIER = r'(?:[ \t]*\([^()\n]{1,30}\)|[ \t]+for[ \t]+[^:\n.]{1,40}?)'
 # A value after a space: it must look like a credential and be _LONG_VALUE.
 _SPACED_VALUE = rf'[ \t]+["\']?{_CREDENTIAL}{_LONG_VALUE}'
-# Verbs that give a password a new value ("set to", "reset to", "changed to").
+# Verbs that give a password or key a new value ("set to", "reset to", "changed to").
 _SET_VERBS = r'set|reset|change|changed|update|updated'
 # "=" takes any value but a status word or other diagnostic content (_NOT_SECRET): in key=value text the label is
 # a setting name, not prose.
 _EQUALS = r'[ \t]*=[ \t]*+["\']?'
+
+
+def _worded_forms(names: str) -> str:
+    """The forms of a label in prose, for the password and secret_label patterns alike."""
+    # "Password (LAPS): x", "API key for prod is x": a qualifier, then a separator.
+    return (rf'|(?:{names}){_QUALIFIER}(?:{_COLON}{_CREDENTIAL}|[ \t]+(?:is|{_DASH}){_SPACED_VALUE})'
+            # "password was reset to X", "token was X": the gap stops at a full stop, so it stays in one sentence.
+            rf'|(?:{names})\b[^.\n]{{0,30}}?\b(?:(?:{_SET_VERBS})[ \t]+to:?|was){_SPACED_VALUE}'
+            # "set temp password to X", "changed the client secret for prod to X": up to three words between the
+            # verb and the label.
+            rf'|\b(?:{_SET_VERBS})[ \t]+(?:[\w\'’-]+[ \t]+){{0,3}}?(?:{names})(?:[ \t]+for[ \t]+[^\s.]+)?[ \t]+to:?'
+            rf'{_SPACED_VALUE}')
+
+
 SCRUB_PATTERNS = {
     # User name and password in a URL (https://jsmith:pw@intranet/, smb://CORP;jsmith:pw@fs01/). It runs first:
     # a dotless host is never an email, and the email pattern would keep the user name. As in a browser, the
@@ -125,18 +139,8 @@ SCRUB_PATTERNS = {
     # Bare "pass" and "pw" are words too ("pass the ticket to L2", "pass=12 fail=1"), so after ":" or "=" their
     # value must look like a credential and be _LONG_VALUE, and they take no loose separator.
     'password': re.compile(rf'({_LABEL_START}(?:(?:{_PASSWORD_NAMES})["\']?(?:{_COLON}|{_LOOSE})'
-                           rf'|(?:{_PASSWORD_NAMES}){_QUALIFIER}'
-                           rf'(?:{_COLON}{_CREDENTIAL}|[ \t]+(?:is|{_DASH}){_SPACED_VALUE})'
                            rf'|(?:pass|pw)["\']?{_COLON}{_CREDENTIAL}{_LONG_VALUE}'
-                           # "password was reset to X", "password was X": the gap stops at a full stop, so it
-                           # stays in one sentence
-                           rf'|(?:{_PASSWORD_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:{_SET_VERBS})[ \t]+to:?|was)'
-                           rf'{_SPACED_VALUE}'
-                           # "set temp password to X", "changed the local admin password for jsmith to X": up to
-                           # three words between the verb and the label
-                           rf'|\b(?:{_SET_VERBS})[ \t]+(?:[\w\'’-]+[ \t]+){{0,3}}?(?:{_PASSWORD_NAMES})'
-                           rf'(?:[ \t]+for[ \t]+[^\s.]+)?[ \t]+to:?'
-                           rf'{_SPACED_VALUE}))'
+                           + _worded_forms(_PASSWORD_NAMES) + '))'
                            rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # A password in an XML element's value attribute (<password value="x"/>, <passwd value='x'>).
     'password_attr': re.compile(rf'(<[\w:-]*(?:{_PASSWORD_NAMES})[\w:-]*[ \t][^<>]{{0,80}}?\bvalue=["\'])'
@@ -147,12 +151,7 @@ SCRUB_PATTERNS = {
     # A session ID label is also a Windows session number (SessionId=3), so its value must look like a token.
     'secret_label': re.compile(rf'({_LABEL_START}(?:(?:{_SECRET_NAMES})["\']?'
                                rf'(?:{_EQUALS}|{_COLON}{_CREDENTIAL}|{_LOOSE})'
-                               # "API key (prod): x", "Wi-Fi key for guests: x", "token was changed to x", as
-                               # the password pattern reads them
-                               rf'|(?:{_SECRET_NAMES}){_QUALIFIER}'
-                               rf'(?:{_COLON}{_CREDENTIAL}|[ \t]+(?:is|{_DASH}){_SPACED_VALUE})'
-                               rf'|(?:{_SECRET_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:{_SET_VERBS})[ \t]+to:?|was)'
-                               rf'{_SPACED_VALUE}'
+                               + _worded_forms(_SECRET_NAMES) +
                                rf'|session[_ -]?id["\']?(?:{_COLON}{_CREDENTIAL}{_LONG_VALUE}|{_LOOSE})))'
                                rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # An Authorization header's value under any scheme (Bearer, Basic, NTLM, Negotiate, Digest); elsewhere a
@@ -439,8 +438,20 @@ def _replay(text: str) -> tuple[str, list[tuple[int, int]]]:
     return cur, found
 
 
+# Upper case only: split_asset upper-cases every ID, and a lower-case export file name such as snow-20261201.xlsx
+# in the methodology section must not block the snapshot.
+ASSET_ID = re.compile(r'\b[A-Z]{2,4}-\d{5,}\b')
+
+
+def export_hits(text: str) -> dict[str, list[str]]:
+    """What the snapshot and findings report checks refuse, loaded asset IDs aside: every scrub pattern and the
+    asset ID shape."""
+    ids = list(dict.fromkeys(ASSET_ID.findall(text)))[:5]
+    return pii_in_text(text) | ({'asset_id': ids} if ids else {})
+
+
 def pii_in_text(text: str) -> dict[str, list[str]]:
     # finditer, not findall: findall returns the capture group of patterns that have one, not the match.
     text = text.translate(_SPACES)
-    return {name: [m.group(0) for m in pat.finditer(text)][:5] for name, pat in SCRUB_PATTERNS.items()
-            if pat.search(text)}
+    return {name: list(dict.fromkeys(m.group(0) for m in pat.finditer(text)))[:5]
+            for name, pat in SCRUB_PATTERNS.items() if pat.search(text)}

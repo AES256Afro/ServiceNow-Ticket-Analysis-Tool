@@ -9,10 +9,6 @@ from ...pipeline.privacy import scrub
 from .. import charts, state
 
 
-def _keep_theme():
-    st.session_state['td_theme_value'] = st.session_state['td_theme']
-
-
 def open_theme(theme: str) -> None:
     """Open this screen at a theme. Not through state.drill: the explorer applies any stored drill on its next
     visit, and this one is not meant for it."""
@@ -37,7 +33,8 @@ def render():
         st.session_state['td_theme_value'] = drilled
     want = st.session_state.get('td_theme_value')
     st.session_state['td_theme'] = want if want in themes else themes[0]
-    theme = st.selectbox('Theme', themes, key='td_theme', on_change=_keep_theme)
+    theme = st.selectbox('Theme', themes, key='td_theme', on_change=state.copy_back,
+                         args=('td_theme_value', 'td_theme'))
     t = df[df['theme'] == theme]
     row = M.theme_table(t).iloc[0]
     c = st.columns(5)

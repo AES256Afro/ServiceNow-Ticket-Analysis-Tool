@@ -446,7 +446,7 @@ def _dropped_tags_note_screen():
 
     from ticket_analysis.app.screens import rule_tuning
     st.session_state['data'] = pd.DataFrame({'tags': [['vpn'], []]})
-    st.session_state['f_tag'] = ['vpn', 'retired_tag']
+    st.session_state['f_tag'] = ['vpn', 'retired_tag', 'old_tag']
     st.write('flash:' + rule_tuning._dropped_tags_note())
 
 
@@ -455,8 +455,8 @@ def test_dropped_tags_note_names_each_filtered_tag_no_ticket_carries():
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     flash = next(m.value for m in at.markdown if m.value.startswith('flash:'))
-    assert flash.replace('\\', '') == ('flash: No ticket carries retired_tag now, so the tag filter no longer '
-                                        'includes it.')
+    assert flash.replace('\\', '') == ('flash: No ticket carries retired_tag, old_tag now, so the tag filter no '
+                                        'longer includes them.')
 
 
 def _spot_marks(at):

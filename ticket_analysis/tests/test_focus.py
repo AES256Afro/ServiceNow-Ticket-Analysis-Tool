@@ -179,6 +179,10 @@ def _with_playbook(rules, text):
      "\\('x'\\): keeps reads as personal data to the export privacy check \\(password: 'Password: never'\\)"),
     ({'name': 'x', 'suggest': 'Authorization: Kerberos only.'}, 'suggest reads as personal data'),
     ({'name': 'x', 'suggest': 's', 'guidance': ['NIST SP 800-63B 5.1.1.2']}, 'guidance reads as personal data'),
+    # The asset ID shape, and a label and value a line break kept apart until the export collapsed it.
+    ({'name': 'x', 'suggest': 's', 'guidance': 'ISO-27001 A.8.32'}, "guidance reads as personal data .*asset_id"),
+    ({'name': 'x', 'suggest': 's', 'keeps': 'The FileVault recovery key\nis FV2-escrowed in Jamf'},
+     'keeps reads as personal data'),
 ])
 def test_playbook_problems_are_named(package_rules, play, message):
     text = yaml.safe_dump({'version': package_rules.version, 'plays': [play]})

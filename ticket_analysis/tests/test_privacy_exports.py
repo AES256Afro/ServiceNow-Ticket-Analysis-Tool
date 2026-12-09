@@ -13,9 +13,10 @@ from ticket_analysis.__main__ import _date, main
 from ticket_analysis.app.state import csv_safe, md
 from ticket_analysis.export.common import ExportContext, safe_filters
 from ticket_analysis.export.methodology import methodology_note
-from ticket_analysis.export.static_html import ASSET_ID, SnapshotPrivacyError, build_snapshot, check_snapshot
+from ticket_analysis.export.static_html import SnapshotPrivacyError, build_snapshot, check_snapshot
 from ticket_analysis.export.workbook import build_workbook
-from ticket_analysis.pipeline.privacy import FREE_TEXT_COLUMNS, PII_PATTERNS, pii_hits, pii_in_text, scrub, scrub_frame
+from ticket_analysis.pipeline.privacy import (ASSET_ID, FREE_TEXT_COLUMNS, PII_PATTERNS, pii_hits, pii_in_text, scrub,
+                                              scrub_frame)
 from ticket_analysis.pipeline.rules import rules_from_texts, set_version
 from ticket_analysis.pipeline.subthemes import SubthemeClassifier
 from ticket_analysis.tests.conftest import EXPORT
@@ -608,6 +609,19 @@ def test_release_named_like_a_password_label_does_not_block_the_snapshot(analyze
         assert f'Change by theme for {new}' in build_snapshot(ExportContext.build(out, info, rules_from_texts(texts)))
 
 
+def test_export_checks_do_not_read_html_escapes_as_values():
+    """html.escape writes an apostrophe as &#x27;, which looked like a credential after a label."""
+    import html
+    for name in ("Password won't sync", "Token won't refresh", "API token: don't paste it into chat."):
+        check_snapshot(f'<p>{html.escape(name)}</p>', set())
+
+
+def test_export_refusal_names_each_kind_once():
+    with pytest.raises(SnapshotPrivacyError) as e:
+        check_snapshot('<p>ISO-27001 and ISO-27001</p>', set())
+    assert str(e.value) == "snapshot blocked: personal data found (asset_id: 'ISO-27001')"
+
+
 @pytest.mark.parametrize('doc, markup', [
     ('<p>&quot;password&quot;: &quot;Pa55word!&quot;</p>', 'html'), ('<p>&lt;password&gt;Pa55word&lt;/password&gt;</p>', 'html'),
     ('- Enrol with CORP\\\\svc_jamf first', 'md'), ('- Password \\(LAPS\\): Xyz12345 stays', 'md'),
@@ -759,7 +773,8 @@ def test_narrowed_patterns_still_catch_credentials(raw, gone):
     '/user:current flag not supported', '"password": "expired"', '<password>expired</password>',
     'FileVault recovery key escrowed to Jamf', 'BitLocker recovery key stored in AD', 'Password Sync failed for FileVault',
     'api key rotation scheduled', 'token was expired', 'API key (prod): rotated', 'token for user jdoe123 locked',
-    'Recovery key (FV2) escrowed to Jamf',
+    'Recovery key (FV2) escrowed to Jamf', 'set the API key to expire', 'update the token to v2.1.0',
+    'reset the token to default',
 ])
 def test_credential_labels_keep_status_words(text):
     assert scrub(text) == text
@@ -821,12 +836,14 @@ _OTHER_SECRET_LABELS = [
     ('Wi-Fi key (guest): Gu3st!net2026', 'Gu3st'), ('API key (prod): abcd1234efgh5678', 'abcd1234'),
     ('PSK (lobby): Gu3st!net2026', 'Gu3st'), ('Token (temp): abc123def456', 'abc123'),
     ('Wi-Fi key for guests: Gu3st!net2026', 'Gu3st'), ('API key was reset to abcd1234efgh5678', 'abcd1234'),
-    ('token was changed to abc123def456', 'abc123'),
+    ('token was changed to abc123def456', 'abc123'), ('set the API key to Abc123xyz!', 'Abc123'),
+    ('reset Wi-Fi key to Guest2026!', 'Guest2026'), ('changed the client secret for prod to Abc123xyz!', 'Abc123'),
 ]
 
 
 @pytest.mark.parametrize('raw, gone', _UNICODE_SPACES_AND_LINE_ENDS + _OTHER_SECRET_LABELS)
 def test_unicode_spaces_line_ends_and_qualified_secret_labels_are_scrubbed(raw, gone):
+    assert pii_in_text(raw), raw   # the export checks see it too
     out = scrub(raw)
     assert gone not in out
     assert scrub(out) == out

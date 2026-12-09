@@ -189,12 +189,14 @@ what rules that do not fit the data look like.
 - No ticket data is sent anywhere. Classification is regex rules on purpose.
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
   refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
-- Every CSV, workbook and HTML export passes through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user
+- The workbook's text cells, the snapshot's and methodology note's filters and file names, and the explorer and
+  Spot-check CSVs unless their box says otherwise pass through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user
   names after /user:), phone numbers, ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
   forms), URL query strings and fragments, user names and passwords in URLs and in //user:pw@host mounts, token and
-  secret parameters, password, passphrase, secret, API key, PSK, session ID and token values (also as DB_PASSWORD=,
-  "password": "x", <password>, <password value="x"/>, --password, 'password' => x, table cells, "Password (LAPS):",
-  "password for X:" and "password reset to x"), pass/pw labels (DB_PASS=, PW=), passwords given to curl -u (also
+  secret parameters, password, passphrase, secret, API key, PSK, Wi-Fi, WPA and network key, recovery key, session
+  ID and token values (also as DB_PASSWORD=, "password": "x", <password>, <password value="x"/>, --password,
+  'password' => x, table cells, "Password (LAPS):", "API key (prod):", "password for X:", "password reset to x" and
+  "set the API key to x"), pass/pw labels (DB_PASS=, PW=), passwords given to curl -u (also
   -uuser:pw), net user, net use, sshpass -p, dscl -passwd, security -w and ConvertTo-SecureString, AWS access key IDs,
   Authorization headers under any scheme, Cookie headers (name=value), BitLocker and FileVault recovery keys, JWTs,
   labelled serial numbers, and the user name in home or profile paths (/Users/name, C:\Users\name, \\server\home\name).
@@ -207,9 +209,11 @@ what rules that do not fit the data look like.
   matches, or that holds a loaded asset ID, and a test checks it against every free-text value in the export.
   The check covers release, theme and tag names too, so a four-part version in a release name
   ("Jamf agent 10.4.2.1") reads as an IP address and blocks the snapshot; write it as "Jamf agent 10.4.2 build 1"
-  or similar. The findings report gets the same check. Both read the text as escaped in the file and as a reader
-  sees it. Play text in `playbook.yaml` (suggest, keeps, guidance) goes into both documents, so the rule check
-  refuses text either check would flag ("Password: never shared over chat") and names the play.
+  or similar. The findings report gets the same check. Both read the text as a reader sees it, with HTML entities
+  and Markdown escapes undone, and also refuse the asset ID shape (two to four capitals, a dash, five or more
+  digits: "ISO-27001"). Play text in `playbook.yaml` (suggest, keeps, guidance) goes into both documents, so the
+  rule check refuses text either check would flag ("Password: never shared over chat"), loaded asset IDs aside,
+  and names the play.
 
 ## Tests
 

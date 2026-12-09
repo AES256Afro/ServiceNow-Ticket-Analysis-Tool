@@ -153,7 +153,7 @@ def _structure_problems(r: Rules) -> list[str]:
             problems.append(f'themes.yaml: missing key {key!r}')
     if problems:
         return problems
-    _theme_map_problems(problems, 'themes.yaml', th)
+    _theme_map_problems(problems, 'themes.yaml', th, required=True)
     if r.mobile:
         _theme_map_problems(problems, 'mobile.yaml', r.mobile)
     share = th.get('unclassified_warning_share', DEFAULT_UNCLASSIFIED_WARNING_SHARE)
@@ -181,7 +181,8 @@ def _structure_problems(r: Rules) -> list[str]:
         if drops is not None and _shape(problems, 'themes.yaml template_cleaning.always_drop_patterns', drops, list):
             for i, pat in enumerate(drops):
                 if not isinstance(pat, str):
-                    problems.append(f'themes.yaml always_drop_patterns[{i}]: expected a pattern, got {pat!r}')
+                    problems.append(f'themes.yaml template_cleaning.always_drop_patterns[{i}]: expected a pattern, '
+                                    f'got {pat!r}')
     if _shape(problems, 'themes.yaml platform', th['platform'], list) and \
             _shape(problems, 'themes.yaml platform_theme', th['platform_theme'], dict):
         for i, p in enumerate(th['platform']):
@@ -243,7 +244,7 @@ def _platform_theme_problems(th: dict) -> list[str]:
 
 def _playbook_problems(r: Rules) -> list[str]:
     from .focus import KINDS, PLACEHOLDER_RE, PLACEHOLDERS, PLAY_FIELDS, PLAY_KEYS, PLAY_MEASURES
-    from .privacy import pii_in_text
+    from .privacy import export_hits
     problems: list[str] = []
     plays = (r.playbook or {}).get('plays') or []
     if not _shape(problems, 'playbook.yaml plays', plays, list):
@@ -283,9 +284,10 @@ def _playbook_problems(r: Rules) -> list[str]:
             problems.append(f'{where}: guidance must be text or a list of texts')
         # These texts go into the findings report and the snapshot, whose privacy check refuses the whole document
         # for "Password: never shared" or a four-part version; here the message can name the play and the field.
+        # Whitespace collapsed, as the exports print it: a line break can hide a label from its value.
         for field, value in [('suggest', play.get('suggest')), ('keeps', play.get('keeps'))] + [
                 ('guidance', g) for g in refs]:
-            found = pii_in_text(value) if isinstance(value, str) else {}
+            found = export_hits(' '.join(value.split())) if isinstance(value, str) else {}
             if found:
                 problems.append(f'{where}: {field} reads as personal data to the export privacy check '
                                 f'({", ".join(f"{k}: {v[0]!r}" for k, v in found.items())}); reword it')
@@ -323,17 +325,18 @@ def _theme_names(th: dict) -> set:
     return {n for n in names if n}
 
 
-def _theme_map_problems(problems: list, where: str, doc: dict) -> None:
+def _theme_map_problems(problems: list, where: str, doc: dict, required: bool = False) -> None:
     # A plain string where a list belongs is read letter by letter: the tickets it should route fall through to
-    # keywords or another platform with no error.
+    # keywords or another platform with no error. themes.yaml must fill these keys (left empty, the classifier
+    # failed on a trial ticket with a message that named nothing); mobile.yaml may leave them empty.
     cm = doc.get('category_map')
-    if cm is not None and _shape(problems, f'{where} category_map', cm, dict):
+    if (required or cm is not None) and _shape(problems, f'{where} category_map', cm, dict):
         for theme, cats in cm.items():
             if cats is not None:
                 _shape(problems, f'{where} category_map.{theme}', cats, list)
     for key in ('generic_categories', 'keyword_rules'):
-        if doc.get(key) is not None:
-            _shape(problems, f'{where} {key}', doc[key], list)
+        if required or doc.get(key) is not None:
+            _shape(problems, f'{where} {key}', doc.get(key), list)
 
 
 def _name_problems(r: Rules) -> list[str]:
@@ -368,15 +371,16 @@ def _pattern_problems(r: Rules) -> list[str]:
         for k in ('model_pattern', 'description_pattern'):
             if p.get(k):
                 _check_regex(problems, f'themes.yaml platform[{i}].{k}', p[k])
-    for i, kr in enumerate(th.get('keyword_rules') or []):
-        if 'theme' not in kr or 'pattern' not in kr:
-            problems.append(f'themes.yaml keyword_rules[{i}]: needs theme and pattern')
-        else:
-            _check_regex(problems, f'themes.yaml keyword_rules[{i}]', kr['pattern'])
+    for where, doc in (('themes.yaml', th), ('mobile.yaml', r.mobile or {})):
+        for i, kr in enumerate(doc.get('keyword_rules') or []):
+            if not isinstance(kr, dict) or 'theme' not in kr or 'pattern' not in kr:
+                problems.append(f'{where} keyword_rules[{i}]: needs theme and pattern')
+            else:
+                _check_regex(problems, f'{where} keyword_rules[{i}]', kr['pattern'])
     for i, pat in enumerate(th.get('ignore_patterns') or []):
         _check_regex(problems, f'themes.yaml ignore_patterns[{i}]', pat)
-    for pat in th.get('template_cleaning', {}).get('always_drop_patterns') or []:
-        _check_regex(problems, 'themes.yaml always_drop_patterns', pat)
+    for i, pat in enumerate(th.get('template_cleaning', {}).get('always_drop_patterns') or []):
+        _check_regex(problems, f'themes.yaml template_cleaning.always_drop_patterns[{i}]', pat)
     for name, pat in (r.tags.get('tags') or {}).items():
         rx = _check_regex(problems, f'tags.yaml {name}', pat)
         # A stray "|" or a pattern that is all optional tags every ticket, and a tagged ticket is never
@@ -386,12 +390,9 @@ def _pattern_problems(r: Rules) -> list[str]:
                             'ticket (look for a stray "|" or a pattern that is all optional)')
     if r.tags.get('low_information_pattern'):
         _check_regex(problems, 'tags.yaml low_information_pattern', r.tags['low_information_pattern'])
-    _check_regex(problems, 'subthemes.yaml device_pattern', r.subthemes.get('device_pattern', ''))
-    try:
-        if re.compile(str(r.subthemes.get('device_pattern', ''))).groups < 1:
-            problems.append('subthemes.yaml device_pattern: needs one capture group for the device name')
-    except re.error:
-        pass
+    rx = _check_regex(problems, 'subthemes.yaml device_pattern', r.subthemes.get('device_pattern', ''))
+    if rx is not None and rx.groups < 1:
+        problems.append('subthemes.yaml device_pattern: needs one capture group for the device name')
     for theme, rules in (r.subthemes.get('subthemes') or {}).items():
         for s in rules:
             _check_regex(problems, f'subthemes.yaml {theme}/{s.get("name")}', s.get('pattern', ''))
@@ -411,9 +412,6 @@ def _pattern_problems(r: Rules) -> list[str]:
                 problems.append(f'releases.yaml releases[{i}]: name must be non-empty text or a number')
         except (KeyError, ValueError, TypeError) as e:
             problems.append(f'releases.yaml releases[{i}]: {type(e).__name__} {e}')
-    if r.mobile:
-        for i, kr in enumerate(r.mobile.get('keyword_rules') or []):
-            _check_regex(problems, f'mobile.yaml keyword_rules[{i}]', kr.get('pattern', ''))
     return problems
 
 

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: code quality 95
+Current category / sweep: stage 3 readability 1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -13,7 +13,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 
 ## Stage checklist
 - [x] Stage 1 Design and usability: 36 sweeps. Design and function ran 10 each; quality of life retired at #9, usability at #9 (3 clean in a row).
-- [ ] Stage 2 Code, bug and security audit
+- [x] Stage 2 Code, bug and security audit: stopped after code quality 95 on owner instruction ("Skip this stage", 2026-12-08). Not converged: bugs 81 to 87 and code quality 88 to 95 each found issues, so neither category had 3 clean sweeps in a row. Security retired earlier. Milestones M1, M2, M4 to M8 are planned under "Plan and milestones", not carried out.
 - [ ] Stage 3 Polish sweeps
 - [ ] Stage 4 Midpoint review
 - [ ] Stage 5 Re-audit
@@ -251,6 +251,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | bugs | 86 | 2 | 2 | 0 | no |
 | 2 | code quality | 94 | 16 | 14 | 0 | no |
 | 2 | bugs | 87 | 6 | 6 | 0 | no |
+| 2 | code quality | 95 | 13 | 13 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1694,6 +1695,21 @@ Review of the bugs 61 narrowing for holes it opened.
 - Minor, not changed: workbook column headers show a rule name raw where the cells scrub it (rule text only); two adjacent odd theme names in the snapshot's follow-up matrix can still trip the check; theme names such as "Password: SSO" block both documents (README covers names); each Spot-check click reruns the draft preview while a draft is pending (1.6 s on 6,000 rows)
 - Checked clean: the atomic _COLON group (34,752 combinations against 8e6625d, 110,000 random strings idempotent and matching the replay, 32k cells under 40 ms); set_data ordering for every caller; tags_in; the snake_case columns; tag_rates callers; the "; " join; SCRUB_SUMMARY passes the check; folder_problem errors; 19,000 multi-line snippet cases; source file names that look like secrets; Raw YAML apply and save for all six files with both rules folders
 - 1,197 tests pass; check PASS; lint clean
+
+### S2 code quality #95
+- privacy._worded_forms builds the prose forms of a label (qualifier, "was reset to", verb first) for the password and secret_label patterns alike. secret_label lacked the verb-first form, so "set the API key to Abc123xyz!", "reset Wi-Fi key to Guest2026!" and "changed the client secret for prod to x" were kept; they are scrubbed, and "set the API key to expire" stays. Tests (fail on the old code)
+- check_snapshot reads only the text a reader sees (HTML entities or Markdown escapes undone). Reading the escaped file text too only added false hits: html.escape writes an apostrophe as &#x27;, so sub-themes such as "Password won't sync" blocked the snapshot. Test
+- privacy.export_hits is what the snapshot and findings checks refuse (every scrub pattern plus the ASSET_ID shape, moved from static_html); the rule check runs it over play text with whitespace collapsed as the exports print it, so "ISO-27001 A.8.32" guidance and a label split from its value by a line break are refused at save, not at export. Tests
+- The refusal message names each kind once: "snapshot blocked: personal data found (asset_id: 'ISO-27001')" instead of a dict, a double space and repeats. Test
+- export/common.py: the coverage comment says the app and the CLI both pass the load report's coverage
+- themes.yaml category_map, generic_categories and keyword_rules left empty fail with a message naming the key instead of "rules fail on a trial ticket (AttributeError ...)"; mobile.yaml may still leave them empty. device_pattern is compiled once (one message for a non-text value); drop-pattern errors name template_cleaning.always_drop_patterns[i]; mobile.yaml keyword rules get the same "needs theme and pattern" check as themes.yaml in one loop. Tests
+- Spot-check marks are kept per ticket and classification judged (row, number, short description, theme, sub-theme), so a mark no longer shows on another ticket after other files load or on another classification after a rules folder with the same version. No test: needs two loads with different files in one session
+- state.copy_back is the one on_change callback for widgets whose choice lives in a copy (sidebar filters, Focus's level and count, Theme detail's theme, Repeat devices' asset)
+- Tests: the Unicode-space cases also assert pii_in_text sees them (removing the translation there passed every test before); the dropped-tags note test uses two tags, so the list join and "them" run
+- README and the methodology note say which exports are scrubbed (workbook text cells, the snapshot's and note's filters and file names, the explorer and Spot-check CSVs unless their box says otherwise) and which are refused (snapshot, findings report); README lists the Wi-Fi, WPA, network and recovery key labels and the worded forms
+- Checked clean: _SPACES coverage and every caller of the patterns; pii_hits; _COLON comments; check_snapshot callers; the release summary with a password-like name elsewhere in the snapshot; play names (never exported); VIEW_KEYS; the bugs 87 tests; ExportContext; the classifiers; Overview and Focus screens
+- Stage 2 stopped here on owner instruction ("Skip this stage") with this batch already half applied; it was finished rather than reverted because it carries a scrub leak fix
+- 1,215 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

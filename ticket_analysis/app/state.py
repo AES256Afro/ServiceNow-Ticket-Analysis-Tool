@@ -292,8 +292,9 @@ def active_filters() -> list[str]:
     return out
 
 
-def _keep_filter(col: str) -> None:
-    st.session_state[f'f_{col}'] = st.session_state[f'w_{col}']
+def copy_back(copy: str, widget: str) -> None:
+    """on_change for a widget whose choice lives in a copy (the second way described above VIEW_KEYS)."""
+    st.session_state[copy] = st.session_state[widget]
 
 
 def _filter_widget(label: str, opts: list, col: str) -> None:
@@ -302,7 +303,7 @@ def _filter_widget(label: str, opts: list, col: str) -> None:
     keep = [v for v in st.session_state.get(f'f_{col}') or [] if v in opts]
     st.session_state[f'f_{col}'] = keep
     st.session_state[f'w_{col}'] = keep
-    st.sidebar.multiselect(label, opts, key=f'w_{col}', on_change=_keep_filter, args=(col,))
+    st.sidebar.multiselect(label, opts, key=f'w_{col}', on_change=copy_back, args=(f'f_{col}', f'w_{col}'))
 
 
 def sidebar_filters(df: pd.DataFrame) -> None:

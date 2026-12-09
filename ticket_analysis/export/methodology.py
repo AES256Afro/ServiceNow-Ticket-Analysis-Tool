@@ -61,7 +61,8 @@ def methodology_note(ctx: ExportContext) -> str:
    {m['focus_suggestions']}
 
 ## Privacy
-All exports pass through a scrub of {SCRUB_SUMMARY}. The HTML
-snapshot holds aggregates only: no ticket text, incident numbers or asset IDs. Classification is
-rules-based and runs locally; no ticket data is sent to any service.
+The workbook's text cells, and the explorer CSV unless its scrub box is cleared, are scrubbed of
+{SCRUB_SUMMARY}. The HTML snapshot and the findings report hold aggregates only and are refused if any of
+these or an asset ID appears in them. Classification is rules-based and runs locally; no ticket data is sent
+to any service.
 {EX.markdown_notice(ctx.example_rules)}"""

@@ -277,9 +277,12 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                            f'  \n→ **{state.md(r["theme"])}** / {state.md(r["subtheme"])} ({r["theme_basis"]})')
                 with a.expander('Description and close notes'):
                     st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
+                # Row labels are positions, so other loaded files or another rules folder put another ticket or
+                # another classification at the same label; the mark judged this one.
+                judged = (idx, r['Number'], r['Short description'], r['theme'], r['subtheme'])
                 key = f'spot_{rules.version}_{seed}_{idx}'
-                marks[idx] = kept[key] = b.radio('Mark', MARKS, key=key, label_visibility='collapsed',
-                                                 index=MARKS.index(kept.get(key, 'unmarked')))
+                marks[idx] = kept[judged] = b.radio('Mark', MARKS, key=key, label_visibility='collapsed',
+                                                    index=MARKS.index(kept.get(judged, 'unmarked')))
         right = sum(v == 'right' for v in marks.values())
         wrong = sum(v == 'wrong' for v in marks.values())
         if right + wrong:

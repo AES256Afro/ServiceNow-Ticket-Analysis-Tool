@@ -10,10 +10,6 @@ from ...pipeline.load import split_asset
 from .. import charts, state
 
 
-def _keep_asset():
-    st.session_state['rd_asset_value'] = st.session_state['rd_asset']
-
-
 def render():
     st.title('Repeat devices')
     st.caption('The asset ID stands in for the user, because exports have no caller column.')
@@ -92,7 +88,7 @@ def render():
         want = st.session_state.get('rd_asset_value')
         st.session_state['rd_asset'] = want if want in assets else assets[0]
         asset = st.selectbox('Asset (top assets; select a row above to pick one)', assets, key='rd_asset',
-                             on_change=_keep_asset)
+                             on_change=state.copy_back, args=('rd_asset_value', 'rd_asset'))
     typed = st.text_input('…or type any asset ID', value=st.session_state.get('rd_typed_value', ''), key='rd_typed',
                           help='Not case-sensitive; a model suffix such as " - Standard Laptop" is ignored.')
     st.session_state['rd_typed_value'] = typed
