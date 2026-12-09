@@ -27,6 +27,10 @@ PERCENT = {'share': 'Share', 'escalation_rate': 'Escalated', 'repeat_share': 'Re
            'low_info_share': 'No usable close note', 'rate': 'Rate', 'growth': 'Trend, last 28 days', 'top_tag_rate': 'Top tag share'}
 
 
+# Rates with two decimals in every row, in the app and the snapshot: the default printed 1.7 next to 2.45, and 8
+# next to 4.62. tickets_per_asset is a whole count (assets with 1, 2, 3 tickets), so it is not one of them.
+PER_DAY = ('baseline_per_day', 'window_per_day', 'after_per_day', 'tickets_per_business_day', 'avg_reassignments')
+
 # How each ticket's theme was matched, in words; the stored values (category, keyword-short, ...) stay as they are
 # for saved filters, the CSV and the workbook.
 BASIS = {'category': 'Category 3 value', 'keyword-short': 'Keyword in short description',

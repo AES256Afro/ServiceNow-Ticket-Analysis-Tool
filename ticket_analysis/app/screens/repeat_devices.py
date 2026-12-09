@@ -34,27 +34,30 @@ def render():
             state.no_match()
         st.stop()
 
-    left, right = st.columns(2)
-    with left:
-        dist = M.tickets_per_asset(d)
-        # A long tail of single assets at 15, 22, 30 tickets made the axis unreadable; bucket it.
-        bucket = pd.cut(dist['tickets_per_asset'], [0, 1, 2, 3, 4, 5, 9, float('inf')],
-                        labels=['1', '2', '3', '4', '5', '6-9', '10+'])
-        bd = dist.groupby(bucket, observed=False)['assets'].sum().rename_axis('tickets per asset').reset_index()
-        fig = px.bar(bd, x='tickets per asset', y='assets', text='assets', title='Assets by number of tickets')
-        fig.update_traces(marker_color=charts.BAR, textposition='outside', cliponaxis=False)
-        fig.update_xaxes(type='category')
-        charts.layout(fig, 320)
-        st.plotly_chart(fig, width='stretch')
-        with st.expander('Exact counts'):
-            state.table(dist)
-    with right:
-        n_assets = int(dist['assets'].sum())
-        multi = int((dist.loc[dist['tickets_per_asset'] > 1, 'assets']).sum())
-        st.metric('Assets with tickets', f'{n_assets:,}')
-        st.metric('Assets with more than one ticket', f'{multi:,}')
-        st.caption(f'{multi / max(n_assets, 1):.1%} of assets with tickets')
-        st.metric('Repeats (30 days before)', f'{d["repeat_30d"].mean():.1%}', help=state.REPEAT_HELP)
+    dist = M.tickets_per_asset(d)
+    n_assets = int(dist['assets'].sum())
+    multi = int((dist.loc[dist['tickets_per_asset'] > 1, 'assets']).sum())
+    # Figures above the chart: beside it, the chart had a third of an 800 px pane and its ticks turned on their
+    # side. Two and one, since in thirds the labels with a help icon were cut.
+    c = st.columns(2) + st.columns(2)[:1]
+    c[0].metric('Assets with tickets', f'{n_assets:,}')
+    c[1].metric('More than one ticket', f'{multi:,}', f'{multi / max(n_assets, 1):.1%} of them',
+                delta_color='off', delta_arrow='off')
+    c[2].metric('Repeats (30 days before)', f'{d["repeat_30d"].mean():.1%}', help=state.REPEAT_HELP)
+    # A long tail of single assets at 15, 22, 30 tickets made the axis unreadable; bucket it.
+    bucket = pd.cut(dist['tickets_per_asset'], [0, 1, 2, 3, 4, 5, 9, float('inf')],
+                    labels=['1', '2', '3', '4', '5', '6-9', '10+'])
+    bd = dist.groupby(bucket, observed=False)['assets'].sum().rename_axis('tickets per asset').reset_index()
+    st.caption('Assets by number of tickets.')
+    fig = px.bar(bd, x='tickets per asset', y='assets', text='assets')
+    fig.update_traces(marker_color=charts.BAR, textposition='outside', cliponaxis=False,
+                      hovertemplate='%{y:,} assets with %{x} tickets<extra></extra>')
+    fig.update_xaxes(type='category', tickangle=0, title='Tickets per asset')
+    fig.update_yaxes(title=None, showticklabels=False, showgrid=False)
+    charts.layout(fig, 280)
+    st.plotly_chart(fig, width='stretch')
+    with st.expander('Exact counts'):
+        state.table(dist)
 
     st.subheader('Top assets')
     top = M.top_assets(d, 50)
@@ -99,8 +102,14 @@ def render():
         else:
             # Sub-themes in the hover and the table below, not as point labels: near tickets printed over each other
             # and labels at the left edge lost their start.
-            fig = px.scatter(tl, x='Created', y='theme', hover_data=['Number', 'subtheme', 'Short description'])
+            fig = px.scatter(tl.assign(row=tl['theme'].map(lambda t: charts.wrap(t, 22))), x='Created', y='row',
+                             hover_data={'row': False, 'theme': True, 'Number': True, 'subtheme': True,
+                                         'Short description': True},
+                             labels={'theme': 'Theme', 'subtheme': 'Sub-theme'})
             fig.update_traces(marker=dict(size=11, color=charts.BAR))
+            # Names wrapped and no axis titles: at 800 px the names took over half the width and the dates slanted.
+            fig.update_yaxes(title=None)
+            fig.update_xaxes(title=None, nticks=5, tickangle=0)
             charts.layout(fig, max(260, 50 * tl['theme'].nunique() + 120))
             st.plotly_chart(fig, width='stretch')
             state.table(tl[['Number', 'Created', 'theme', 'subtheme', 'Short description', 'State']])
@@ -114,8 +123,10 @@ def render():
     if fm.empty:
         st.info('No follow-up pairs in the current selection.')
     else:
-        st.plotly_chart(charts.heatmap(fm, 'Rows: ticket theme. Columns: the same asset\'s next ticket within '
-                                           '30 days.'), width='stretch')
+        # A caption, not a Plotly title: titles do not wrap and this one was cut at 800 px.
+        st.caption('Rows: the theme of a ticket. Columns: the theme of the same asset\'s next ticket within 30 days. '
+                   'Each cell counts those pairs; names are shortened, hover a cell for the full names.')
+        st.plotly_chart(charts.heatmap(fm), width='stretch')
         # Plotly heatmaps send no click selection to Streamlit, so the pairs are picked from a list instead.
         counts = pairs.groupby(['from', 'to']).size().sort_values(ascending=False)
         options = [None] + list(counts.index)

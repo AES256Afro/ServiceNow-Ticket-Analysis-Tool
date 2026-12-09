@@ -432,7 +432,8 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
         c = st.columns(3) + st.columns(2)
         c[0].metric('Tickets that change theme', f'{moved:,}', f'{moved / len(df):.1%} of loaded tickets',
                     delta_color='off', delta_arrow='off')
-        c[1].metric('Tickets that change only sub-theme', f'{sub_moved:,}')
+        c[1].metric('Sub-theme changes only', f'{sub_moved:,}',
+                    help='Tickets whose theme stays and whose sub-theme changes.')
         c[2].metric('Tags that change', len(tag_delta),
                     help='Tags whose count changes or that move to other tickets.')
         for col, (what, n) in zip(c[3:], other.items()):
@@ -469,7 +470,8 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
         c1.caption('A version that starts with example- keeps the example-rules notice on every screen and export.')
     # Tied to the version, so the note starts empty again once a save moves the version on.
     note = c2.text_input('What changed and why', **_kept_text('rt_note', rules.version, ''))
-    b1, b2 = st.columns([1, 1])
+    # Side by side and sized to their labels, as every other button row: in half columns Discard sat mid-page.
+    b1 = b2 = st.container(horizontal=True)
     waiting = unapplied()
     go = False
     if not waiting:
@@ -505,11 +507,10 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
     hist = history_versions(state.rules_dir())
     if hist:
         notes = history_notes(state.rules_dir())
-        h1, h2 = st.columns([1, 2])
+        h1, h2 = st.columns([2, 1], vertical_alignment='bottom')
         # Newest first, with the date and the note it was saved with: a rollback is usually to a recent version.
         old = h1.selectbox('Earlier version', hist[::-1], format_func=lambda v: _version_label(v, notes),
                            help='Archived in rules/history when a newer version was saved.')
-        h2.write('')
         waiting = unapplied()
         if not (changed or waiting):
             go = h2.button('Load this version into the draft',
@@ -619,7 +620,7 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     kept = st.session_state['spot_marks']
     before = dict(kept)
     pool = df[(df['platform'] == 'macOS') & df['theme_basis'].str.startswith('keyword')]
-    themes = ['All themes'] + sorted(pool['theme'].unique())
+    themes = ['All themes'] + sorted(pool['theme'].unique(), key=str.casefold)
     saved_theme = st.session_state.get('spot_theme_value')
     theme = st.selectbox('Theme', themes, index=themes.index(saved_theme) if saved_theme in themes else 0,
                          key='spot_theme', help='Draw the sample from one theme, to judge the rules behind it.')

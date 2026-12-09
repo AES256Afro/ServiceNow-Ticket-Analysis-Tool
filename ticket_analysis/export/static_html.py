@@ -16,7 +16,7 @@ import pandas as pd
 from .. import APP_NAME
 from .. import example_notice as EX
 from .. import labels as L
-from ..labels import PERCENT, label
+from ..labels import PER_DAY, PERCENT, label
 from ..pipeline import actions as A
 from ..pipeline import focus as F
 from ..pipeline.privacy import describe, export_hits
@@ -52,6 +52,9 @@ def fmt(v) -> str:
     return esc(v)
 
 
+NUM_TEXT = re.compile(r'^[+\-−]?[\d,.]+%?$')
+
+
 def table(df: pd.DataFrame, caption: str = '', labelled: bool = True, cls: str = '') -> str:
     """labelled=False for a table whose columns are names from the rules (a theme per column): a theme called
     "share" must not be shown as "Share" with its counts as percentages. cls is a class for the table."""
@@ -61,6 +64,10 @@ def table(df: pd.DataFrame, caption: str = '', labelled: bool = True, cls: str =
     pct_cols = [c for c in df.columns if c in PERCENT] if labelled else []
     # A header over right-aligned figures is right-aligned too, so it sits over its numbers.
     num = {c for c in df.columns if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])}
+    # Figures written as text ("13%", "+19%") line up with the numbers beside them.
+    text_num = {c for c in df.columns if c not in num and not pd.api.types.is_numeric_dtype(df[c])
+                and (vals := [v for v in df[c] if isinstance(v, str) and v]) and all(NUM_TEXT.match(v) for v in vals)}
+    num |= text_num
     head = ''.join(f'<th scope="col"{" class=\"num\"" if c in num else ""}>'
                    f'{esc(label(str(c)) if labelled else str(c))}</th>' for c in df.columns)
     rows = []
@@ -72,10 +79,14 @@ def table(df: pd.DataFrame, caption: str = '', labelled: bool = True, cls: str =
                 cells.append(f'<td class="num">{v:.1%}</td>')
             elif labelled and c == 'pct_change' and isinstance(v, numbers.Real) and v == v:
                 cells.append(f'<td class="num">{v:+.1f}%</td>')
+            elif labelled and c in PER_DAY and isinstance(v, numbers.Real) and v == v:
+                cells.append(f'<td class="num">{v:,.2f}</td>')
             elif isinstance(v, (bool, np.bool_)):
                 cells.append(f'<td>{"yes" if v else ""}</td>')
             elif isinstance(v, numbers.Real):
                 cells.append(f'<td class="num">{fmt(v)}</td>')
+            elif c in text_num:
+                cells.append(f'<td class="num">{esc(v)}</td>')
             else:
                 cells.append(f'<td>{esc(v)}</td>')
         rows.append('<tr>' + ''.join(cells) + '</tr>')
@@ -136,6 +147,9 @@ def line_chart(dates: list[dt.date], values: list[float], markers: list[tuple[dt
         parts.append(f'<line x1="{left}" x2="{width - right}" y1="{y_of(v):.1f}" y2="{y_of(v):.1f}" stroke="{GRID}"/>')
         parts.append(f'<text x="{left - 6}" y="{y_of(v) + 4:.1f}" text-anchor="end" font-size="11" fill="{MUTED}">{v:g}</text>')
     months = pd.date_range(x0, x1, freq='MS')
+    # "Jan 2031" is about 50 px wide: past about 16 months the labels overprinted, so every k-th month is named.
+    per_month = (width - left - right) * 30.44 / span
+    months = months[::max(1, math.ceil(56 / per_month))]
     for m in months:
         parts.append(f'<text x="{x_of(m.date()):.1f}" y="{height - 12}" font-size="11" fill="{MUTED}" '
                      f'text-anchor="middle">{m.strftime("%b %Y")}</text>')
@@ -186,7 +200,8 @@ th.num{{text-align:right}}
 .matrix th{{white-space:normal;min-width:4.5em;max-width:7em;vertical-align:bottom}}
 .matrix th:first-child,.matrix td:first-child{{position:sticky;left:0;background:#fff}}
 .matrix th:first-child{{background:#eef2f6}}
-.card svg{{max-width:760px;display:block;margin:0 auto}}
+.card{{overflow-x:auto}}
+.card svg{{max-width:760px;min-width:620px;display:block;margin:0 auto}}
 details summary{{cursor:pointer;color:{BAR};margin:4px 0}}
 .watermark{{position:sticky;top:0;z-index:2;background:{MARK};color:#fff;font-weight:700;text-align:center;
  padding:8px 12px}}
@@ -195,7 +210,10 @@ details summary{{cursor:pointer;color:{BAR};margin:4px 0}}
  .card,ol.focus>li,.tile,svg,tr{{break-inside:avoid}} h2,h3,caption{{break-after:avoid}}
  .tbl{{overflow:visible}} th,td{{white-space:normal}} table{{font-size:11px}}
  .matrix th:first-child,.matrix td:first-child{{position:static}}
- .watermark{{position:fixed;left:0;right:0}} main{{padding-top:48px}}
+ .matrix th:not(:first-child){{min-width:0;max-width:none;white-space:nowrap;writing-mode:vertical-rl;
+  transform:rotate(180deg);text-align:left}}
+ .card svg{{min-width:0}}
+ .watermark{{position:static;background:#fff;color:{MARK};border:2px solid {MARK}}}
 }}
 ol.focus{{padding-left:0;list-style:none}} ol.focus>li{{background:#fff;border:1px solid {GRID};border-radius:6px;
  padding:10px 14px;margin:10px 0}} ol.focus p{{margin:2px 0}} ol.focus h3{{margin:0 0 2px;font-size:16px}}
@@ -304,7 +322,12 @@ def build_snapshot(ctx: ExportContext) -> str:
                           f'{table(bt[bt["release"] == name].drop(columns="release"))}</details>')
 
     # Sticky on screen and fixed in print, so it is on every page however the snapshot is read.
-    mark = f'<div class="watermark" role="alert">{esc(EX.BANNER)}</div>' if ctx.example_rules else ''
+    # In print the banner sits on the first page in ink, not white on a background most printers leave out, and
+    # each page's top margin repeats the short form, where it covers no text.
+    page_mark = EX.MARK.replace('\\', '').replace('"', '')
+    mark = (f'<div class="watermark" role="alert">{esc(EX.BANNER)}</div>'
+            f'<style>@page{{@top-center{{content:"{page_mark}";color:{MARK};font:700 10px sans-serif}}}}</style>'
+            if ctx.example_rules else '')
     body = f"""{mark}<main>
 <h1>{esc(EX.title(f'{APP_NAME}: snapshot', ctx.example_rules))}</h1>
 <p class="meta">Rules version {esc(meth['rules_version'])} · analysis window {esc(meth['data_window'])} ·
@@ -353,8 +376,8 @@ baseline rate times the rollout's business days. Ranked by excess tickets.</p>
 before tagging ({fmt(meth['template_lines'])} template lines found).
 Repeats (30 days before): {esc(meth['repeat_30d'])}.</p>
 {table(tables['Classification basis'].rename(columns=L.BASIS), 'How tickets were matched to each theme')}
-<p class="muted">Matched by: category = a specific Category 3 value; keyword-short = a keyword rule on the short
-description; keyword-long = a keyword rule on the description and close notes; none = no rule matched.</p>
+<p class="muted">Category 3 value: a specific value listed in themes.yaml. Keyword in short description, Keyword in
+description or close notes: a keyword rule matched there. No rule matched: the ticket is unclassified.</p>
 {table(tables['KB articles'], 'Knowledge articles cited (Mac)')}
 </div>
 </main>"""

@@ -589,8 +589,8 @@ def test_findings_report_and_snapshot_show_the_score_and_how_it_was_built(analyz
     html = build_snapshot(ctx)
     assert '<h2 id="focus">What to work on first: top 5 themes</h2>' in html
     assert f'score {first["score"]:,.0f}</p>' in html and '<h3>How this list was built</h3>' in html
-    assert '<th scope="col">Share of Mac tickets</th>' in html and 'Worked example: Item 1: ' in html
-    assert 'Matched by: category = a specific Category 3 value' in html
+    assert '<th scope="col" class="num">Share of Mac tickets</th>' in html and 'Worked example: Item 1: ' in html
+    assert 'Category 3 value: a specific value listed in themes.yaml' in html
 
 
 def test_an_export_context_works_out_its_mac_tickets_and_focus_list_once(analyzed, package_rules):

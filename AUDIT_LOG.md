@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: visual sweep 2
+Current category / sweep: stage 3: QoL sweep 2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -260,6 +260,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | new features | 1 | 9 | 4 | 0 | no |
 | 3 | usability | 2 | 19 | 19 | 0 | no |
 | 3 | readability | 2 | 25 | 25 | 0 | no |
+| 3 | visual | 2 | 29 | 29 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1872,6 +1873,22 @@ Reviewer report: 25 findings and 5 smaller items, all fixed.
 - Seen in the browser and fixed: the Theme detail tag table and the explorer's tag evidence still showed stored names (drill_table gains show=, which changes the displayed values and drills with the stored one); filter descriptions on Focus and in the exports now say "Tag: self service fix" and "Platform: Mobile"; the template lines sentence read "N lines of it were removed" (now "removed N copies of them"); the methodology card on Export said "data window". README lines for Overview and Release impact updated. Left for visual sweep 2: rate bars hover as 0.463, Overview bar labels cut at an 800 px pane, Theme detail metric labels truncated.
 - Tests: 13 new in test_app.py, test_focus.py, test_load.py and test_privacy_exports.py, all failing on the old code; assertions in 5 test files updated to the new wording.
 - Status: 1,335 tests pass (the last full run had 2 failures, both tests expecting "Platform: mobile"; updated and the app tests rerun), check passes, lint clean.
+
+### S3 visual #2
+Reviewer report: 24 findings (measured against Streamlit 1.68's column widths at an 800 px pane and a 1280 px laptop, Plotly figures built from charts.py, the snapshot built and read), plus 5 seen in the browser; all 29 fixed.
+- Half columns (1, 2, 4 and one seen in the browser): Overview draws the Mac themes chart and the weekly trend one under the other, and Theme detail its Sub-themes and Tag rates charts, so names and the release label ("Configuration Change Charlie") are no longer cut at 800 px.
+- Metric rows (3, 9 and three seen in the browser): Theme detail has four figures in two rows of two, the share of Mac tickets under the ticket count; Release impact two and one, the after-phase figure without its unit in the value; Repeat devices two and one; Rule tuning "Sub-theme changes only".
+- Hover text (7, 8, 16, 17): bars hover what their label says ("46.3%", "+44"), trend points say "Week of ..." or the month, heatmap cells "A → B: N next tickets within 30 days", the ticket-count chart "N assets with K tickets".
+- Repeat devices (6, 17, 18 and one seen in the browser): figures above the ticket-count chart, which is now full width with level ticks; timeline names wrapped, no axis titles, level dates; heatmap names shortened on both axes, no colour scale, its title a caption.
+- Chart titles (18): Release impact and Repeat devices titles moved into captions, which wrap; "Click a bar to open its tickets." as on the other screens.
+- Release impact controls (13): the release on its own row, the custom date row (date, label, Add button), then the three lengths, which keep their +/- buttons.
+- Rule tuning (14, 24): the earlier-version picker takes two thirds of the row with the button level beside it; Save and Discard sit together.
+- Order (22): theme and sub-theme lists and the follow-up matrix sort without regard to case, so "macOS updates & compliance" is no longer last.
+- Platforms (15) read macOS, Mobile, Windows on Overview; the click still sends the stored value.
+- Snapshot (5, 11, 12, 19, 20, 21, 23): the example banner prints in ink on page one and every page's top margin repeats the short form (@page top-center); the follow-up matrix prints with vertical column names so it fits the page; rates print with two decimals; "13%" and "+19%" columns align right; month labels thin out past about 16 months; charts keep a readable size in a narrow window and scroll sideways; the Matched by note uses the shown names.
+- Also: tickets_per_asset (a whole count) is no longer printed as 1.00 in the app; Export's summary says "Analysis window".
+- Tests: 14 new or changed in test_charts.py (new), test_app.py and test_example_notice.py, all failing on the old code; assertions in test_focus.py and test_app.py updated for the new layout.
+- Status: 1,348 tests pass, check passes, lint clean. Browser at 800 px: Overview, Theme detail, Repeat devices and Release impact checked after the change; the browser check's local/settings.json removed.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

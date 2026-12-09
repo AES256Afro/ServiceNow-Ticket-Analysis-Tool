@@ -591,6 +591,7 @@ def test_release_outside_the_data_shows_no_change_by_theme(package_rules, start,
     assert any(i.value.startswith(f"No day of this release's {missing}") for i in at.info)
     assert not at.get('plotly_chart') or all('Excess tickets by theme' not in c.proto.spec
                                              for c in at.get('plotly_chart'))
+    assert not any(c.value.startswith('Excess tickets by theme') for c in at.caption)
 
 
 def test_release_chart_marks_other_release_in_its_span():
@@ -1085,7 +1086,8 @@ def test_theme_detail_gives_a_mac_theme_share_of_mac_tickets():
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     labels = [m.label for m in at.metric]
-    assert 'Share of Mac tickets' in labels and 'Repeats (30 days before)' in labels
+    tickets = next(m for m in at.metric if m.label == 'Tickets')
+    assert tickets.delta.endswith(' of Mac tickets') and 'Repeats (30 days before)' in labels
     assert 'No usable close note' in labels and 'Low-info tickets' not in labels
 
 
@@ -1100,7 +1102,7 @@ def test_explorer_and_release_impact_name_their_measures():
     at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
     at.run()
     after = next(m for m in at.metric if m.label == 'After phase vs baseline')
-    assert after.value == 'n/a' or after.value.endswith(' tickets/day')
+    assert after.value == 'n/a' or (after.value.startswith(('+', '-')) and after.delta == 'tickets per business day')
 
 
 def test_explorer_search_and_filters_survive_another_screen():
@@ -1499,3 +1501,76 @@ def _filters_text(tag):
     st.session_state['f_platform'] = ['mobile']
     st.session_state['f_tag'] = [tag]
     st.text(' | '.join(state.active_filters()))
+
+
+def _column_of(at, test):
+    """The column holding the first element that passes test, or None when it is outside any column."""
+    for col in at.columns:
+        if any(test(e) for e in _elements(col)):
+            return col
+    return None
+
+
+def _is(kind, text):
+    return lambda e: type(e).__name__ == kind and (getattr(e, 'value', None) == text or getattr(e, 'label', None) == text)
+
+
+def test_charts_that_cut_their_names_in_half_columns_are_full_width():
+    at = AppTest.from_function(app_screen, args=('overview',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert _column_of(at, _is('Subheader', 'Mac themes')) is None
+    assert _column_of(at, _is('Subheader', 'Weekly trend (Mac)')) is None
+    at = AppTest.from_function(app_screen, args=('theme_detail',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert _column_of(at, _is('Subheader', 'Sub-themes')) is None and _column_of(at, _is('Subheader', 'Tag rates')) is None
+    # Metrics in two rows of two, so no label is cut on a laptop or at 800 px.
+    for name in ('Tickets', 'Escalated', 'Repeats (30 days before)', 'No usable close note'):
+        assert abs(_column_of(at, _is('Metric', name)).weight - 1 / 2) < 1e-6
+
+
+def test_release_impact_rows_keep_the_lengths_together_and_metrics_uncut():
+    at = AppTest.from_function(app_screen, args=('release_impact', {'ri_pick_value': 'Custom date…'}),
+                               default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    for name in ('Baseline business days', 'Rollout business days', 'After business days'):
+        assert abs(_column_of(at, _is('NumberInput', name)).weight - 1 / 3) < 1e-6
+    add = _column_of(at, _is('Button', 'Add to releases.yaml in the draft'))
+    assert add is _column_of(at, _is('DateInput', 'Release or change date')) or abs(add.weight - 1 / 3) < 1e-6
+    assert _column_of(at, _is('Button', 'Add to releases.yaml in the draft')) is not \
+        _column_of(at, _is('Selectbox', 'Release'))
+    for name in ('Change vs baseline', 'Excess tickets during rollout', 'After phase vs baseline'):
+        assert abs(_column_of(at, _is('Metric', name)).weight - 1 / 2) < 1e-6
+    import re
+    specs = ' '.join(c.proto.spec for c in at.get('plotly_chart')).replace(' ', '')
+    assert not re.search(r'"title":\{"text":"[^"]', specs)
+    assert any(c.value == 'Mac tickets per business day.' for c in at.caption)
+
+
+def test_repeat_devices_puts_figures_above_the_chart_and_names_the_heatmap_in_a_caption():
+    at = AppTest.from_function(app_screen, args=('repeat_devices',), default_timeout=APP_TIMEOUT)
+    at.run()
+    for name in ('Assets with tickets', 'More than one ticket', 'Repeats (30 days before)'):
+        assert abs(_column_of(at, _is('Metric', name)).weight - 1 / 2) < 1e-6
+    assert any(c.value.startswith('Rows: the theme of a ticket.') for c in at.caption)
+    specs = [c.proto.spec for c in at.get('plotly_chart')]
+    assert not any('Assets by number of tickets' in s or 'next ticket theme' in s for s in specs)
+    assert any('assets with %{x} tickets' in s for s in specs)
+
+
+def test_rule_tuning_buttons_sit_together_and_the_version_picker_is_wide():
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert _column_of(at, _is('Button', 'Save rules')) is None
+    if any(s.label == 'Earlier version' for s in at.selectbox):
+        assert abs(_column_of(at, _is('Selectbox', 'Earlier version')).weight - 2 / 3) < 1e-6
+
+
+def test_overview_platforms_and_export_window_read_as_elsewhere():
+    at = AppTest.from_function(app_screen, args=('overview',), default_timeout=APP_TIMEOUT)
+    at.run()
+    spec = next(c.proto.spec for c in at.get('plotly_chart') if '"Mobile"' in c.proto.spec)
+    assert '"mobile"' in spec  # the click still sends the stored value
+    at = AppTest.from_function(app_screen, args=('export',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert any(m.value.startswith('Analysis window **') for m in at.markdown)

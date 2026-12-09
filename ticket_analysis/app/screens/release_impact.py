@@ -43,7 +43,9 @@ def render():
     rules = state.current_rules()
     configured = list(rules.release_list)
 
-    c1, c2, c3, c4 = st.columns([2, 1, 1, 1], vertical_alignment='bottom')
+    # The release, then the custom date row, then the lengths: in one row the lengths sat level with the Add
+    # button three widgets down, and at 800 px their columns were too narrow for the +/- buttons.
+    c1, _ = st.columns([2, 1])
     names = [r['name'] for r in configured] + ['Custom date…']
     # Streamlit drops the state of widgets a screen does not draw, so a drill to the explorer and back would
     # reset every choice here. Each one keeps a copy that seeds the widget when it is drawn again: ri_*_value,
@@ -58,9 +60,10 @@ def render():
         # A date saved against other data is not clamped onto this data's edge, which would leave no baseline.
         saved_date = st.session_state.get('ri_date_value')
         d0 = saved_date if saved_date and lo <= saved_date <= hi else _default_date(cov)
-        d = c1.date_input('Release or change date', value=d0, min_value=lo, max_value=hi, key='ri_date')
+        d1, d2, add_col = st.columns(3, vertical_alignment='bottom')
+        d = d1.date_input('Release or change date', value=d0, min_value=lo, max_value=hi, key='ri_date')
         st.session_state['ri_date_value'] = d
-        label = c1.text_input('Label', value=st.session_state.get('ri_label_value', 'Custom change'), key='ri_label')
+        label = d2.text_input('Label', value=st.session_state.get('ri_label_value', 'Custom change'), key='ri_label')
         st.session_state['ri_label_value'] = label
         cname = label.strip() or 'Custom change'
         # Releases are told apart by name below; a configured one with this name would be left out.
@@ -69,6 +72,7 @@ def render():
         rel = {'name': cname, 'start': d, 'rollout_business_days': 5}
     else:
         rel = next(r for r in configured if r['name'] == pick)
+    c2, c3, c4 = st.columns(3, vertical_alignment='bottom')
     base_days = c2.number_input('Baseline business days', 5, 60, baseline_days(), key='ri_base',
                                 help='Business days before each rollout that set its expected rate. Focus and the '
                                      'exports use the same length to link themes to releases.')
@@ -86,7 +90,7 @@ def render():
     st.session_state['ri_after_value'] = after_days
 
     rel = {**rel, 'rollout_business_days': window_days}
-    if pick == 'Custom date…' and c1.button('Add to releases.yaml in the draft',
+    if pick == 'Custom date…' and add_col.button('Add to releases.yaml in the draft',
                                             help='Keeps this date as a release: Focus and the exports measure it '
                                                  'too once the rules are saved. Opens Rule tuning to preview and '
                                                  'save.'):
@@ -115,13 +119,16 @@ def render():
                            'last_day': days[-1] if days else None, 'business_days': len(days), 'tickets': n,
                            'tickets_per_business_day': round1(n / len(days)) if days else None})
     state.table(pd.DataFrame(phase_rows))
-    m = st.columns(3)
+    # Two and one: in thirds of an 800 px pane "Excess tickets during rollout" and "+0.0 tickets/day" were cut.
+    m = st.columns(2) + st.columns(2)[:1]
     # Missing values arrive as None or, once another release has a number, as NaN.
     m[0].metric('Change vs baseline', f'{me["pct_change"]:+.1f}%' if pd.notna(me['pct_change']) else 'n/a')
     m[1].metric('Excess tickets during rollout',
                 f'{int(me["excess_tickets"]):+,}' if pd.notna(me['excess_tickets']) else 'n/a')
-    m[2].metric('After phase vs baseline', f'{me["after_per_day"] - me["baseline_per_day"]:+.1f} tickets/day'
-                if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else 'n/a',
+    after = (me['after_per_day'] - me['baseline_per_day']
+             if pd.notna(me['after_per_day']) and pd.notna(me['baseline_per_day']) else None)
+    m[2].metric('After phase vs baseline', 'n/a' if after is None else f'{after:+.1f}',
+                None if after is None else 'tickets per business day', delta_color='off', delta_arrow='off',
                 help='Tickets per business day after the rollout, minus the baseline rate.')
 
     span = ph['baseline'] + ph['window'] + ph['after']
@@ -131,8 +138,8 @@ def render():
         # Other releases inside the span are marked too: their rollout days are left out of this
         # release's baseline and after phase, which is where the line breaks.
         others = [m for m in markers(all_rel) if m[1] != rel['name'] and span[0] <= m[0] <= span[-1]]
-        fig = charts.trend(dd, 'day', markers=markers([rel]) + others,
-                           title='Mac tickets per business day')
+        st.caption('Mac tickets per business day.')
+        fig = charts.trend(dd, 'day', markers=markers([rel]) + others)
         fig.add_vrect(x0=pd.Timestamp(ph['window'][0]), x1=pd.Timestamp(ph['window'][-1]), fillcolor=charts.MARK,
                       opacity=0.08, line_width=0, annotation_text='rollout', annotation_position='bottom left')
         st.plotly_chart(fig, width='stretch')
@@ -149,8 +156,8 @@ def render():
         # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
         window = {'start': str(ph['window'][0]), 'end': str(ph['window'][-1]), 'platform': 'macOS',
                   'business_days': True}
-        state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets',
-                                     'Excess tickets by theme (click for tickets)', '{:+,.0f}', diverging=True),
+        st.caption('Excess tickets by theme. Click a bar to open its tickets.')
+        state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets', '', '{:+,.0f}', diverging=True),
                          'ri_theme', 'theme', **window)
         # The measures the chart plots sit next to the name, which stays in view on a narrow pane. The rows drill
         # like the bars: the chart shows 15 themes, the table all of them.

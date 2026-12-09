@@ -199,7 +199,9 @@ def followup_matrix(p: pd.DataFrame) -> pd.DataFrame:
     """Pairs from followup_pairs counted by the first ticket's group (rows) and the next one's (columns)."""
     if p.empty:
         return pd.DataFrame()
-    return pd.crosstab(p['from'], p['to'])
+    m = pd.crosstab(p['from'], p['to'])
+    # Case-blind order: "macOS updates" sorted after "Windows" and "Ticket follow-up" as plain sorting does.
+    return m.reindex(index=sorted(m.index, key=str.casefold), columns=sorted(m.columns, key=str.casefold))
 
 
 def kb_table(df: pd.DataFrame) -> pd.DataFrame:

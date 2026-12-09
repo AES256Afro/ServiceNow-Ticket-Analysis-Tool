@@ -132,9 +132,9 @@ def render():
     # Search on a row of its own: four across left each multiselect about 90 px wide on a narrow pane.
     q = st.text_input('Search all text (case-insensitive)', **_kept('ex_q', ''))
     c = st.columns(3)
-    opts = sorted(df['theme'].unique())
+    opts = sorted(df['theme'].unique(), key=str.casefold)
     themes = c[0].multiselect('Theme', opts, **_kept('ex_theme', [], opts))
-    opts = sorted(df['subtheme'].unique())
+    opts = sorted(df['subtheme'].unique(), key=str.casefold)
     subs = c[1].multiselect('Sub-theme', opts, **_kept('ex_sub', [], opts))
     opts = sorted(df['theme_basis'].unique())
     basis = c[2].multiselect('Matched by', opts, format_func=L.basis, **_kept('ex_basis', [], opts))

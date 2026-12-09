@@ -5,6 +5,7 @@ import datetime as dt
 
 import streamlit as st
 
+from ... import labels as L
 from ...pipeline import metrics as M
 from ...pipeline.releases import markers as release_markers
 from .. import charts, state
@@ -39,46 +40,46 @@ def render():
 
 
 def _mac_charts(mac):
-    left, right = st.columns(2, gap='large')
-    with left:
-        st.subheader('Mac themes')
-        st.caption('Click a bar to open its tickets.')
-        tt = M.theme_table(mac)
-        state.drill_bars(charts.hbar(tt, 'theme', 'tickets'), 'ov_theme', 'theme')
-        with st.expander('Theme table'):
-            state.drill_table(tt, 'ov_theme_tbl', 'theme', pinned=('theme',))
-        groups = state.current_rules().theme_groups
-        if groups:
-            st.markdown('**Theme groups**', help='Sets of themes counted together as well as one by one. They '
-                        'are set in themes.yaml under theme_groups (Rule tuning, Raw YAML).')
-            state.drill_table(M.group_table(mac, groups), 'ov_group_tbl', 'group', pinned=('group',))
-    with right:
-        start, end = st.session_state['window']
-        wk = M.trend(mac, 'week', start=start, end=end, ranges=state.coverage())
-        rel = state.current_rules().release_list
-        markers = release_markers(rel)
-        lo, hi = wk['week'].min(), wk['week'].max()
-        markers = [m for m in markers if lo.date() - dt.timedelta(days=7) <= m[0] <= hi.date() + dt.timedelta(days=7)]
-        st.subheader('Weekly trend (Mac)')
-        st.caption('Dashed lines mark releases. Open circles are weeks the window or the loaded files only '
-                   'partly cover; the line breaks where no file covers a week. '
-                   'Click a point to open that week\'s tickets.')
-        ev2 = st.plotly_chart(charts.trend(wk, 'week', markers=markers),
-                              on_select='rerun', selection_mode='points', key='ov_trend', width='stretch')
-        pts = state.selected_points(ev2)
-        if pts:
-            state.drill(week=str(pts[0]['x'])[:10], platform='macOS')
-        with st.expander('Weekly data'):
-            # Partial weeks as a word: a second checkbox beside the row-select box read as a selection.
-            wt = wk.assign(week=wk['week'].dt.date)
-            if 'partial' in wt:
-                wt['partial'] = wt['partial'].map({True: 'partial', False: ''})
-            state.drill_table(wt, 'ov_week_tbl', 'week', platform='macOS')
+    # One under the other: side by side, a half column cut the theme names and the release labels on a laptop
+    # pane of 800 px.
+    st.subheader('Mac themes')
+    st.caption('Click a bar to open its tickets.')
+    tt = M.theme_table(mac)
+    state.drill_bars(charts.hbar(tt, 'theme', 'tickets'), 'ov_theme', 'theme')
+    with st.expander('Theme table'):
+        state.drill_table(tt, 'ov_theme_tbl', 'theme', pinned=('theme',))
+    groups = state.current_rules().theme_groups
+    if groups:
+        st.markdown('**Theme groups**', help='Sets of themes counted together as well as one by one. They '
+                    'are set in themes.yaml under theme_groups (Rule tuning, Raw YAML).')
+        state.drill_table(M.group_table(mac, groups), 'ov_group_tbl', 'group', pinned=('group',))
+    start, end = st.session_state['window']
+    wk = M.trend(mac, 'week', start=start, end=end, ranges=state.coverage())
+    rel = state.current_rules().release_list
+    markers = release_markers(rel)
+    lo, hi = wk['week'].min(), wk['week'].max()
+    markers = [m for m in markers if lo.date() - dt.timedelta(days=7) <= m[0] <= hi.date() + dt.timedelta(days=7)]
+    st.subheader('Weekly trend (Mac)')
+    st.caption('Dashed lines mark releases. Open circles are weeks the window or the loaded files only '
+               'partly cover; the line breaks where no file covers a week. '
+               'Click a point to open that week\'s tickets.')
+    ev2 = st.plotly_chart(charts.trend(wk, 'week', markers=markers),
+                          on_select='rerun', selection_mode='points', key='ov_trend', width='stretch')
+    pts = state.selected_points(ev2)
+    if pts:
+        state.drill(week=str(pts[0]['x'])[:10], platform='macOS')
+    with st.expander('Weekly data'):
+        # Partial weeks as a word: a second checkbox beside the row-select box read as a selection.
+        wt = wk.assign(week=wk['week'].dt.date)
+        if 'partial' in wt:
+            wt['partial'] = wt['partial'].map({True: 'partial', False: ''})
+        state.drill_table(wt, 'ov_week_tbl', 'week', platform='macOS')
 
 
 def _platforms(df):
     st.subheader('Platforms')
     plat = df['platform'].value_counts().rename_axis('platform').rename('tickets').reset_index()
-    state.drill_bars(charts.hbar(plat, 'platform', 'tickets'), 'ov_plat', 'platform')
+    name = {'platform': lambda v: L.PLATFORMS.get(v, v)}
+    state.drill_bars(charts.hbar(plat, 'platform', 'tickets', show=name['platform']), 'ov_plat', 'platform')
     with st.expander('Platform table'):
-        state.drill_table(plat, 'ov_plat_tbl', 'platform')
+        state.drill_table(plat, 'ov_plat_tbl', 'platform', show=name)

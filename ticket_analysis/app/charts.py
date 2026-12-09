@@ -50,7 +50,7 @@ def hbar(df: pd.DataFrame, label: str, value: str, title: str = '', text_fmt: st
     shown = [show(n) for n in names] if show else list(names)
     fig = go.Figure(go.Bar(x=d[value], y=[wrap(n) for n in shown], orientation='h', marker_color=colors,
                            text=[text_fmt.format(v) for v in d[value]], textposition='outside', cliponaxis=False,
-                           customdata=names, hovertext=shown, hovertemplate='%{hovertext}: %{x}<extra></extra>'))
+                           customdata=names, hovertext=shown, hovertemplate='%{hovertext}: %{text}<extra></extra>'))
     fig.update_layout(title=title)
     # Every bar carries its value, so axis numbers only add clutter (they rotate in narrow columns).
     fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=True, zerolinecolor=ZERO_LINE)
@@ -83,13 +83,15 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
           title: str = '') -> go.Figure:
     part = df['partial'] if 'partial' in df else pd.Series(False, index=df.index)
     full = _break_at_gaps(df[~part], x, y)
+    # A weekly point is the week starting that day and a monthly one the whole month; "07 Jul 2031" read as a day.
+    when = {'week': 'Week of %{x|%d %b %Y}', 'month': '%{x|%B %Y}'}.get(x, '%{x|%a %d %b %Y}')
     fig = go.Figure(go.Scatter(x=full[x], y=full[y], mode='lines+markers', line_color=BAR, name='full period',
-                               hovertemplate='%{x|%d %b %Y}: %{y}<extra></extra>'))
+                               hovertemplate=when + ': %{y:,} tickets<extra></extra>'))
     if part.any():
         # Open markers, not just a colour, set off periods the window only partly covers.
         fig.add_trace(go.Scatter(x=df.loc[part, x], y=df.loc[part, y], mode='markers', name='partial period',
                                  marker=dict(symbol='circle-open', size=9, color=FALL),
-                                 hovertemplate='%{x|%d %b %Y}: %{y} (partial)<extra></extra>'))
+                                 hovertemplate=when + ': %{y:,} tickets (partial)<extra></extra>'))
         fig.update_layout(legend=dict(orientation='h', yanchor='bottom', y=-0.3, x=0))
     xs = pd.to_datetime(pd.concat([df[x], pd.Series([d for d, _ in markers], dtype='object')]))
     if len(xs):
@@ -105,17 +107,23 @@ def trend(df: pd.DataFrame, x: str, y: str = 'tickets', markers: list[tuple[dt.d
         right = len(xs) and ts > mid
         fig.add_annotation(x=ts, y=1.02 + 0.07 * (i % 2), yref='paper', yanchor='bottom', showarrow=False,
                            text=f'{name} ▼' if right else f'▼ {name}', xanchor='right' if right else 'left',
-                           font=dict(color=MARK, size=11))
+                           hovertext=f'{name}: released {ts:%d %b %Y}', font=dict(color=MARK, size=11))
     fig.update_layout(title=title)
     fig.update_yaxes(rangemode='tozero', gridcolor=GRID_LINE)
     return layout(fig, 340, top=(80 if title else 60) if markers else None)
 
 
+def _short(names) -> list[str]:
+    return [c if len(c) <= 14 else c[:13] + '…' for c in map(str, names)]
+
+
 def heatmap(matrix: pd.DataFrame, title: str = '') -> go.Figure:
+    """Counts per cell, so no colour scale. The caption above the chart says what rows and columns are."""
     fig = px.imshow(matrix, text_auto=True, color_continuous_scale='Blues', aspect='auto')
-    fig.update_layout(title=title, xaxis_title='next ticket theme', yaxis_title='ticket theme')
-    # Full names rotated 90° took half a narrow chart; shortened at 45° they fit, and the hover gives the full name.
-    cols = [str(c) for c in matrix.columns]
-    fig.update_xaxes(tickangle=-45, tickvals=list(matrix.columns),
-                     ticktext=[c if len(c) <= 14 else c[:13] + '…' for c in cols])
+    fig.update_layout(title=title, xaxis_title=None, yaxis_title=None, coloraxis_showscale=False)
+    # Both axes shortened: full row names took 40% of an 800 px pane and left the columns 14 px each, so the
+    # counts ran together. The hover gives the full names.
+    fig.update_xaxes(tickangle=-45, tickvals=list(matrix.columns), ticktext=_short(matrix.columns))
+    fig.update_yaxes(tickvals=list(matrix.index), ticktext=_short(matrix.index))
+    fig.update_traces(hovertemplate='%{y} → %{x}: %{z:,} next tickets within 30 days<extra></extra>')
     return layout(fig, max(360, 30 * len(matrix) + 160))

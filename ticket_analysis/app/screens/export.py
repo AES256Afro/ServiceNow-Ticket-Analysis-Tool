@@ -49,7 +49,7 @@ def render():
                               compare_days=focus_screen.compare_days(),
                               actions=logged,
                               example_rules=state.example_rules())
-    st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
+    st.write(f'Analysis window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in the findings report, '
              f'workbook and snapshot ranks up to {ctx.focus_top} {F.level_noun(ctx.focus_by, ctx.focus_top)}'

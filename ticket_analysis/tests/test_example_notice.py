@@ -86,9 +86,10 @@ def test_snapshot_is_stamped_in_its_title_heading_and_on_every_page(stamped, pla
     doc = build_snapshot(stamped)
     assert f'<title>{EX.MARK}: ' in doc and f'<h1>{EX.MARK}: ' in doc
     assert f'<div class="watermark" role="alert">{EX.MARK}. {EX.NOTICE}</div>' in doc
-    # Sticky on screen, fixed in print: the two ways a page of it is ever seen.
+    # Sticky on screen; in print, in ink on the first page and in every page's top margin, where it covers no text.
     print_css = doc[doc.index('@media print{'):]
-    assert 'position:sticky' in doc and print_css.index('.watermark{position:fixed') < print_css.index('\n}')
+    assert 'position:sticky' in doc and print_css.index('.watermark{position:static') < print_css.index('\n}')
+    assert f'@page{{@top-center{{content:"{EX.MARK}"' in doc
     clean = build_snapshot(plain)
     assert EX.MARK not in clean and EX.NOTICE not in clean and 'class="watermark"' not in clean
 

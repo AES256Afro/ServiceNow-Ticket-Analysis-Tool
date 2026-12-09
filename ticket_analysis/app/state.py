@@ -588,9 +588,7 @@ def csv_safe(v):
     return "'" + v if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
 
 
-# Rates with two decimals in every row: the default printed 1.7 next to 2.45, and 8 next to 4.62.
-PER_DAY = ('baseline_per_day', 'window_per_day', 'after_per_day', 'tickets_per_business_day', 'avg_reassignments',
-           'tickets_per_asset')
+PER_DAY = L.PER_DAY
 
 
 def column_config(df: pd.DataFrame, pinned: tuple = ()) -> dict:

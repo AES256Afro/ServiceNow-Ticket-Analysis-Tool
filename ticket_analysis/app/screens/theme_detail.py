@@ -48,43 +48,43 @@ def render():
         row.page_link(origin, label=f'Back to {origin.title}', icon=':material/arrow_back:')
     t = df[df['theme'] == theme]
     row = M.theme_table(t).iloc[0]
-    c = st.columns(5)
-    c[0].metric('Tickets', f'{len(t):,}')
+    # Two rows of two, the share under the ticket count: in five columns "Repeats (30 days before)" was cut on a
+    # 1280 px laptop, and in thirds "Share of Mac tickets" was cut at 800 px.
+    c = st.columns(2) + st.columns(2)
     # A Mac theme's share is of Mac tickets, as on Focus and Overview, so the two screens give the same figure.
     mac = (t['platform'] == 'macOS').all()
     base = df[df['platform'] == 'macOS'] if mac else df
-    c[1].metric('Share of Mac tickets' if mac else 'Share of all tickets', f'{len(t) / len(base):.1%}',
+    c[0].metric('Tickets', f'{len(t):,}', f'{len(t) / len(base):.1%} of {"Mac" if mac else "all"} tickets',
+                delta_color='off', delta_arrow='off',
                 help=('Share of the Mac tickets' if mac else 'Share of all tickets') + ' that match the filters.')
-    c[2].metric('Escalated', f'{row["escalation_rate"]:.1%}', help=state.ESCALATED_HELP)
-    c[3].metric('Repeats (30 days before)', f'{row["repeat_share"]:.1%}', help=state.REPEAT_HELP)
+    c[1].metric('Escalated', f'{row["escalation_rate"]:.1%}', help=state.ESCALATED_HELP)
+    c[2].metric('Repeats (30 days before)', f'{row["repeat_share"]:.1%}', help=state.REPEAT_HELP)
     low = int(t['low_info'].sum())
     # A share, as the other measures in this row: a count beside four percentages read as one more percentage.
-    c[4].metric('No usable close note', f'{low / len(t):.1%}',
+    c[3].metric('No usable close note', f'{low / len(t):.1%}',
                 help=f'{low:,} of the {len(t):,} tickets: their close notes say nothing ("Resolved.") and they carry '
                      'no tag. Their cause is not guessed.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):
         state.drill(theme=theme)
 
-    left, right = st.columns(2, gap='large')
-    with left:
-        st.subheader('Sub-themes')
-        st.caption('Click a bar to open its tickets.')
-        sub = t['subtheme'].value_counts().rename_axis('subtheme').rename('tickets').reset_index()
-        state.drill_bars(charts.hbar(sub, 'subtheme', 'tickets'), 'td_sub', 'subtheme', theme=theme)
-        with st.expander('Sub-theme table'):
-            state.drill_table(sub, 'td_sub_tbl', 'subtheme', pinned=('subtheme',), theme=theme)
-    with right:
-        st.subheader('Tag rates')
-        st.caption('Share of the theme\'s tickets carrying each tag. Click a bar to open its tickets.')
-        tr = M.tag_rates(t, 'theme').drop(columns='theme')
-        if tr.empty:
-            st.info('No tags in this theme.')
-        else:
-            # One decimal, as the table under it: at whole percents 6% and 5.7% read as equal bars.
-            state.drill_bars(charts.hbar(tr, 'tag', 'rate', '', '{:.1%}', show=L.tag_name), 'td_tag', 'tag',
-                             theme=theme)
-            with st.expander('Tag table'):
-                state.drill_table(tr, 'td_tag_tbl', 'tag', pinned=('tag',), show={'tag': L.tag_name}, theme=theme)
+    # One under the other: in half columns both charts cut their names at an 800 px pane.
+    st.subheader('Sub-themes')
+    st.caption('Click a bar to open its tickets.')
+    sub = t['subtheme'].value_counts().rename_axis('subtheme').rename('tickets').reset_index()
+    state.drill_bars(charts.hbar(sub, 'subtheme', 'tickets'), 'td_sub', 'subtheme', theme=theme)
+    with st.expander('Sub-theme table'):
+        state.drill_table(sub, 'td_sub_tbl', 'subtheme', pinned=('subtheme',), theme=theme)
+    st.subheader('Tag rates')
+    st.caption('Share of the theme\'s tickets carrying each tag. Click a bar to open its tickets.')
+    tr = M.tag_rates(t, 'theme').drop(columns='theme')
+    if tr.empty:
+        st.info('No tags in this theme.')
+    else:
+        # One decimal, as the table under it: at whole percents 6% and 5.7% read as equal bars.
+        state.drill_bars(charts.hbar(tr, 'tag', 'rate', '', '{:.1%}', show=L.tag_name), 'td_tag', 'tag',
+                         theme=theme)
+        with st.expander('Tag table'):
+            state.drill_table(tr, 'td_tag_tbl', 'tag', pinned=('tag',), show={'tag': L.tag_name}, theme=theme)
 
     st.subheader('Trend')
     # Seeded from a copy (see state.VIEW_KEYS), so a drill to the explorer and back keeps the interval.
