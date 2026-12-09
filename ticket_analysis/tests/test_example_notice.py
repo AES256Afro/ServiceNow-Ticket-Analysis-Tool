@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from ticket_analysis import DEFAULT_RULES_DIR, PROJECT_DIR
+from ticket_analysis import DEFAULT_RULES_DIR, PROJECT_DIR, settings
 from ticket_analysis import example_notice as EX
 from ticket_analysis.__main__ import main
 from ticket_analysis.export.common import ExportContext
@@ -134,8 +134,29 @@ def test_cli_refuses_example_rules_on_another_export(cmd, ext, other_export, tmp
     target = tmp_path / f'out.{ext}'
     assert main([cmd, '--export', str(other_export), '--out', str(target)]) == 2
     err = capsys.readouterr().err
-    assert EX.NOTICE in err and '--allow-example-rules' in err and 'example-' in err and 'Pass --rules' in err
+    assert EX.NOTICE in err and '--allow-example-rules' in err and 'example-' in err and 'pass --rules' in err
+    assert f'Convert your organization\'s rules into {settings.ORG_RULES_DIR}' in err
     assert not target.exists()
+
+
+def test_cli_uses_the_organizations_rules_in_local_rules_without_being_told(other_export, own_rules, tmp_path):
+    shutil.copytree(own_rules, settings.ORG_RULES_DIR)
+    assert settings.default_rules_dir() == settings.ORG_RULES_DIR
+    target = tmp_path / 'findings.md'
+    assert main(['findings', '--export', str(other_export), '--out', str(target)]) == 0
+    text = target.read_text(encoding='utf-8')
+    assert EX.MARK not in text and 'Rules version: org-1' in text
+    # A folder chosen in the app still comes first.
+    settings.update(rules_dir=str(DEFAULT_RULES_DIR))
+    assert settings.default_rules_dir() == DEFAULT_RULES_DIR
+    assert main(['findings', '--export', str(other_export), '--out', str(target)]) == 2
+
+
+def test_cli_names_local_rules_when_they_do_not_load(other_export, tmp_path, capsys):
+    settings.ORG_RULES_DIR.mkdir()
+    (settings.ORG_RULES_DIR / 'themes.yaml').write_text('not: [rules\n', encoding='utf-8')
+    assert main(['findings', '--export', str(other_export), '--out', str(tmp_path / 'f.md')]) == 2
+    assert "the organization's rules; --rules picks another" in capsys.readouterr().err
 
 
 def test_cli_writes_stamped_files_with_the_flag(other_export, tmp_path):
@@ -348,3 +369,65 @@ def test_readme_documents_the_threshold_key_and_the_shipped_themes_leave_it_out(
     assert 'unclassified_warning_share' in (PROJECT_DIR / 'README.md').read_text(encoding='utf-8')
     assert 'unclassified_warning_share' not in yaml.safe_load(
         (DEFAULT_RULES_DIR / 'themes.yaml').read_text(encoding='utf-8'))
+
+
+# --- Load data refuses example rules on other files
+
+def _load_screen():
+    import streamlit as st
+
+    from ticket_analysis.app.screens import load_data
+    st.session_state['pages'] = {}
+    load_data.render()
+
+
+def _upload(at, path):
+    at.file_uploader[0].set_value([(path.name, path.read_bytes(),
+                                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])
+    at.run()
+    next(b for b in at.button if b.label == 'Analyze uploaded files').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_load_data_refuses_example_rules_on_another_export_unless_allowed(other_export):
+    at = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    assert any(c.label.startswith('Allow the example rules') and not c.value for c in at.checkbox)
+    _upload(at, other_export)
+    assert 'data' not in at.session_state
+    assert any(e.value.startswith('**Not analyzed: example rules') and 'convert-rules --from' in e.value
+               for e in at.error)
+    next(c for c in at.checkbox if c.label.startswith('Allow the example rules')).check()
+    at.run()
+    _upload(at, other_export)
+    assert len(at.session_state['data']) == 1500
+
+
+def test_load_data_takes_the_bundled_export_with_example_rules_and_other_files_with_local_rules(other_export,
+                                                                                                own_rules):
+    at = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
+    at.run()
+    assert not at.exception and len(at.session_state['data']) == 6000
+    shutil.copytree(own_rules, settings.ORG_RULES_DIR)
+    fresh = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    fresh.run()
+    assert any('Rules version **org\\-1**' in i.value for i in fresh.info)
+    _upload(fresh, other_export)
+    assert len(fresh.session_state['data']) == 1500 and fresh.session_state['info'].rules_version == 'org-1'
+
+
+def test_switching_to_example_rules_with_another_export_loaded_is_refused(other_export, own_rules):
+    shutil.copytree(own_rules, settings.ORG_RULES_DIR)
+    at = st_testing.AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
+    at.run()
+    _upload(at, other_export)
+    next(t for t in at.text_input if t.label == 'Rules folder').input(str(DEFAULT_RULES_DIR))
+    at.run()
+    next(b for b in at.button if b.label == 'Use this rules folder').click()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any(e.value.startswith('**Not analyzed: example rules') for e in at.error)
+    assert at.session_state['info'].rules_version == 'org-1'

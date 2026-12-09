@@ -21,6 +21,8 @@ def _load_screen():
 
     from ticket_analysis.app.screens import load_data
     st.session_state['pages'] = {}
+    # These tests load files made from the bundled export with the shipped rules, as the tool allows when asked.
+    st.session_state.setdefault('allow_example_rules', True)
     load_data.render()
 
 
@@ -124,7 +126,7 @@ def test_a_remembered_folder_that_no_longer_loads_gives_the_shipped_rules_and_sa
     at = AppTest.from_function(app_screen, args=('load_data', None, False), default_timeout=APP_TIMEOUT)
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert any('could not be loaded' in w.value and 'shipped rules are used' in w.value for w in at.warning)
+    assert any('could not be loaded' in w.value and 'shipped example rules are used' in w.value for w in at.warning)
 
 
 def test_the_cli_names_the_app_chosen_rules_folder_that_no_longer_loads(tmp_path, capsys):

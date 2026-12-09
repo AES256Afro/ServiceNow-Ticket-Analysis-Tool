@@ -25,6 +25,11 @@ them to the list view before exporting; other columns are ignored): Asset, Numbe
 description, Description, State, State reason, Additional comments, Work notes, Category, Category 3,
 Assignment Group, Close notes, Time to first escalation, Reassignment count, Reopen count. Asset holds the
 asset ID and the model, as `MAC-000123 - Standard Laptop (macOS)`.
+
+Real exports need your organization's rules. The rules in this repository are examples and run only on the
+bundled synthetic export: put the organization's rules in `local/rules/` (git-ignored) with
+`python -m ticket_analysis convert-rules --from <onsite rules folder>`, and the app and every command use them
+from then on. See "Onsite swap".
 `run.sh` opens the app in the browser once it answers; when it is already running, it only opens it. With
 arguments (another port, say) it starts Streamlit as given and opens nothing.
 
@@ -37,7 +42,7 @@ static snapshot still work. For an offline install, put wheel files in `./wheels
 ```bash
 python -m ticket_analysis check [--export a.xlsx b.xlsx] [--rules rules_example] [--json out.json]
 python -m ticket_analysis check --export export.xlsx --rules my_rules --expected local/expected.yaml
-python -m ticket_analysis convert-rules --from onsite_rules --to my_rules [--version org-1] [--overwrite]
+python -m ticket_analysis convert-rules --from onsite_rules [--to local/rules] [--version org-1] [--overwrite]
 python -m ticket_analysis findings    --export export.xlsx --out findings.md --last-days 180 [--top 10] [--focus-by theme]
 python -m ticket_analysis snapshot    --export export.xlsx --out snapshot.html [--start 2031-07-01 --end 2031-12-31]
 python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
@@ -92,7 +97,8 @@ when the command could not run (a bad option, an unreadable export or rules fold
 `TICKET_ANALYSIS_SETTINGS` (default `local/settings.json`: the app's last view, rules folder, reports folder,
 kept lists and rule draft), `TICKET_ANALYSIS_ACTIONS` (default `local/actions.yaml`, the action log, with its
 history beside it) and `TICKET_ANALYSIS_CACHE` (default `.cache/`: cached runs with full ticket text, the last
-files and the Spot-check marks, in a folder only this account can read).
+files and the Spot-check marks, in a folder only this account can read). `TICKET_ANALYSIS_RULES` moves the
+organization's rules folder (default `local/rules/`).
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
@@ -153,7 +159,11 @@ server and drives headless Chrome).
 
 ## Rules
 
-`ticket_analysis/rules/` holds the active rule set: `themes.yaml`, `subthemes.yaml`, `tags.yaml`,
+Which rules a run uses, when none is named with `--rules`: the folder last chosen in the app (Load data, Rules),
+else the organization's rules in `local/rules/` once `convert-rules` has written them there, else the shipped
+example rules below, which classify only the bundled synthetic export (see "Example rules are not results").
+
+`ticket_analysis/rules/` holds the shipped example rule set: `themes.yaml`, `subthemes.yaml`, `tags.yaml`,
 `releases.yaml`, `mobile.yaml` and `playbook.yaml`. All files share one `version` string, recorded in every run and export.
 `rules_example/` is the kit's original set (version `example-1`), kept unchanged for the acceptance check.
 
@@ -273,10 +283,13 @@ Saving from the Rule tuning screen writes the new files in place, moves the prev
 ## Example rules are not results
 
 The rules in this repository are examples, and their version starts with `example-`. Run on a real export they
-give the right ticket total and a plausible ranking with wrong theme counts. So when the active rules version
-starts with `example-` and any loaded file is not the bundled synthetic export (compared by file hash, so a
-renamed copy still counts as bundled):
+give the right ticket total and a plausible ranking with wrong theme counts. So they are not used on real data
+unless asked for. When the active rules version starts with `example-` and any loaded file is not the bundled
+synthetic export (compared by file hash, so a renamed copy still counts as bundled):
 
+- Load data does not analyze the files, and says how to put the organization's rules in `local/rules/`;
+  switching to example rules while such files are loaded is refused the same way. **Allow the example rules on
+  exports other than the bundled synthetic one** (Load data, Rules) lifts this for the session, and then:
 - every screen shows "Example rules are active. These results do not describe real data." until results come
   from other rules;
 - every export is marked `EXAMPLE RULES: NOT REAL RESULTS`: the snapshot in its title, heading and a bar that
@@ -286,7 +299,8 @@ renamed copy still counts as bundled):
 - `findings`, `snapshot`, `workbook` and `methodology` exit with status 2 unless `--allow-example-rules` is
   passed, and then write the marked file.
 
-To clear it, load your organization's rules saved under a version that does not start with `example-`.
+To clear it, load your organization's rules saved under a version that does not start with `example-`, or
+convert them into `local/rules/`, which is used whenever no other folder was chosen.
 
 Overview and Focus also warn when the share of all loaded Mac tickets left unclassified (whatever the window
 and filters) is above `unclassified_warning_share`, an optional key in `themes.yaml` (default 0.03). Several times the usual share is
@@ -400,12 +414,15 @@ The organization's rules are in the schema of the onsite tool (a `themes` list w
 `subthemes` keyed by theme key, a `platform` mapping), which differs from this tool's in every file. They are
 converted, not copied in.
 
-1. Convert them into a folder of their own, under a version that does not start with `example-` (see "Example
-   rules are not results"). Use a folder outside this repository or under `local/`, which is git-ignored:
+1. Convert them into `local/rules/` (git-ignored), under a version that does not start with `example-` (see
+   "Example rules are not results"). The app, `findings`, `snapshot`, `workbook`, `methodology`, `all` and
+   `check --expected` use that folder whenever no other was chosen in the app or named with `--rules`:
 
    ```bash
-   python -m ticket_analysis convert-rules --from <onsite rules folder> --to <new rules folder> --version <version>
+   python -m ticket_analysis convert-rules --from <onsite rules folder> --version <version>
    ```
+
+   `--to <folder>` writes them elsewhere instead (outside this repository, or under `local/`).
 
    The command writes `themes.yaml`, `tags.yaml`, `subthemes.yaml` and `releases.yaml` plus
    `CONVERSION_NOTES.md`, which lists what had no place in this schema, where the two pipelines still behave
@@ -435,7 +452,7 @@ converted, not copied in.
    ```
 
    ```bash
-   python -m ticket_analysis check --export <export.xlsx> --rules <new rules folder> --expected local/expected.yaml
+   python -m ticket_analysis check --export <export.xlsx> --expected local/expected.yaml
    ```
 
    It prints every count that differs (got and expected) and exits 0 only when none does. Every name on either
@@ -444,8 +461,8 @@ converted, not copied in.
    kit's names `rows_in_window` and `mac_in_scope` are read as `rows` and `mac_tickets`; a file that gives both
    names of one total with different values is refused. Keys the command does not compare are listed under
    `not_compared`.
-3. Point the app at the converted rules (Load data, Rules) or pass `--rules` to the commands, and load real
-   exports from their own location. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
+3. Rules in `local/rules/` need no further step. Rules written elsewhere: point the app at them (Load data,
+   Rules) or pass `--rules` to the commands. Load real exports from their own location. They stay out of this repository (`.gitignore` blocks `*.xlsx`).
 4. Keep `synthetic_data/` and the tests as CI, so CI never needs real data.
 
 The conversion is tested against the source kit's example rules (`ticket_analysis/tests/fixtures/source_kit`):

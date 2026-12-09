@@ -82,9 +82,17 @@ def _went_back(prev: dict) -> None:
 
 def _use_rules_folder(d: Path, dropped: list[str], same: bool) -> None:
     try:
+        new = load_rules(d)
+    except (RulesError, OSError) as e:
+        st.error(str(e))
+        return
+    if state.data() is not None and state.example_refused(new.version, st.session_state.get('file_hashes') or []):
+        st.error(state.example_refusal(new.version))
+        return
+    try:
         with st.spinner('Loading the rules' + (' and classifying the loaded data again…' if state.data() is not None
                                                else '…')):
-            st.session_state['rules'] = load_rules(d)
+            st.session_state['rules'] = new
             st.session_state['rules_dir'] = str(d)
             st.session_state.pop('rules_note', None)
             # A draft from another folder would show as changes against the new rules, even one that changed
@@ -140,8 +148,14 @@ def _rules_folder() -> None:
                      'rules. Switching folders discards it.')
             if st.button('Switch and discard the draft', key='ld_switch_discard'):
                 _use_rules_folder(d, changes, same)
-    if d != DEFAULT_RULES_DIR:
-        st.caption(f'Default rules: {DEFAULT_RULES_DIR}')
+    org = settings.org_rules_dir()
+    if d != (org or DEFAULT_RULES_DIR):
+        st.caption(f'Default rules: {org or DEFAULT_RULES_DIR}'
+                   + ('' if org else f' (example rules; the organization\'s rules go in {settings.ORG_RULES_DIR})'))
+    # Session only: each visit starts refusing again.
+    st.checkbox('Allow the example rules on exports other than the bundled synthetic one', key='allow_example_rules',
+                help='Off by default: example rules on a real export give results that look real but describe '
+                     'nothing. Allowed, every screen and export is marked as not a real result.')
 
 
 def _add_files(ups, have=None) -> list[tuple[str, bytes]]:
@@ -243,7 +257,10 @@ def render():
     except (RulesError, OSError) as e:
         st.error(f'Rules could not be loaded: {e}')
         st.stop()
-    st.info(f'Rules version **{state.md(rules.version)}** will be applied (from `{rules.source}`).')
+    st.info(f'Rules version **{state.md(rules.version)}** will be applied (from `{rules.source}`).'
+            + (' These are example rules: they classify only the bundled synthetic export. Put your organization\'s '
+               f'rules in `{settings.ORG_RULES_DIR}` with `python -m ticket_analysis convert-rules --from <onsite '
+               'rules folder>`.' if EX.is_example(rules.version) else ''))
 
     # Named here too: a first-time user otherwise learns the columns from a refused upload.
     ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True,
@@ -297,6 +314,9 @@ def render():
         files = _add_files(ups, last['files'])
     elif go_prev:
         files = prev['files']
+    if files and state.example_refused(rules.version, [EX.sha256(b) for _, b in files]):
+        st.error(state.example_refusal(rules.version))
+        files = None
     if files:
         with st.spinner('Loading and classifying…'):
             df, info, rep = state.load_and_analyze(files, rules)

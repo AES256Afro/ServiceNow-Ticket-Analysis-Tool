@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import DEFAULT_RULES_DIR, PROJECT_DIR
+from . import PROJECT_DIR
 from . import example_notice as EX
 from . import settings
 from .pipeline.rules import RulesError
@@ -34,9 +34,9 @@ def _load(args):
     try:
         rules = load_rules(args.rules)
     except RulesError as e:
-        if getattr(args, 'rules_from_app', False):
+        if getattr(args, 'rules_from', None):
             # Nothing on the command line named this folder, so the error alone did not say where it came from.
-            raise RulesError(f'rules folder {args.rules} (last chosen in the app; --rules picks another): '
+            raise RulesError(f'rules folder {args.rules} ({args.rules_from}; --rules picks another): '
                              f'{e}') from None
         raise
     df, rep = load_exports(args.export)
@@ -287,14 +287,15 @@ def _main(argv=None):
                         'pinned counts the run is compared with them and every difference is listed')
     c.add_argument('--rules',
                    help='rules folder (default: rules_example, which the reference results use; with pinned counts, '
-                        'the active rules)')
+                        'the folder last chosen in the app, else local/rules, else the shipped rules)')
     c.add_argument('--json', help='also write the full result, per-tag scores included, to this file')
 
     cv = sub.add_parser('convert-rules', help="convert a rule folder from the onsite tool's schema to this tool's")
     cv.add_argument('--from', dest='src', required=True, metavar='DIR',
                     help='folder with themes.yaml, tags.yaml, subthemes.yaml and releases.yaml in the onsite schema')
-    cv.add_argument('--to', dest='dst', required=True, metavar='DIR',
-                    help='folder for the converted rules and CONVERSION_NOTES.md')
+    cv.add_argument('--to', dest='dst', default=str(settings.ORG_RULES_DIR), metavar='DIR',
+                    help='folder for the converted rules and CONVERSION_NOTES.md (default: local/rules, which the '
+                         'app and the export commands use when no other folder was chosen)')
     cv.add_argument('--version', help='version of the converted rules (default: <source version>-repo; '
                                       'needed when the source has none)')
     cv.add_argument('--overwrite', action='store_true', help='replace converted files already in --to')
@@ -312,7 +313,8 @@ def _main(argv=None):
                        help='also read the files the app loaded last (kept in the project .cache folder), as its '
                             'Reopen last files does; with --export, next month\'s export is added to them')
         p.add_argument('--rules', help='rules folder (default: the folder last chosen in the app, kept in '
-                                       'local/settings.json; else the shipped rules)')
+                                       'local/settings.json; else the organization\'s rules in local/rules; else '
+                                       'the shipped example rules, which run only on the bundled synthetic export)')
         if name == 'all':
             p.add_argument('--out-dir', help='folder for the files (made if missing); default: a folder named for '
                                              'the month the window ends in (such as reports/2031-12), inside the '
@@ -372,7 +374,7 @@ def _main(argv=None):
         from .acceptance import pinned_counts
         pinned = pinned_counts(a.expected)
         if a.rules is None:
-            a.rules = str(DEFAULT_RULES_DIR if pinned is not None else PROJECT_DIR / 'rules_example')
+            a.rules = str(settings.default_rules_dir() if pinned is not None else PROJECT_DIR / 'rules_example')
         # A folder as the export commands take it: the onsite check runs on the month's folder of exports too.
         sources = _sources(a)
         if isinstance(sources, str):
@@ -381,8 +383,9 @@ def _main(argv=None):
         a.export = sources
     elif a.cmd in OUTPUTS or a.cmd == 'all':
         # The app's choice, so the monthly CLI run classifies with the rules the app shows.
-        a.rules_from_app = not a.rules and settings.rules_dir() is not None
-        a.rules = str(settings.folder(a.rules) if a.rules else settings.rules_dir() or DEFAULT_RULES_DIR)
+        a.rules_from = (None if a.rules else 'last chosen in the app' if settings.rules_dir()
+                        else 'the organization\'s rules' if settings.org_rules_dir() else None)
+        a.rules = str(settings.folder(a.rules) if a.rules else settings.default_rules_dir())
         sources = _sources(a)
         if isinstance(sources, str):
             print(f'error: {sources}', file=sys.stderr)
@@ -441,8 +444,9 @@ def _main(argv=None):
     example = _example_rules(a)
     if example and not a.allow_example_rules:
         print(f'error: {EX.NOTICE} The rules in {a.rules} are version {example} and the export is not the bundled '
-              f'synthetic one. Pass --rules with the folder of your own rules (or choose it once in the app, under '
-              f'Load data, Rules). To write a file marked "{EX.MARK}" anyway, pass --allow-example-rules.',
+              f"synthetic one. Convert your organization's rules into {settings.ORG_RULES_DIR} (convert-rules --from "
+              f'<onsite rules folder>), or pass --rules with the folder of your own rules, or choose it once in the '
+              f'app, under Load data, Rules. To write a file marked "{EX.MARK}" anyway, pass --allow-example-rules.',
               file=sys.stderr)
         return 2
     if said:

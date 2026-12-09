@@ -38,6 +38,9 @@ def _private_cache(monkeypatch, _test_cache_dir, tmp_path):
     # The user's own rules folder and view settings; each test starts without any, CLI subprocesses included.
     monkeypatch.setattr(settings, 'SETTINGS_FILE', tmp_path / 'settings.json')
     monkeypatch.setenv('TICKET_ANALYSIS_SETTINGS', str(tmp_path / 'settings.json'))
+    # An organization's converted rules in local/rules would replace the shipped rules the tests are written for.
+    monkeypatch.setattr(settings, 'ORG_RULES_DIR', tmp_path / 'org-rules')
+    monkeypatch.setenv('TICKET_ANALYSIS_RULES', str(tmp_path / 'org-rules'))
     from ticket_analysis.pipeline import actions
     monkeypatch.setattr(actions, 'ACTIONS_FILE', tmp_path / 'actions.yaml')
     monkeypatch.setenv('TICKET_ANALYSIS_ACTIONS', str(tmp_path / 'actions.yaml'))

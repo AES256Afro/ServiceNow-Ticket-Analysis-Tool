@@ -39,9 +39,9 @@ DERIVED_KEYS = ('xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_preview', 'r
 
 
 def rules_dir() -> Path:
-    """This session's rules folder; a new session starts from the one chosen last time (settings), so an
-    organization's own rules need not be chosen again on every visit."""
-    return Path(st.session_state.get('rules_dir') or settings.rules_dir() or DEFAULT_RULES_DIR)
+    """This session's rules folder; a new session starts from the one chosen last time (settings), else the
+    organization's rules in local/rules, so they need not be chosen again on every visit."""
+    return Path(st.session_state.get('rules_dir') or settings.default_rules_dir())
 
 
 def current_rules() -> Rules:
@@ -54,8 +54,9 @@ def current_rules() -> Rules:
                 raise
             # The folder kept from an earlier session no longer loads (edited or moved since): every screen
             # would fail, so the shipped rules stand in and Load data says why.
-            st.session_state['rules_note'] = (f'The rules folder chosen last time, {d}, could not be loaded ({e}), '
-                                              'so the shipped rules are used.')
+            st.session_state['rules_note'] = (f'The rules folder {d} could not be loaded ({e}), so the shipped '
+                                              'example rules are used, which run only on the bundled synthetic '
+                                              'export.')
             st.session_state['rules_dir'] = str(DEFAULT_RULES_DIR)
             st.session_state['rules'] = load_rules(DEFAULT_RULES_DIR)
     return st.session_state['rules']
@@ -833,6 +834,20 @@ def example_rules() -> bool:
     if data() is None or info is None:
         return False
     return EX.applies(info.rules_version, st.session_state.get('file_hashes') or [])
+
+
+def example_refused(version, hashes) -> bool:
+    """Example rules would classify files that are not the bundled synthetic export, and this session has not
+    allowed it (Load data, Rules): the results would look real and describe nothing."""
+    return EX.applies(version, hashes) and not st.session_state.get('allow_example_rules')
+
+
+def example_refusal(version) -> str:
+    return (f'**Not analyzed: example rules (version {md(version)}) are active and these files are not the bundled '
+            f'synthetic export.** Convert your organization\'s rules into `{settings.ORG_RULES_DIR}`, which is used '
+            'whenever no other folder is chosen: `python -m ticket_analysis convert-rules --from <onsite rules '
+            'folder>`. Or choose a rules folder under Rules above. To look at these files with the example rules '
+            'anyway, with every screen and export marked as not a real result, allow it under Rules.')
 
 
 def example_banner() -> None:

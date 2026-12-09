@@ -12,7 +12,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from . import PROJECT_DIR
+from . import DEFAULT_RULES_DIR, PROJECT_DIR
 
 # Overridable like the cache, so tests and scripted runs leave the user's own choices alone.
 SETTINGS_FILE = Path(os.environ.get('TICKET_ANALYSIS_SETTINGS') or PROJECT_DIR / 'local' / 'settings.json')
@@ -77,3 +77,19 @@ def rules_dir() -> Path | None:
     """The rules folder last chosen in the app, while it still exists."""
     p = read().get('rules_dir')
     return Path(p) if isinstance(p, str) and Path(p).is_dir() else None
+
+
+# The organization's own rules, converted onsite with convert-rules (its default --to). local/ is git-ignored, so
+# the rules never reach the public repository. Overridable like the settings file.
+ORG_RULES_DIR = Path(os.environ.get('TICKET_ANALYSIS_RULES') or PROJECT_DIR / 'local' / 'rules')
+
+
+def org_rules_dir() -> Path | None:
+    """The organization's rules folder, once rules have been converted into it."""
+    return ORG_RULES_DIR if (ORG_RULES_DIR / 'themes.yaml').is_file() else None
+
+
+def default_rules_dir() -> Path:
+    """The rules a run uses when none is named: the folder last chosen in the app, else the organization's rules,
+    else the shipped example rules, which the tool runs only on the bundled synthetic export (example_notice)."""
+    return rules_dir() or org_rules_dir() or DEFAULT_RULES_DIR
