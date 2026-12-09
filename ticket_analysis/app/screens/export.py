@@ -1,7 +1,9 @@
 """Screen 8: workbook, aggregates-only snapshot, findings report and methodology note."""
 from __future__ import annotations
 
+import io
 import re
+import zipfile
 
 import streamlit as st
 
@@ -58,53 +60,73 @@ def render():
     for k in ('xlsx', 'html', 'findings'):
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)
+    names = {k: EX.file_name(f'{prefix}_{stamp}.{ext}', ctx.example_rules)
+             for k, prefix, ext in (('findings', 'ticket_findings', 'md'), ('xlsx', 'ticket_analysis', 'xlsx'),
+                                    ('html', 'ticket_snapshot', 'html'), ('note', 'methodology', 'md'))}
+    # The monthly run wants all four files; one click builds them and one download carries them.
+    every = st.button('Build all', type='primary', help='Builds the findings report, workbook and snapshot; the '
+                                                         'methodology note is always ready.')
 
     # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
     with st.container(border=True):
         st.markdown('#### Findings report')
         st.caption('The Focus list as a document: evidence, suggested actions with the security requirement each '
                    'must keep and its reference, and settings of our own to check. Markdown, aggregates only.')
-        if st.button('Build findings report'):
+        if st.button('Build findings report') or every:
             try:
-                st.session_state['findings'] = findings_report(ctx)
+                with st.spinner('Building the findings report…'):
+                    st.session_state['findings'] = findings_report(ctx)
                 st.session_state['findings_sig'] = sig
             except SnapshotPrivacyError as err:
                 st.session_state.pop('findings', None)
                 st.error(str(err))
         if st.session_state.get('findings'):
             st.download_button('Download findings report', st.session_state['findings'].encode(),
-                               EX.file_name(f'ticket_findings_{stamp}.md', ctx.example_rules), 'text/markdown')
+                               names['findings'], 'text/markdown')
             with st.expander('Findings preview'):
                 st.markdown(st.session_state['findings'])
     with st.container(border=True):
         st.markdown('#### Workbook')
         st.caption('Every table as a sheet. Text cells scrubbed. Includes asset IDs; keep it internal.')
-        if st.button('Build workbook'):
-            st.session_state['xlsx'] = build_workbook(ctx)
+        if st.button('Build workbook') or every:
+            with st.spinner('Building the workbook…'):
+                st.session_state['xlsx'] = build_workbook(ctx)
             st.session_state['xlsx_sig'] = sig
         if st.session_state.get('xlsx'):
-            st.download_button('Download workbook', st.session_state['xlsx'],
-                               EX.file_name(f'ticket_analysis_{stamp}.xlsx', ctx.example_rules),
+            st.download_button('Download workbook', st.session_state['xlsx'], names['xlsx'],
                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     with st.container(border=True):
         st.markdown('#### Static snapshot')
         st.caption('Read-only HTML, aggregates only: no ticket text, incident numbers or asset IDs. Works offline.')
-        if st.button('Build snapshot'):
+        if st.button('Build snapshot') or every:
             try:
-                st.session_state['html'] = build_snapshot(ctx)
+                with st.spinner('Building the snapshot…'):
+                    st.session_state['html'] = build_snapshot(ctx)
                 st.session_state['html_sig'] = sig
             except SnapshotPrivacyError as err:
                 st.session_state.pop('html', None)
                 st.error(str(err))
         if st.session_state.get('html'):
-            st.download_button('Download snapshot', st.session_state['html'].encode(),
-                               EX.file_name(f'ticket_snapshot_{stamp}.html', ctx.example_rules), 'text/html')
+            st.download_button('Download snapshot', st.session_state['html'].encode(), names['html'], 'text/html')
     with st.container(border=True):
         st.markdown('#### Methodology note')
         st.caption('How tickets were classified, tagged and ranked, with the rules version, data window and '
                    'source files. Send it with the findings report or the snapshot.')
         note = methodology_note(ctx)
-        st.download_button('Download methodology', note.encode(),
-                           EX.file_name(f'methodology_{stamp}.md', ctx.example_rules), 'text/markdown')
+        st.download_button('Download methodology', note.encode(), names['note'], 'text/markdown')
     with st.expander('Methodology preview'):
         st.markdown(note)
+    built = {k: st.session_state[k] for k in ('findings', 'xlsx', 'html') if st.session_state.get(k)}
+    if len(built) == 3:
+        st.download_button('Download all four as a .zip', bundle({**built, 'note': note}, names),
+                           EX.file_name(f'ticket_reports_{stamp}.zip', ctx.example_rules), 'application/zip',
+                           type='primary')
+
+
+def bundle(files: dict, names: dict) -> bytes:
+    """The built files in one zip, under the names their own downloads use."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        for k, body in files.items():
+            z.writestr(names[k], body if isinstance(body, bytes) else body.encode())
+    return buf.getvalue()

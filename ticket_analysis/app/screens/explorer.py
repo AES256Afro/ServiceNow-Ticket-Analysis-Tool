@@ -6,6 +6,7 @@ import streamlit as st
 
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
 from .. import state
+from .export import filter_slug
 
 BASIS_HELP = ('Matched by: **category** = specific Category 3 value; **keyword-short** = keyword rule on the short '
               'description; **keyword-long** = keyword rule on description + close notes; **none** = nothing '
@@ -47,6 +48,17 @@ OWN_FILTERS = tuple(k for k in state.EXPLORER_KEYS if k != 'ex_table')
 def _clear_own_filters() -> None:
     for k in OWN_FILTERS:
         st.session_state.pop(k, None)
+        st.session_state.pop(f'{k}_value', None)
+
+
+def _kept(key: str, default, opts=None) -> dict:
+    """Refill a filter from its copy (the second way above state.VIEW_KEYS), so a look at another screen does not
+    clear the search; values these tickets do not have are left out of the box, and kept in the copy."""
+    v = st.session_state.get(f'{key}_value', default)
+    if opts is not None:
+        v = [x for x in v if x in opts] if isinstance(default, list) else (v if v in opts else default)
+    st.session_state[key] = v
+    return {'key': key, 'on_change': state.copy_back, 'args': (f'{key}_value', key)}
 
 
 FLAGS = ('all_loaded', 'business_days')
@@ -97,15 +109,19 @@ def render():
         df = apply_drill(df, drill)
 
     # Search on a row of its own: four across left each multiselect about 90 px wide on a narrow pane.
-    q = st.text_input('Search all text (case-insensitive)', key='ex_q')
+    q = st.text_input('Search all text (case-insensitive)', **_kept('ex_q', ''))
     c = st.columns(3)
-    themes = c[0].multiselect('Theme', sorted(df['theme'].unique()), key='ex_theme')
-    subs = c[1].multiselect('Sub-theme', sorted(df['subtheme'].unique()), key='ex_sub')
-    basis = c[2].multiselect('Matched by', sorted(df['theme_basis'].unique()), key='ex_basis')
+    opts = sorted(df['theme'].unique())
+    themes = c[0].multiselect('Theme', opts, **_kept('ex_theme', [], opts))
+    opts = sorted(df['subtheme'].unique())
+    subs = c[1].multiselect('Sub-theme', opts, **_kept('ex_sub', [], opts))
+    opts = sorted(df['theme_basis'].unique())
+    basis = c[2].multiselect('Matched by', opts, **_kept('ex_basis', [], opts))
     c2 = st.columns(3)
-    tags = c2[0].multiselect('Tag', sorted(state.tags_in(df)), key='ex_tag')
-    low = c2[1].selectbox('No usable close note', ['any', 'only low-information', 'exclude'], key='ex_low',
-                          format_func=LOW_LABELS.get)
+    opts = sorted(state.tags_in(df))
+    tags = c2[0].multiselect('Tag', opts, **_kept('ex_tag', [], opts))
+    low = c2[1].selectbox('No usable close note', list(LOW_LABELS), format_func=LOW_LABELS.get,
+                          **_kept('ex_low', 'any', list(LOW_LABELS)))
     if themes:
         df = df[df['theme'].isin(themes)]
     if subs:
@@ -163,13 +179,20 @@ def render():
     scrub_on = st.checkbox('Scrub personal data in the CSV export', value=True,
                            help=f'Replaces {SCRUB_SUMMARY} with placeholders. Asset IDs are kept. Names in free '
                                 'text are not caught.')
-    full_cols = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
-    out = df[full_cols].copy()
-    out['tags'] = out['tags'].map(';'.join)
-    if scrub_on:
-        out = scrub_frame(out, keep=IDENTIFIER_COLUMNS)
-    else:
+    if not scrub_on:
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
-    stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}'
-    data, name = state.csv_export(out, f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv')
+    # What narrowed the rows goes in the name: two downloads from one sitting would otherwise differ only by minute.
+    slug = filter_slug({**{k: [v] for k, v in drill.items() if k not in FLAGS}, **state.filter_values(),
+                        **{k: st.session_state.get(k) or [] for k in ('ex_theme', 'ex_sub', 'ex_tag')}})
+    stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}' + (f'_{slug}' if slug else '')
+    data, name = state.csv_export(_csv_rows(df, scrub_on), f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv')
     st.download_button('Download filtered rows as CSV', data, name, 'text/csv')
+
+
+FULL_COLUMNS = SHOW + ['Description', 'Close notes', 'clean_work_notes', 'clean_comments']
+
+
+def _csv_rows(df: pd.DataFrame, scrub_on: bool) -> pd.DataFrame:
+    out = df[FULL_COLUMNS].copy()
+    out['tags'] = out['tags'].map(';'.join)
+    return scrub_frame(out, keep=IDENTIFIER_COLUMNS) if scrub_on else out

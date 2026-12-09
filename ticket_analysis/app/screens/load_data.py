@@ -7,8 +7,10 @@ import streamlit as st
 
 from ... import DEFAULT_RULES_DIR
 from ... import example_notice as EX
+from ... import settings
 from ...pipeline.rules import RulesError, load_rules
 from .. import state
+from . import rule_tuning
 
 SAMPLE = EX.BUNDLED_EXPORT
 
@@ -55,24 +57,95 @@ def _filters_before() -> tuple[list[str], dict]:
     return text, state.filter_values()
 
 
-def _last_label(last: dict) -> str:
-    names = ', '.join(n for n, _ in last['files'])
-    if 'rows' not in last:
-        return names
-    return f'{names} ({last["rows"]:,} rows, {last["first"]} to {last["last"]}, loaded {last["loaded"]})'
+def _use_rules_folder(d: Path, dropped: list[str]) -> None:
+    try:
+        with st.spinner('Loading the rules' + (' and classifying the loaded data again…' if state.data() is not None
+                                               else '…')):
+            st.session_state['rules'] = load_rules(d)
+            st.session_state['rules_dir'] = str(d)
+            st.session_state.pop('rules_note', None)
+            # A draft from another folder would show as changes against the new rules.
+            if dropped:
+                st.session_state.pop('draft_texts', None)
+                rule_tuning.forget_unapplied()
+            state.reanalyze()
+    except (RulesError, OSError) as e:
+        st.error(str(e))
+        return
+    # Kept for the next session too: an organization's own rules would otherwise need choosing on every visit.
+    settings.update(rules_dir=str(d.resolve()))
+    st.session_state['ld_flash'] = (f'Loaded rules version {state.md(st.session_state["rules"].version)} from `{d}`'
+                                    + ('; loaded data was classified again.' if state.data() is not None else '.')
+                                    + (f' The draft changes to {", ".join(dropped)} were discarded.' if dropped
+                                       else ''))
+    # The sidebar was drawn before this screen and still names the old rules version.
+    st.rerun()
+
+
+def _rules_folder() -> None:
+    # Keyed, so the box keeps its identity after a switch; an unkeyed box with value= becomes a new widget
+    # and drops the next edit.
+    st.session_state.setdefault('ld_rules_dir', str(state.rules_dir()))
+    typed = st.text_input('Rules folder', key='ld_rules_dir',
+                          help='Folder holding themes.yaml, tags.yaml, subthemes.yaml and releases.yaml, plus '
+                               'the optional mobile.yaml and playbook.yaml (the Focus suggestions). ~ and quotes '
+                               'around a pasted path are fine. The folder is remembered for the next session.')
+    d = settings.folder(typed)
+    same = d.exists() and state.rules_dir().exists() and d.resolve() == state.rules_dir().resolve()
+    # Reloading the same folder (files edited outside the app) keeps the draft; another folder replaces it.
+    changes = [] if same else rule_tuning.draft_changes()
+    if not changes:
+        if st.button('Use this rules folder'):
+            _use_rules_folder(d, [])
+    else:
+        with st.popover('Use this rules folder'):
+            st.write(f'The draft on Rule tuning changes {", ".join(changes)} and was made against the current '
+                     'rules. Switching folders discards it.')
+            if st.button('Switch and discard the draft', key='ld_switch_discard'):
+                _use_rules_folder(d, changes)
+    if d != DEFAULT_RULES_DIR:
+        st.caption(f'Default rules: {DEFAULT_RULES_DIR}')
+
+
+def _add_files(ups) -> list[tuple[str, bytes]]:
+    """The loaded files and the uploads not already among them (by content: every export is incident.xlsx)."""
+    have = list(st.session_state.get('files') or [])
+    seen = {EX.sha256(b) for _, b in have}
+    return have + [(u.name, u.getvalue()) for u in ups if EX.sha256(u.getvalue()) not in seen]
+
+
+def _view_note() -> None:
+    note = st.session_state.get('view_note')
+    if not note or state.data() is None:
+        return
+    said, missing = note
+    st.info('Settings from the last session were applied: ' + state.md('; '.join(said)) + '.'
+            + (f' Not in these files, so left out: {state.md(", ".join(missing))}.' if missing else ''))
+    if st.button('Use the defaults instead', key='ld_view_defaults'):
+        state.default_view()
+        st.session_state.pop('view_note', None)
+        st.session_state['ld_flash'] = 'Filters, window and Focus settings set back to the defaults.'
+        st.rerun()
 
 
 def render():
     st.title('Load data')
     if st.session_state.get('ld_flash'):
         st.success(st.session_state.pop('ld_flash'))
+    if st.session_state.get('rules_note'):
+        st.warning(state.md(st.session_state['rules_note']))
+    _view_note()
     note = st.session_state.get('ld_reset_note')
     if note and state.data() is not None:
         text, values = note
         # set_data resets the filters for other files on purpose; this says so where the files were loaded, as the
         # sidebar is not drawn here.
-        st.info('Other files were loaded, so the filters and the analysis window went back to the defaults. They '
-                'were: ' + state.md('; '.join(text)) + '.')
+        win = st.session_state['window']
+        kept = win != state.default_window(state.data())
+        st.info('Other files were loaded, so the filters ' + ('went back to the defaults; the analysis window keeps '
+                f'its length, {(win[1] - win[0]).days + 1} days, ending on the last day of these files. The '
+                'filters' if kept else 'and the analysis window went back to the defaults. They')
+                + ' were: ' + state.md('; '.join(text)) + '.')
         if values and st.button('Apply the same filters to these files'):
             missing = state.restore_filters(values)
             st.session_state.pop('ld_reset_note', None)
@@ -83,34 +156,15 @@ def render():
         _show_report(st.session_state.pop('ld_failed_report'))
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
     # Button states are known before the buttons render, so the guide hides in the run that loads data.
-    loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last'))
+    loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last', 'ld_add'))
+    last = state.last_load() if state.data() is None else None
     if state.data() is None and not loading:
-        with st.expander('How this works', expanded=True):
+        # Open on a first visit; someone who has loaded files before has read it.
+        with st.expander('How this works', expanded=last is None):
             st.markdown(GUIDE)
 
     with st.expander('Rules', expanded=False):
-        # Keyed, so the box keeps its identity after a switch; an unkeyed box with value= becomes a new widget
-        # and drops the next edit.
-        st.session_state.setdefault('ld_rules_dir', str(state.rules_dir()))
-        d = st.text_input('Rules folder', key='ld_rules_dir',
-                          help='Folder holding themes.yaml, tags.yaml, subthemes.yaml and releases.yaml, plus '
-                               'the optional mobile.yaml and playbook.yaml (the Focus suggestions).')
-        if st.button('Use this rules folder'):
-            try:
-                st.session_state['rules'] = load_rules(d)
-                st.session_state['rules_dir'] = d
-                # A draft from the previous folder would show as changes against the new rules.
-                st.session_state.pop('draft_texts', None)
-                state.reanalyze()
-                st.session_state['ld_flash'] = (f'Loaded rules version {state.md(st.session_state["rules"].version)} from `{d}`'
-                                                + ('; loaded data was classified again.' if state.data() is not None
-                                                   else '.'))
-                # The sidebar was drawn before this screen and still names the old rules version.
-                st.rerun()
-            except (RulesError, OSError) as e:
-                st.error(str(e))
-        if Path(d) != DEFAULT_RULES_DIR:
-            st.caption(f'Default rules: {DEFAULT_RULES_DIR}')
+        _rules_folder()
     try:
         rules = state.current_rules()
     except (RulesError, OSError) as e:
@@ -120,15 +174,21 @@ def render():
 
     ups = st.file_uploader('Incident exports', type=['xlsx'], accept_multiple_files=True)
     row = st.container(horizontal=True)
-    go_upload = row.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload')
+    go_upload = row.button('Analyze uploaded files', type='primary', disabled=not ups, key='ld_upload',
+                           help='Replaces the loaded files.' if state.data() is not None else None)
+    # Next month's export joins this month's without picking this month's file again.
+    go_add = row.button('Add to the loaded files', disabled=not ups, key='ld_add',
+                        help='Analyzes the loaded files and these together; the filters stay.') \
+        if state.data() is not None else False
     go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
-    last = state.last_load() if state.data() is None else None
-    go_last = row.button('Reopen last files: ' + state.md(_last_label(last)), key='ld_last',
+    go_last = row.button('Reopen last files: ' + state.md(state.last_label(last)), key='ld_last',
                         help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
 
     files = None
     if go_upload and ups:
         files = [(u.name, u.getvalue()) for u in ups]
+    elif go_add and ups:
+        files = _add_files(ups)
     elif go_sample:
         files = [(SAMPLE.name, SAMPLE.read_bytes())]
     elif go_last:
@@ -145,9 +205,11 @@ def render():
         before, old_hashes = _filters_before(), st.session_state.get('file_hashes')
         state.set_data(df, info, rep, files)
         st.session_state.pop('ld_reset_note', None)
-        if old_hashes and old_hashes != st.session_state['file_hashes'] and before[0]:
+        st.session_state.pop('view_note', None)
+        if old_hashes and old_hashes != st.session_state['file_hashes'] and before[0] and not go_add:
             st.session_state['ld_reset_note'] = before
         state.remember_files(files, rep)
+        state.restore_last_view()
         st.rerun()
 
     if state.data() is not None:
@@ -166,7 +228,10 @@ def render():
             st.switch_page(st.session_state['pages']['overview'])
 
     st.divider()
-    if st.button('Clear cached data', help='Deletes the .cache folder in the project and forgets loaded data.'):
-        state.clear_cache()
-        st.session_state['ld_flash'] = 'Cached data cleared. Loaded data and filters were forgotten.'
-        st.rerun()
+    with st.popover('Clear cached data', help='Deletes the .cache folder in the project and forgets loaded data.'):
+        st.write('Delete the cached runs and the kept copy of the last files, and forget the loaded data? The '
+                 'exports themselves and the rules are not touched.')
+        if st.button('Yes, clear cached data', key='ld_clear'):
+            state.clear_cache()
+            st.session_state['ld_flash'] = 'Cached data cleared. Loaded data and filters were forgotten.'
+            st.rerun()

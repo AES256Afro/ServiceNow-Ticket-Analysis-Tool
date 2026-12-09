@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: optimization 1 from the running review
+Current category / sweep: stage 3: optimization sweep 1
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -255,6 +255,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | usability | 1 | 17 | 17 | 0 | no |
 | 3 | readability | 1 | 20 | 20 | 0 | no |
 | 3 | visual | 1 | 17 | 16 | 0 | no |
+| 3 | qol | 1 | 16 | 16 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1781,6 +1782,28 @@ Reviewer looked at every screen at about 1400 and 700 px in the browser and at t
 - Snapshot tiles fit seven across at 1,080 px; numeric headers align right over their figures.
 - Theme detail lower columns use the same gap as the upper ones; "Clear explorer filters" sits at the right; partial weeks read "partial" instead of a second checkbox; Theme detail's "Classification basis" is "How tickets were matched" and Rule tuning's low-information metric uses the new name.
 - Compile and lint clean. App tests: 84 passed, then the one failure this batch caused (release labels now read either way round) was fixed and passes. The rest of the suite and check were not run: the owner said "Skip this step". The next sweep's full run covers this commit.
+
+### S3 qol #1
+Reviewer walked the monthly run (new export, same report as last month) and moving between screens mid-task. 16 findings, all fixed:
+- The rules folder was forgotten every session, and the CLI always used the shipped rules. settings.py keeps it in local/settings.json (git-ignored; Clear cached data leaves it); state.rules_dir() and the export commands' --rules default read it. A remembered folder that no longer loads falls back to the shipped rules and Load data says why. ~ and quotes around a pasted path are accepted.
+- Explorer search and filters were cleared by a look at another screen: kept in ex_*_value copies (dropped by a drill, Clear explorer filters, and forget_data).
+- Rule tuning: unapplied keyword-table edits, the New version name and the note were lost on a screen switch; all kept (the editor restarts from the kept edits under a new key, so no edit is applied twice).
+- View settings (filters, window length, Focus level and count, release baseline and after lengths) reset every session: saved after each run, applied again on a session's first load, with "Use the defaults instead" on Load data.
+- Every screen without data offers "Reopen last files" and comes back to itself, instead of only a link to Load data.
+- "Use this rules folder" silently dropped the Rule tuning draft: it now asks first, and the same folder again keeps the draft.
+- After Apply in the keyword or Raw YAML tab, the preview tab opens with the message on top.
+- CLI: `all --out-dir` writes the four files named as the Export screen names them; built first, then written, so a privacy refusal leaves no half set. stderr names the rules folder and window used.
+- Load data: "Add to the loaded files" joins new uploads to the loaded files (by content) and keeps the filters.
+- A window of its own length (90 days) carries over to other files, ending on their last day; the reset note says so.
+- Export: "Build all", and the four files in one zip once built.
+- Explorer CSV names carry the drill and filter values.
+- CLI: --out naming a folder or a missing folder, and --out-dir under a missing folder, are refused before the export is loaded. The example-rules refusal names --rules.
+- Spinners on the rules folder switch, the Rule tuning preview and save, and each export build.
+- Release impact's by-theme and by-sub-theme tables open their tickets like the bars (the chart shows 15 themes, the table all).
+- Load data's guide starts closed once files were loaded before; Clear cached data asks first.
+- Also in this commit: three snapshot markup assertions brought up to visual sweep 1's markup (th class num, score line, print CSS).
+- Tests: test_settings.py (14) and 4 in test_app.py, each failing on the old code; the drill, clear-cache, missing-folder and example-refusal tests extended. Browser: reopen from Focus and Export, Build all and the zip, Rank by saved and restored in a new session (the settings file the check wrote was removed).
+- Status: 1,262 tests pass, check passes, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

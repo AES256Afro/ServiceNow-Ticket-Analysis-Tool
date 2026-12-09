@@ -100,7 +100,7 @@ def test_cli_reports_operator_errors_without_traceback(tmp_path, capsys):
         main(['findings', '--export', str(EXPORT), '--start', '2031-02-30'])
     assert "'2031-02-30' is not a date (day is out of range for month)" in capsys.readouterr().err
     assert main(['snapshot', '--export', str(EXPORT), '--out', str(tmp_path / 'no' / 'dir' / 'x.html')]) == 2
-    assert 'No such file or directory' in capsys.readouterr().err
+    assert 'must name a file in a folder that exists' in capsys.readouterr().err
 
 
 def test_workbook_headers_frozen_and_sized(analyzed, package_rules):

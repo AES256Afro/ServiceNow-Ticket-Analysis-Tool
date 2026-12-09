@@ -35,7 +35,13 @@ python -m ticket_analysis findings    --export export.xlsx --out findings.md --l
 python -m ticket_analysis snapshot    --export export.xlsx --out snapshot.html [--start 2031-07-01 --end 2031-12-31]
 python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
 python -m ticket_analysis methodology --export export.xlsx --out methodology.md
+python -m ticket_analysis all         --export export.xlsx --out-dir reports/2031-12 --last-days 180
 ```
+
+`all` writes the four files into one folder (made if missing), named as the Export screen names them
+(`ticket_findings_<rules version>_<start>_<end>.md` and so on). The export commands use the rules folder last
+chosen in the app (kept in `local/settings.json`) unless `--rules` names another, and say on stderr which rules
+and window they used. An output that cannot be written is refused before the export is loaded.
 
 `findings` writes the report this tool exists for: the top themes, the evidence for each, suggested actions
 with what each must keep and its reference, and settings of our own to check. The window is all loaded data
@@ -56,7 +62,7 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 
 | Screen | What it does |
 |---|---|
-| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. |
+| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** joins next month's export to this month's and keeps the filters. The rules folder chosen here is remembered for the next session. |
 | Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). Each shows why it ranks there, up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme. Opened from Load data after loading. |
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes; weekly trend with release markers. Bars and points open the explorer. |
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
@@ -64,12 +70,14 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 | Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days (pick a pair to list its tickets), timeline for any asset. Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
 | Ticket explorer | Search and filter; shows platform, theme, sub-theme, how the theme matched (Matched by), tags; full text of a selected row; CSV export scrubbed by default. |
 | Rule tuning | Edit keyword rules in a table or any file as raw YAML, preview how many tickets move and between which themes, and for a playbook edit which Focus items each new play shows on, then save as a new version or load an earlier one into the draft. Spot-check mode for accuracy on real data, over one sample or every sample marked. |
-| Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
+| Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note; **Build all** builds them and offers the four in one zip. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
 
 The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen except Rule
 tuning, whose previews and spot-checks use all loaded tickets (its Focus suggestions preview ranks as Focus does,
-with the filters). Loading other files resets the filters and the window; Load data says so and can apply the
-same filters to the new files. Export file names carry the filter values.
+with the filters). Loading other files resets the filters; a window of a length of its own (90 days, say) keeps
+that length and ends on the last day of the new files. Load data says so and can apply the same filters to the new
+files. Export and explorer CSV file names carry the filter values. The explorer's search and filters, and Rule
+tuning's unapplied keyword edits, version name and note, stay while other screens are open.
 Release impact ignores the date window, because baselines reach back before it.
 
 ### Screenshots
@@ -194,7 +202,12 @@ what rules that do not fit the data look like.
 - The app binds to `127.0.0.1`, usage statistics are off (`.streamlit/config.toml`), and nothing loads from a CDN.
 - No ticket data is sent anywhere. Classification is regex rules on purpose.
 - Working data is cached in `.cache/` in the project folder, including a copy of the last loaded files so a browser
-  refresh can reopen them; **Clear cached data** on the Load screen deletes all of it.
+  refresh can reopen them (from Load data or from any screen); **Clear cached data** on the Load screen deletes all
+  of it.
+- `local/settings.json` (git-ignored, kept when the cache is cleared) holds the rules folder last chosen and the
+  view settings the exports depend on: filter values (site, group, model, platform and tag names), the window length,
+  the Focus level and count, and the release baseline and after lengths. No ticket data. They are applied again on
+  a session's first load, and Load data offers **Use the defaults instead**.
 - The workbook's text cells, the snapshot's and methodology note's filters and file names, and the explorer and
   Spot-check CSVs unless their box says otherwise pass through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user
   names after /user:), phone numbers, ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare

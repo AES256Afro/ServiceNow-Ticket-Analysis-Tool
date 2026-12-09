@@ -12,9 +12,13 @@ from pathlib import Path
 
 from . import DEFAULT_RULES_DIR, PROJECT_DIR
 from . import example_notice as EX
+from . import settings
 from .pipeline.rules import RulesError
 
 SYN = PROJECT_DIR / 'synthetic_data'
+# The file each export command writes, and its name under `all --out-dir` (the names the Export screen gives).
+OUTPUTS = {'findings': ('ticket_findings', 'md'), 'snapshot': ('ticket_snapshot', 'html'),
+           'workbook': ('ticket_analysis', 'xlsx'), 'methodology': ('methodology', 'md')}
 
 
 def _load(args):
@@ -97,9 +101,9 @@ def _same(a: Path, b: Path) -> bool:
         return False
 
 
-def _overwrites_input(a) -> str | None:
+def _overwrites_input(a, target=None) -> str | None:
     """Why the output path would damage an input, if it would."""
-    target = getattr(a, 'out', None) or getattr(a, 'json', None)
+    target = target or getattr(a, 'out', None) or getattr(a, 'json', None)
     if not target:
         return None
     t = Path(target)
@@ -157,11 +161,17 @@ def _main(argv=None):
     for name, hlp in (('findings', 'write the findings report: top themes, suggested actions, settings to check'),
                       ('snapshot', 'write the aggregates-only static HTML snapshot'),
                       ('workbook', 'write the multi-sheet xlsx of every table'),
-                      ('methodology', 'write the methodology note')):
+                      ('methodology', 'write the methodology note'),
+                      ('all', 'write all four (findings report, snapshot, workbook, methodology note) into one '
+                              'folder, named like the Export screen names them')):
         p = sub.add_parser(name, help=hlp)
         p.add_argument('--export', nargs='+', required=True, help='one or more incident exports (.xlsx)')
-        p.add_argument('--rules', default=str(DEFAULT_RULES_DIR), help='rules folder (default: the active rules)')
-        p.add_argument('--out', required=True, help='file to write')
+        p.add_argument('--rules', help='rules folder (default: the folder last chosen in the app, kept in '
+                                       'local/settings.json; else the shipped rules)')
+        if name == 'all':
+            p.add_argument('--out-dir', required=True, help='folder for the four files (made if missing)')
+        else:
+            p.add_argument('--out', required=True, help='file to write')
         p.add_argument('--start', type=_date, help='analysis window start (YYYY-MM-DD); default: all data')
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
         p.add_argument('--last-days', type=_count(1, 3660), metavar='N',
@@ -189,7 +199,21 @@ def _main(argv=None):
         pinned = pinned_counts(a.expected)
         if a.rules is None:
             a.rules = str(DEFAULT_RULES_DIR if pinned is not None else PROJECT_DIR / 'rules_example')
-    clash = _overwrites_input(a)
+    elif a.cmd in OUTPUTS or a.cmd == 'all':
+        # The app's choice, so the monthly CLI run classifies with the rules the app shows.
+        a.rules = str(settings.folder(a.rules) if a.rules else settings.rules_dir() or DEFAULT_RULES_DIR)
+        # Checked before the load, which takes a while: a result that cannot be written would be lost.
+        out = Path(a.out_dir if a.cmd == 'all' else a.out).expanduser()
+        if a.cmd == 'all' and out.exists() and not out.is_dir():
+            print(f'error: --out-dir {out} is a file, not a folder', file=sys.stderr)
+            return 2
+        if a.cmd != 'all' and (out.is_dir() or not out.resolve().parent.is_dir()):
+            print(f'error: --out {out} must name a file in a folder that exists', file=sys.stderr)
+            return 2
+        if a.cmd == 'all' and not out.exists() and not out.resolve().parent.is_dir():
+            print(f'error: --out-dir {out}: the folder above it does not exist', file=sys.stderr)
+            return 2
+    clash = _overwrites_input(a, Path(a.out_dir).expanduser() / OUTPUTS['findings'][0] if a.cmd == 'all' else None)
     if clash:
         print(f'error: {clash}', file=sys.stderr)
         return 2
@@ -219,8 +243,9 @@ def _main(argv=None):
     example = _example_rules(a)
     if example and not a.allow_example_rules:
         print(f'error: {EX.NOTICE} The rules in {a.rules} are version {example} and the export is not the bundled '
-              f'synthetic one. {EX.HOW_TO_CLEAR} To write a file marked "{EX.MARK}" anyway, pass '
-              '--allow-example-rules.', file=sys.stderr)
+              f'synthetic one. Pass --rules with the folder of your own rules (or choose it once in the app, under '
+              f'Load data, Rules). To write a file marked "{EX.MARK}" anyway, pass --allow-example-rules.',
+              file=sys.stderr)
         return 2
     loaded = _load(a)
     if loaded is None:
@@ -239,21 +264,43 @@ def _main(argv=None):
     if ctx.df.empty:
         print(f'error: no tickets between {ctx.start} and {ctx.end} ({covers})', file=sys.stderr)
         return 2
-    target = Path(a.out)
-    if a.cmd == 'findings':
-        from .export.findings import findings_report
-        target.write_text(findings_report(ctx), encoding='utf-8')
-    elif a.cmd == 'snapshot':
-        from .export.static_html import build_snapshot
-        target.write_text(build_snapshot(ctx), encoding='utf-8')
-    elif a.cmd == 'workbook':
-        from .export.workbook import build_workbook
-        target.write_bytes(build_workbook(ctx))
+    if a.cmd != 'all':
+        jobs = [(a.cmd, Path(a.out).expanduser())]
     else:
-        from .export.methodology import methodology_note
-        target.write_text(methodology_note(ctx), encoding='utf-8')
-    print(f'wrote {target}')
+        folder = Path(a.out_dir).expanduser()
+        stamp = f'{ctx.rules.version}_{ctx.start}_{ctx.end}'
+        jobs = [(k, folder / EX.file_name(f'{prefix}_{stamp}.{ext}', ctx.example_rules))
+                for k, (prefix, ext) in OUTPUTS.items()]
+        for _, target in jobs:
+            clash = _overwrites_input(a, target)
+            if clash:
+                print(f'error: {clash}', file=sys.stderr)
+                return 2
+        folder.mkdir(parents=True, exist_ok=True)
+    # Built before any is written, so a privacy refusal of one leaves no half set behind.
+    built = [(target, _build(kind, ctx)) for kind, target in jobs]
+    for target, body in built:
+        if isinstance(body, bytes):
+            target.write_bytes(body)
+        else:
+            target.write_text(body, encoding='utf-8')
+        print(f'wrote {target}')
+    print(f'rules {ctx.rules.version} from {a.rules}; window {ctx.start} to {ctx.end}', file=sys.stderr)
     return 0
+
+
+def _build(kind: str, ctx):
+    if kind == 'findings':
+        from .export.findings import findings_report
+        return findings_report(ctx)
+    if kind == 'snapshot':
+        from .export.static_html import build_snapshot
+        return build_snapshot(ctx)
+    if kind == 'workbook':
+        from .export.workbook import build_workbook
+        return build_workbook(ctx)
+    from .export.methodology import methodology_note
+    return methodology_note(ctx)
 
 
 if __name__ == '__main__':

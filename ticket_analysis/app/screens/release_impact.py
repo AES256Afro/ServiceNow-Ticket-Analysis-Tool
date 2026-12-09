@@ -137,16 +137,20 @@ def render():
     else:
         bt = breakdown(mac, rel, all_rel, 'theme', base_days, data_range=cov)
         # Weekends inside the window are not counted in the excess, so the drill leaves them out too.
+        window = {'start': str(ph['window'][0]), 'end': str(ph['window'][-1]), 'platform': 'macOS',
+                  'business_days': True}
         state.drill_bars(charts.hbar(bt.head(15), 'theme', 'excess_tickets',
                                      'Excess tickets by theme (click for tickets)', '{:+,.0f}', diverging=True),
-                         'ri_theme', 'theme', start=str(ph['window'][0]), end=str(ph['window'][-1]),
-                         platform='macOS', business_days=True)
-        # The measures the chart plots sit next to the name, which stays in view on a narrow pane.
+                         'ri_theme', 'theme', **window)
+        # The measures the chart plots sit next to the name, which stays in view on a narrow pane. The rows drill
+        # like the bars: the chart shows 15 themes, the table all of them.
         lead = ['theme', 'excess_tickets', 'pct_change']
-        state.table(bt[lead + [c for c in bt.columns if c not in lead]], pinned=('theme',))
+        state.drill_table(bt[lead + [c for c in bt.columns if c not in lead]], 'ri_theme_rows', 'theme',
+                          pinned=('theme',), **window)
         with st.expander('Change by sub-theme'):
-            state.table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], base_days, data_range=cov),
-                        pinned=('theme', 'subtheme'))
+            state.drill_table(breakdown(mac, rel, all_rel, ['theme', 'subtheme'], base_days, data_range=cov),
+                              'ri_sub_rows', 'subtheme', row_fields=('theme',), pinned=('theme', 'subtheme'),
+                              **window)
 
     st.subheader('Rollout ranking')
     st.caption('All configured releases with the baseline and after lengths above and each release\'s own window, '

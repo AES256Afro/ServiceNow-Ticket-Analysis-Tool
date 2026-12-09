@@ -232,7 +232,7 @@ def test_snapshot_follow_up_table_shows_theme_names_as_written(analyzed, package
     renamed = out.assign(theme=out['theme'].replace(mac['theme'].value_counts().index[0], 'share'))
     html = build_snapshot(ExportContext.build(renamed, info, package_rules))
     follow = html.split('Which theme follows which within 30 days', 1)[1].split('</table>', 1)[0]
-    assert '<th scope="col">share</th>' in follow and '%' not in follow
+    assert '<th scope="col" class="num">share</th>' in follow and '%' not in follow
 
 
 def test_playbook_messages_name_the_play(package_rules):
@@ -586,6 +586,6 @@ def test_findings_report_and_snapshot_show_the_score_and_how_it_was_built(analyz
     assert 'methodology note (Export screen, or the\n  methodology command)' in doc
     html = build_snapshot(ctx)
     assert '<h2 id="focus">What to work on first: top 5 themes</h2>' in html
-    assert f'score {first["score"]:,.0f}</span>' in html and '<h3>How this list was built</h3>' in html
+    assert f'score {first["score"]:,.0f}</p>' in html and '<h3>How this list was built</h3>' in html
     assert '<th scope="col">Share of Mac tickets</th>' in html and 'Worked example: Item 1: ' in html
     assert 'Matched by: category = a specific Category 3 value' in html

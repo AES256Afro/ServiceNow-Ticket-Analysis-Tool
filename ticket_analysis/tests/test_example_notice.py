@@ -87,7 +87,8 @@ def test_snapshot_is_stamped_in_its_title_heading_and_on_every_page(stamped, pla
     assert f'<title>{EX.MARK}: ' in doc and f'<h1>{EX.MARK}: ' in doc
     assert f'<div class="watermark" role="alert">{EX.MARK}. {EX.NOTICE}</div>' in doc
     # Sticky on screen, fixed in print: the two ways a page of it is ever seen.
-    assert 'position:sticky' in doc and '@media print{.watermark{position:fixed' in doc
+    print_css = doc[doc.index('@media print{'):]
+    assert 'position:sticky' in doc and print_css.index('.watermark{position:fixed') < print_css.index('\n}')
     clean = build_snapshot(plain)
     assert EX.MARK not in clean and EX.NOTICE not in clean and 'class="watermark"' not in clean
 
@@ -132,7 +133,7 @@ def test_cli_refuses_example_rules_on_another_export(cmd, ext, other_export, tmp
     target = tmp_path / f'out.{ext}'
     assert main([cmd, '--export', str(other_export), '--out', str(target)]) == 2
     err = capsys.readouterr().err
-    assert EX.NOTICE in err and '--allow-example-rules' in err and 'example-' in err
+    assert EX.NOTICE in err and '--allow-example-rules' in err and 'example-' in err and 'Pass --rules' in err
     assert not target.exists()
 
 

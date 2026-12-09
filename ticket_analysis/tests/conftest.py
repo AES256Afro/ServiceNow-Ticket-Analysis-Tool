@@ -27,10 +27,14 @@ def _test_cache_dir(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def _private_cache(monkeypatch, _test_cache_dir):
+def _private_cache(monkeypatch, _test_cache_dir, tmp_path):
     # The app's cache holds the user's own runs and "reopen last files"; tests share a throwaway one instead.
+    from ticket_analysis import settings
     from ticket_analysis.app import state
     monkeypatch.setattr(state, 'CACHE_DIR', _test_cache_dir)
+    # The user's own rules folder and view settings; each test starts without any, CLI subprocesses included.
+    monkeypatch.setattr(settings, 'SETTINGS_FILE', tmp_path / 'settings.json')
+    monkeypatch.setenv('TICKET_ANALYSIS_SETTINGS', str(tmp_path / 'settings.json'))
     # The app keeps 3 runs; the tests load many rule variants and would keep classifying the same ones again.
     monkeypatch.setattr(state, 'prune_cache', functools.partial(state.prune_cache, keep=100))
 

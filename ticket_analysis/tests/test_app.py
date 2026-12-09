@@ -151,11 +151,13 @@ def test_drill_clears_explorer_filters():
     st.session_state['pages'] = {'explorer': None}
     st.session_state['ex_theme'] = ['Backup']
     st.session_state['ex_q'] = 'old search'
+    st.session_state['ex_q_value'] = 'old search'
     try:
         state.drill(theme='Printing (Mac side)')
     except Exception:  # switch_page needs a running app; only the state change matters here
         pass
     assert 'ex_theme' not in st.session_state and 'ex_q' not in st.session_state
+    assert 'ex_q_value' not in st.session_state
     assert st.session_state['drill'] == {'theme': 'Printing (Mac side)'}
 
 
@@ -197,7 +199,7 @@ def test_clear_cache_forgets_data_in_one_click(tmp_path, monkeypatch):
     at.run()
     next(b for b in at.button if b.label == 'Load the bundled synthetic export').click()
     at.run()
-    next(b for b in at.button if b.label == 'Clear cached data').click()
+    next(b for b in at.button if b.label == 'Yes, clear cached data').click()
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert 'data' not in at.session_state
@@ -1095,3 +1097,54 @@ def test_explorer_and_release_impact_name_their_measures():
     at.run()
     after = next(m for m in at.metric if m.label == 'After phase vs baseline')
     assert after.value == 'n/a' or after.value.endswith(' tickets/day')
+
+
+def test_explorer_search_and_filters_survive_another_screen():
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    at.text_input(key='ex_q').input('printer').run()
+    theme = at.multiselect(key='ex_theme').options[0]
+    at.multiselect(key='ex_theme').select(theme).run()
+    at.session_state['_screen'] = 'overview'
+    at.run()
+    at.session_state['_screen'] = 'explorer'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.text_input(key='ex_q').value == 'printer'
+    assert at.multiselect(key='ex_theme').value == [theme]
+
+
+def test_rule_tuning_keeps_the_version_and_note_and_opens_the_preview_after_apply(tmp_path):
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.session_state['rules_dir'] = str(_rules_copy(tmp_path))
+    _rt(at)
+    at.text_area[0].input(at.text_area[0].value + '\n# draft edit\n')
+    next(b for b in at.button if b.label == 'Apply YAML to draft').click()
+    at.run()
+    assert at.session_state['rt_tab'] == 'Preview impact and save'
+    assert any(s.value == 'Draft updated: themes.yaml. Its impact is below.' for s in at.success)
+    next(t for t in at.text_input if t.label == 'New version').input('ours-1').run()
+    next(t for t in at.text_input if t.label == 'What changed and why').input('printer rule').run()
+    at.session_state['_screen'] = 'overview'
+    at.run()
+    at.session_state['_screen'] = 'rule_tuning'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert next(t for t in at.text_input if t.label == 'New version').value == 'ours-1'
+    assert next(t for t in at.text_input if t.label == 'What changed and why').value == 'printer rule'
+
+
+def test_keyword_edits_not_applied_yet_are_shown_again():
+    import pandas as pd
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.session_state['kw_unapplied'] = (0, pd.DataFrame({'order': [1], 'theme': ['Printing (Mac side)'],
+                                                         'pattern': ['plotter']}))
+    _rt(at)
+    assert any(c.value.startswith('Not applied yet. Click Apply keyword rules') for c in at.caption)
+
+
+def test_release_impact_tables_open_their_tickets():
+    at = AppTest.from_function(app_screen, args=('release_impact',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert sum(c.value == 'Select a row to open its tickets.' for c in at.caption) >= 2

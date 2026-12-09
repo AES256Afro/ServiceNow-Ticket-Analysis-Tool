@@ -16,12 +16,13 @@ import streamlit as st
 
 from .. import CACHE_DIR, DEFAULT_RULES_DIR, PACKAGE_DIR
 from .. import example_notice as EX
+from .. import settings
 from ..labels import LABELS, PERCENT
 from ..mdtext import escape
 from ..pipeline import metrics as M
 from ..pipeline.load import load_exports
 from ..pipeline.releases import coverage as coverage_of
-from ..pipeline.rules import Rules, load_rules
+from ..pipeline.rules import Rules, RulesError, load_rules
 from ..pipeline.run import analyze
 
 DEFAULT_WINDOW_DAYS = 180
@@ -32,13 +33,96 @@ DERIVED_KEYS = ('drill', 'xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_pre
 
 
 def rules_dir() -> Path:
-    return Path(st.session_state.get('rules_dir', str(DEFAULT_RULES_DIR)))
+    """This session's rules folder; a new session starts from the one chosen last time (settings), so an
+    organization's own rules need not be chosen again on every visit."""
+    return Path(st.session_state.get('rules_dir') or settings.rules_dir() or DEFAULT_RULES_DIR)
 
 
 def current_rules() -> Rules:
     if 'rules' not in st.session_state:
-        st.session_state['rules'] = load_rules(rules_dir())
+        d = rules_dir()
+        try:
+            st.session_state['rules'] = load_rules(d)
+        except (RulesError, OSError) as e:
+            if st.session_state.get('rules_dir') or d == DEFAULT_RULES_DIR:
+                raise
+            # The folder kept from an earlier session no longer loads (edited or moved since): every screen
+            # would fail, so the shipped rules stand in and Load data says why.
+            st.session_state['rules_note'] = (f'The rules folder chosen last time, {d}, could not be loaded ({e}), '
+                                              'so the shipped rules are used.')
+            st.session_state['rules_dir'] = str(DEFAULT_RULES_DIR)
+            st.session_state['rules'] = load_rules(DEFAULT_RULES_DIR)
     return st.session_state['rules']
+
+
+def view_settings() -> dict:
+    """What the exports depend on besides the data and the rules. Kept between sessions and applied again when a
+    new session loads data, so this month's report is set up like last month's."""
+    win = st.session_state.get('window')
+    return {'filters': filter_values(), 'window_days': (win[1] - win[0]).days + 1 if win else None,
+            'focus_by': st.session_state.get('focus_by'), 'focus_top': st.session_state.get('focus_top'),
+            'ri_base': st.session_state.get('ri_base_value'), 'ri_after': st.session_state.get('ri_after_value')}
+
+
+def save_view() -> None:
+    """Write the view settings when they changed since the last write in this session."""
+    if data() is None:
+        return
+    view = view_settings()
+    if view != st.session_state.get('_saved_view'):
+        st.session_state['_saved_view'] = view
+        settings.update(view=view)
+
+
+def apply_view(view: dict, everything: bool = True) -> tuple[list[str], list[str]]:
+    """Set view settings again on the loaded data: (what was set, as text; filter values the data lacks).
+    everything=False sets only the filters and the window length, for other files in the same session."""
+    df = data()
+    said, missing = [], []
+    if view.get('filters'):
+        missing = restore_filters(view['filters'])
+        said += [f'{dict(FILTER_FIELDS + [TAG_FILTER]).get(c, c)}: {", ".join(map(str, v))}'
+                 for c, v in view['filters'].items() if any(x not in missing for x in map(str, v))]
+    days = view.get('window_days')
+    if isinstance(days, int) and days > 0 and days != DEFAULT_WINDOW_DAYS:
+        set_window_days(df, days)
+        said.append(f'window of {days} days ending on the last day of data')
+    if everything:
+        for key, value_key, text in (('focus_by', 'focus_by', 'Focus ranks {}'), ('focus_top', 'focus_top', 'Focus shows {}'),
+                                     ('ri_base', 'ri_base_value', 'release baseline {} business days'),
+                                     ('ri_after', 'ri_after_value', 'release after phase {} business days')):
+            v = view.get(key)
+            if v is not None:
+                st.session_state[value_key] = v
+                said.append(text.format(v))
+    return said, missing
+
+
+def set_window_days(df: pd.DataFrame, days: int) -> None:
+    """An analysis window of this many days ending on the last day of df."""
+    end = df['Created'].max().date()
+    st.session_state['window'] = (max(df['Created'].min().date(), end - dt.timedelta(days=days - 1)), end)
+    st.session_state.pop('window_input', None)
+
+
+def restore_last_view() -> None:
+    """On a session's first load, set the view settings kept from the last session again (Load data says so)."""
+    if st.session_state.get('_view_restored') or data() is None:
+        return
+    st.session_state['_view_restored'] = True
+    view = settings.read().get('view')
+    if isinstance(view, dict):
+        said, missing = apply_view(view)
+        if said or missing:
+            st.session_state['view_note'] = (said, missing)
+            st.session_state['view_toast'] = 'Settings from the last session applied: ' + '; '.join(said) + '.'
+
+
+def default_view() -> None:
+    """Undo restore_last_view: default filters, window, Focus list and release phases."""
+    reset_filters()
+    for k in ('focus_by', 'focus_top', 'ri_base_value', 'ri_after_value'):
+        st.session_state.pop(k, None)
 
 
 def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
@@ -190,15 +274,27 @@ def set_data(df, info, rep, files) -> None:
     # would quietly hide tickets in the next. Compared by content: every ServiceNow incident export is called
     # incident.xlsx, so next month's file has last month's name. A reload of the same files keeps the filters and
     # the window, which reanalyze relies on after a rules save or a switch of rules folder.
-    same = hashes == st.session_state.get('file_hashes') and st.session_state.get('window')
+    old, old_df, win = st.session_state.get('file_hashes') or [], data(), st.session_state.get('window')
+    same = hashes == old and win
+    # Files added to the loaded ones keep the filters: they were chosen for tickets that are all still loaded.
+    extends = bool(old) and len(hashes) > len(old) and hashes[:len(old)] == old and win
+    # A window of the default length follows the data; a length of its own (90 days, say) carries over.
+    days = (win[1] - win[0]).days + 1 if win and old_df is not None and win != default_window(old_df) else None
     st.session_state['data'] = df
     st.session_state['info'] = info
     st.session_state['report'] = rep
     st.session_state['files'] = files
     # Hashed once per load: example_rules() compares them with the bundled export on every run.
     st.session_state['file_hashes'] = hashes
-    if not same:
+    if extends:
+        # Dates picked by hand still fall inside the loaded data, so they stay.
+        if not days:
+            st.session_state['window'] = default_window(df)
+            st.session_state.pop('window_input', None)
+    elif not same:
         reset_filters()
+        if days:
+            set_window_days(df, days)
     # New data (a reload, or rules edited under the same version) makes any built export outdated,
     # and the Export screen's signature cannot see a change inside the rules.
     for k in DERIVED_KEYS:
@@ -216,7 +312,7 @@ def reanalyze() -> None:
         set_data(df, info, rep, files)
 
 
-DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_reset_note') + DERIVED_KEYS
+DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_reset_note', 'view_note') + DERIVED_KEYS
 # Streamlit drops the state of a widget that a run does not draw (a drill to the explorer, the Load data screen), so a
 # screen choice that should come back is copied into a key no widget uses. Two ways of doing it:
 # - Seed index= or value= from the copy and write the result back after the call (release_impact, repeat_devices'
@@ -229,7 +325,8 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_res
 # These are the copies forget_data drops with the data. The ones other screens read stay: ri_base_value and
 # ri_after_value (Focus and the export), focus_by and focus_top (the export).
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_pair_value',
-             'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value', 'spot_seed_value', 'spot_marks')
+             'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value', 'spot_seed_value', 'spot_marks',
+             'ex_q_value', 'ex_theme_value', 'ex_sub_value', 'ex_basis_value', 'ex_tag_value', 'ex_low_value')
 
 
 def forget_data() -> None:
@@ -259,6 +356,14 @@ def coverage() -> list:
     return getattr(st.session_state.get('report'), 'coverage', None) or coverage_of(df)
 
 
+def last_label(last: dict) -> str:
+    """The kept files, described: every ServiceNow export is called incident.xlsx."""
+    names = ', '.join(n for n, _ in last['files'])
+    if 'rows' not in last:
+        return names
+    return f'{names} ({last["rows"]:,} rows, {last["first"]} to {last["last"]}, loaded {last["loaded"]})'
+
+
 def require_data() -> pd.DataFrame:
     df = data()
     if df is None:
@@ -266,6 +371,21 @@ def require_data() -> pd.DataFrame:
         page = (st.session_state.get('pages') or {}).get('load')
         if page is not None:
             st.page_link(page, label='Go to Load data', icon=':material/upload_file:')
+        last = last_load()
+        # After a refresh or in a new session the kept files reopen here and this screen comes back, instead of a
+        # trip to Load data and back.
+        if last and st.button('Reopen last files: ' + md(last_label(last)), type='primary', key='rq_reopen'):
+            with st.spinner('Loading and classifying…'):
+                df, info, rep = load_and_analyze(last['files'], current_rules())
+            if df is None:
+                st.session_state['ld_failed_report'] = rep
+                if page is not None:
+                    st.switch_page(page)
+                st.error('The last files could not be analyzed: ' + md('; '.join(rep.problems())))
+                st.stop()
+            set_data(df, info, rep, last['files'])
+            restore_last_view()
+            st.rerun()
         st.stop()
     return df
 
@@ -397,6 +517,7 @@ def drill(**filters) -> None:
     # The explorer's own filters from an earlier visit would silently narrow the drilled tickets.
     for k in EXPLORER_KEYS:
         st.session_state.pop(k, None)
+        st.session_state.pop(f'{k}_value', None)
     st.switch_page(st.session_state['pages']['explorer'])
 
 

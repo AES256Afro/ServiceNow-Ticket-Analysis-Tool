@@ -38,9 +38,35 @@ def _reset_editors() -> None:
     st.session_state['editor_gen'] = st.session_state.get('editor_gen', 0) + 1
 
 
-def _forget_unapplied() -> None:
-    """Drop Raw YAML text not yet applied: a save, a discard or a version loaded replaces the whole draft."""
+def forget_unapplied() -> None:
+    """Drop editor text not yet applied: a save, a discard or a version loaded replaces the whole draft."""
     st.session_state.pop('raw_texts', None)
+    st.session_state.pop('kw_unapplied', None)
+
+
+def draft_changes() -> list[str]:
+    """Rule files the Rule tuning draft changes, for screens that would replace it."""
+    if 'draft_texts' not in st.session_state:
+        return []
+    try:
+        return _changed(st.session_state['draft_texts'], state.current_rules())
+    except (RulesError, OSError):
+        return []
+
+
+def _kept_text(key: str, version: str, default: str) -> dict:
+    """A text box refilled from its copy (the second way above state.VIEW_KEYS) while the rules version is the
+    one it was typed for: a look at the explorer before saving kept neither the version name nor the note."""
+    kept = st.session_state.get(f'{key}_value')
+    st.session_state[key] = kept[1] if kept and kept[0] == version else default
+
+    def back():
+        st.session_state[f'{key}_value'] = (version, st.session_state[key])
+    return {'key': key, 'on_change': back}
+
+
+def _rows(df: pd.DataFrame) -> list[tuple]:
+    return [tuple('' if pd.isna(v) else str(v) for v in r) for r in df.itertuples(index=False)]
 
 
 def _flash(where: str, text: str) -> None:
@@ -143,7 +169,9 @@ def _apply_draft(candidate: dict[str, str], where: str, flash: str, reset_editor
     st.session_state['draft_texts'] = candidate
     if reset_editors:
         _reset_editors()
-    _flash(where, flash)
+    # The next step is to see what the change does, so the preview tab opens with the message on top.
+    st.session_state['rt_tab_value'] = TABS[2]
+    _flash('preview', flash)
     st.rerun()
 
 
@@ -185,10 +213,22 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
         st.error(f'themes.yaml in the draft cannot be read: {e}. Fix it in the Raw YAML tab or discard the draft.')
         th, kw = None, pd.DataFrame(columns=['theme', 'pattern'])
     kw.insert(0, 'order', range(1, len(kw) + 1))
-    ed = st.data_editor(kw, num_rows='dynamic', width='stretch', key=f'kw_editor_{gen}',
+    # Edits not applied yet are kept (the first way above state.VIEW_KEYS): the editor's own state goes when
+    # another screen opens. Each visit starts a new editor from them, so no edit is applied to them twice.
+    visit = st.session_state.get('kw_visit')
+    if visit is None or visit[0] != gen or st.session_state.get('page_changed'):
+        kept = st.session_state.get('kw_unapplied')
+        visit = (gen, visit[1] + 1 if visit else 0, kept[1] if kept and kept[0] == gen else kw)
+        st.session_state['kw_visit'] = visit
+    ed = st.data_editor(visit[2], num_rows='dynamic', width='stretch', key=f'kw_editor_{gen}_{visit[1]}',
                         column_config={'order': st.column_config.NumberColumn(step=1),
                                        'theme': st.column_config.TextColumn(width='medium'),
                                        'pattern': st.column_config.TextColumn(width='large')})
+    if _rows(ed) != _rows(kw):
+        st.session_state['kw_unapplied'] = (gen, ed)
+        st.caption('Not applied yet. Click Apply keyword rules to draft to add this to the draft.')
+    else:
+        st.session_state.pop('kw_unapplied', None)
     if st.button('Apply keyword rules to draft', disabled=th is None):
         ed = ed.dropna(subset=['theme', 'pattern'])
         ed = ed.sort_values('order', kind='stable')
@@ -197,7 +237,7 @@ def _keyword_tab(draft: dict[str, str], gen: int) -> None:
         # The raw editor shows themes.yaml, which this rewrote; a new key makes it read the new text, and text
         # typed there for themes.yaml and not applied would undo the rules just applied.
         st.session_state.get('raw_texts', {}).pop('themes', None)
-        _apply_draft(candidate, 'kw', 'Draft updated. Open "Preview impact and save".', reset_editors=True)
+        _apply_draft(candidate, 'kw', 'Draft updated: keyword rules. Its impact is below.', reset_editors=True)
     _show_flash('kw')
 
 
@@ -227,19 +267,21 @@ def _raw_tab(draft: dict[str, str], gen: int) -> None:
         kept.pop(name, None)
     if st.button('Apply YAML to draft'):
         # The editors already show what was applied, so they keep their keys.
-        _apply_draft(dict(draft, **{name: txt}), 'raw',
-                     f'Draft updated: {name}.yaml. Open "Preview impact and save".', reset_editors=False)
+        _apply_draft(dict(draft, **{name: txt}), 'raw', f'Draft updated: {name}.yaml. Its impact is below.',
+                     reset_editors=False)
     _show_flash('raw')
 
 
 def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[str]) -> None:
+    _show_flash('preview')
     invalid = False
     if not changed:
         st.info('Edit the draft in the first two tabs, then preview here.')
     else:
         try:
-            moved, sub_moved, flows, sample, tag_delta, other = _memo(
-                'rt_preview', (rules.source, rules.version, sorted(draft.items())), lambda: preview(df, draft))
+            with st.spinner('Classifying the loaded tickets with the draft…'):
+                moved, sub_moved, flows, sample, tag_delta, other = _memo(
+                    'rt_preview', (rules.source, rules.version, sorted(draft.items())), lambda: preview(df, draft))
         except RulesError as e:
             # Save stays off, but Discard and the earlier versions stay in reach: a draft no rule check accepts
             # (an earlier version with the current playbook, say) must not leave only the Raw YAML tab.
@@ -272,20 +314,21 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
                    'of your own: copy ticket_analysis/rules elsewhere, choose it under Load data, Rules, then save '
                    'there.')
     c1, c2 = st.columns([1, 2])
-    ver = c1.text_input('New version', value=_next_version(rules.version))
+    ver = c1.text_input('New version', **_kept_text('rt_ver', rules.version, _next_version(rules.version)))
     if state.example_rules():
         c1.caption('A version that starts with example- keeps the example-rules notice on every screen and export.')
-    # Keyed by version so the note starts empty again once a save moves the version on.
-    note = c2.text_input('What changed and why', key=f'rt_note_{rules.version}')
+    # Tied to the version, so the note starts empty again once a save moves the version on.
+    note = c2.text_input('What changed and why', **_kept_text('rt_note', rules.version, ''))
     b1, b2 = st.columns([1, 1])
     if b1.button('Save rules', type='primary', disabled=not changed or invalid):
         try:
-            new = save_rules(draft, state.rules_dir(), ver, note, base_version=rules.version)
-            st.session_state['rules'] = new
-            st.session_state.pop('draft_texts', None)
-            _reset_editors()
-            _forget_unapplied()
-            state.reanalyze()
+            with st.spinner('Saving the rules and classifying the loaded data again…'):
+                new = save_rules(draft, state.rules_dir(), ver, note, base_version=rules.version)
+                st.session_state['rules'] = new
+                st.session_state.pop('draft_texts', None)
+                _reset_editors()
+                forget_unapplied()
+                state.reanalyze()
             _flash('save', f'Saved version {state.md(new.version)}; data reclassified. Previous version kept in '
                            'history.' + _dropped_tags_note())
             st.rerun()
@@ -296,7 +339,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
         if st.button('Yes, discard the draft', key='rt_discard'):
             st.session_state.pop('draft_texts', None)
             _reset_editors()
-            _forget_unapplied()
+            forget_unapplied()
             _flash('save', 'Draft discarded.')
             st.rerun()
     _show_flash('save')
@@ -322,7 +365,7 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
                     texts[n] = _with_version_of(texts['themes'], rules.texts[n])
                 st.session_state['draft_texts'] = texts
                 _reset_editors()
-                _forget_unapplied()
+                forget_unapplied()
                 _flash('history', f'Version {old} loaded into the draft.' + (
                     f' It has no {" or ".join(f"{n}.yaml" for n in kept)}, so the current one is kept.'
                     if kept else '') + (f' Your draft changes to {", ".join(changed)} were replaced.'

@@ -51,4 +51,11 @@ if info:
     st.sidebar.caption(f'Rules {state.md(info.rules_version)} · {info.rows:,} tickets loaded')
 st.sidebar.caption(f'{APP_NAME} {__version__}')
 state.example_banner()
-nav.run()
+if st.session_state.get('view_toast'):
+    st.toast(st.session_state.pop('view_toast'))
+try:
+    nav.run()
+finally:
+    # After the screen, which writes some choices back as it draws (release phases): the next session starts
+    # from the same filters, window and Focus list. A stop or rerun ends a run here too.
+    state.save_view()
