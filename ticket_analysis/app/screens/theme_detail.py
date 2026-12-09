@@ -113,6 +113,8 @@ def render():
     start, end = st.session_state['window']
     tr2 = M.trend(t, freq, start=start, end=end, ranges=state.coverage())
     st.plotly_chart(charts.trend(tr2, freq), width='stretch')
+    if note := state.partial_day_caption():
+        st.caption(note.strip())
     # The chart's numbers as text: a screen reader gets nothing from the plot.
     with st.expander(f'{freq.capitalize()}ly data'):
         tt = tr2.assign(**{freq: tr2[freq].dt.date})

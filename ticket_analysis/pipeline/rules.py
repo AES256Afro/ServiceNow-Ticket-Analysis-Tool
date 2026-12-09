@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+from .regex_guard import backtracking_problem
+
 REQUIRED_FILES = ('themes', 'tags', 'subthemes', 'releases')
 OPTIONAL_FILES = ('mobile', 'playbook')
 VERSION_LINE = re.compile(r'^version:.*$', re.MULTILINE)
@@ -102,10 +104,14 @@ def _check_regex(problems: list, where: str, pattern) -> re.Pattern | None:
         problems.append(f'{where}: pattern must be non-empty text, got {pattern!r}')
         return None
     try:
-        return re.compile(pattern)
+        rx = re.compile(pattern)
     except re.error as e:
         problems.append(f'{where}: invalid regex {pattern!r} ({e})')
         return None
+    if slow := backtracking_problem(pattern):
+        problems.append(f'{where}: pattern {pattern!r}: {slow}')
+        return None
+    return rx
 
 
 def validate(r: Rules) -> list[str]:
@@ -289,10 +295,10 @@ def _playbook_problems(r: Rules) -> list[str]:
             problems.append(f'{where}: suggest must be non-empty text')
         if 'keeps' in play and (not isinstance(play['keeps'], str) or not play['keeps'].strip()):
             problems.append(f'{where}: keeps must be non-empty text')
-        for field in ('suggest', 'keeps'):
-            for ph in PLACEHOLDER_RE.findall(play[field]) if isinstance(play.get(field), str) else []:
+        for key in ('suggest', 'keeps'):
+            for ph in PLACEHOLDER_RE.findall(play[key]) if isinstance(play.get(key), str) else []:
                 if ph not in PLACEHOLDERS:
-                    problems.append(f'{where}: unknown placeholder {{{ph}}} in {field}; use one of '
+                    problems.append(f'{where}: unknown placeholder {{{ph}}} in {key}; use one of '
                                     f'{", ".join(sorted(PLACEHOLDERS))}')
         refs = play.get('guidance', [])
         refs = refs if isinstance(refs, list) else [refs]
@@ -301,11 +307,11 @@ def _playbook_problems(r: Rules) -> list[str]:
         # These texts go into the findings report and the snapshot, whose privacy check refuses the whole document
         # for "Password: never shared" or a four-part version; here the message can name the play and the field.
         # Whitespace collapsed, as the exports print it: a line break can hide a label from its value.
-        for field, value in [('suggest', play.get('suggest')), ('keeps', play.get('keeps'))] + [
+        for part, value in [('suggest', play.get('suggest')), ('keeps', play.get('keeps'))] + [
                 ('guidance', g) for g in refs]:
             found = export_hits(' '.join(value.split())) if isinstance(value, str) else {}
             if found:
-                problems.append(f'{where}: {field} would stop the findings report and the snapshot: {describe(found)}')
+                problems.append(f'{where}: {part} would stop the findings report and the snapshot: {describe(found)}')
         when = play.get('when') or {}
         if not _shape(problems, f'{where} when', when, dict):
             continue

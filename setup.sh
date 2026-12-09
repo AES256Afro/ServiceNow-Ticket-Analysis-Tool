@@ -7,8 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PY="${PYTHON:-python3}"
-if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
-  echo "Python 3.11 or newer is required (found: $("$PY" --version 2>&1)). Set PYTHON=/path/to/python3." >&2
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'; then
+  echo "Python 3.12 or newer is required for the pinned numpy (found: $("$PY" --version 2>&1)). Set PYTHON=/path/to/python3." >&2
   exit 1
 fi
 

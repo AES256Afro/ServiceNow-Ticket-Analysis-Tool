@@ -66,6 +66,25 @@ def test_bad_regex_rejected(example_rules):
         rules_from_texts(texts)
 
 
+# Plan M1: a pattern that backtracks without end is refused before it can stop the app on one ticket.
+@pytest.mark.parametrize('pattern', [r'(a+)+$', r'(\w+\s*)+$', r'(a|aa)+$', r'^(\s*\w+\s*)*$', r'((a+)b?)+$',
+                                     r'(?:\d+|\w+)+$'])
+def test_backtracking_pattern_rejected_quickly(example_rules, pattern):
+    import time
+    texts = dict(example_rules.texts, tags=example_rules.texts['tags'] + f"\n  slow_tag: '{pattern}'\n")
+    t = time.perf_counter()
+    with pytest.raises(RulesError, match=r'slow_tag: pattern .* can backtrack without end'):
+        rules_from_texts(texts)
+    assert time.perf_counter() - t < 1
+
+
+@pytest.mark.parametrize('pattern', [r'(?:\s+\w+)+', r'(?:a+b)+', r'(?:a++)+', r'(?>a+)+', r'(?:a+)++',
+                                     r'(?:mac|macos)+', r'(?:\w+\s+){0,3}vpn', r'(?:[a-z]+\.)+com', r'(?:\w|\d)+$'])
+def test_patterns_that_cannot_backtrack_without_end_accepted(pattern):
+    from ticket_analysis.pipeline.regex_guard import backtracking_problem
+    assert backtracking_problem(pattern) is None
+
+
 def test_save_new_version_keeps_history(tmp_path):
     d = tmp_path / 'rules'
     shutil.copytree(RULES_EXAMPLE, d)
@@ -85,7 +104,6 @@ def test_save_new_version_keeps_history(tmp_path):
 
 
 def test_history_texts_round_trip(tmp_path, package_rules):
-    from ticket_analysis import DEFAULT_RULES_DIR
     dest = tmp_path / 'rules'
     save_rules(package_rules.texts, dest, 'v1')
     save_rules(package_rules.texts, dest, 'v2')
@@ -95,7 +113,6 @@ def test_history_texts_round_trip(tmp_path, package_rules):
 
 
 def test_version_quoted_and_optional_file_removed(tmp_path, package_rules):
-    from ticket_analysis import DEFAULT_RULES_DIR
     dest = tmp_path / 'rules'
     save_rules(package_rules.texts, dest, '1.1')
     no_mobile = {k: v for k, v in package_rules.texts.items() if k != 'mobile'}

@@ -17,7 +17,7 @@ from ticket_analysis.export.static_html import SnapshotPrivacyError, build_snaps
 from ticket_analysis.export.workbook import build_workbook
 from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.privacy import (ASSET_ID, FREE_TEXT_COLUMNS, PII_PATTERNS, pii_hits, pii_in_text, scrub,
-                                              scrub_frame)
+                                              pii_spans, scrub_frame)
 from ticket_analysis.pipeline.rules import rules_from_texts, set_version
 from ticket_analysis.pipeline.subthemes import SubthemeClassifier
 from ticket_analysis.tests.conftest import EXPORT
@@ -981,3 +981,77 @@ def test_snapshot_names_rollout_tags_and_matched_by_in_words(ctx):
     assert snake and not any(f'<td>{t}</td>' in doc for t in snake)
     assert any(f'<td>{t.replace("_", " ")}</td>' in doc for t in snake)
     assert '>Escalated (all platforms)</span>' in doc
+
+
+# Plan M5: phone numbers glued to a word, with en-dash separators, or glued to a time.
+@pytest.mark.parametrize('text, want', [
+    ('call07700900123 today', 'call[PHONE] today'), ('ring+447700900123', 'ring[PHONE]'),
+    ('0161–496–0000', '[PHONE]'), ('desk 555–0123', 'desk [PHONE]'), ('555-0123:30', '[PHONE]:30'),
+])
+def test_glued_and_en_dash_phone_numbers_scrubbed(text, want):
+    assert scrub(text) == want
+
+
+@pytest.mark.parametrize('text', ['SN07700900123', 'KB0712345 applied', '0900–1730 shift', '01–02–2031',
+                                  'meet 12:30', 'call 555 0123:30 later', 'build 22631.3155'])
+def test_glued_phone_forms_keep_codes_dates_and_times(text):
+    assert scrub(text) == text
+
+
+# Plan M2: names after a greeting, a sign-off or a contact field, and the account forms bugs 62 left.
+@pytest.mark.parametrize('text, want', [
+    ('Hi Jane,\nPlease restart.', 'Hi [NAME],\nPlease restart.'), ('Hello J. Smith,', 'Hello [NAME],'),
+    ('Thanks,\nJane Smith', 'Thanks,\n[NAME]'), ('Thanks again, Tom!', 'Thanks again, [NAME]!'),
+    ("Kind regards\nJohn O'Brien\nIT", 'Kind regards\n[NAME]\nIT'),
+    ('Best regards,\nAnn-Marie McDonald', 'Best regards,\n[NAME]'),
+    ('Caller: Smith, Jane', 'Caller: [NAME]'), ('Contact: Jane Smith (ext 22)', 'Contact: [NAME] (ext 22)'),
+    ('Requested for: j.smith2', 'Requested for: [NAME]'), ('User name: jdoe1', 'User name: [NAME]'),
+    (r'contoso\jsmith signed in', '[ACCOUNT] signed in'), (r'Contoso\jsmith', '[ACCOUNT]'),
+    (r'SAM\jsmith', '[ACCOUNT]'), (r'corp.contoso\jsmith', '[ACCOUNT]'),
+])
+def test_person_names_and_account_forms_scrubbed(text, want):
+    assert scrub(text) == want
+
+
+@pytest.mark.parametrize('text', ['Hello Team,\nupdate', 'Thanks\nResolved', 'Thanks for your help', 'Dear Customer,',
+                                  'Cheers\nIT Support', 'Caller: Unknown', 'Contact: phone only', 'Thanks\nJOHN',
+                                  'Model name: MacBook Pro', 'Contact: [EMAIL]', r'appdata\local\temp', r'etc\hosts',
+                                  r'com.microsoft.teams\cache', r'Windows\System32'])
+def test_name_and_account_patterns_keep_ordinary_text(text):
+    assert scrub(text) == text
+
+
+# Plan M8: a serial column in a multi-column table.
+@pytest.mark.parametrize('text, want', [
+    ('SerialNumber Manufacturer\n------------ ------------\n5CD1234XYZ   HP\nC02ABC12345  Apple',
+     'SerialNumber Manufacturer\n------------ ------------\n[SERIAL]     HP\n[SERIAL]     Apple'),
+    ('Name  SerialNumber  Model\r\n----  ------------  -----\r\nmac1  C02ABC12345   A2141\r\n',
+     'Name  SerialNumber  Model\r\n----  ------------  -----\r\nmac1  [SERIAL]      A2141\r\n'),
+    ('| Device | Serial | Model |\n|---|---|---|\n| MBP | C02ABC123 | A2141 |\n| Air | N/A | A2337 |',
+     '| Device | Serial | Model |\n|---|---|---|\n| MBP | [SERIAL] | A2141 |\n| Air | N/A | A2337 |'),
+    ('Device | Serial\n--- | ---\nMBP | C02ABC1234', 'Device | Serial\n--- | ---\nMBP | [SERIAL]'),
+    ('<tr><th>Serial</th><th>Model</th></tr><tr><td>C02ABC123XY</td><td>A2141</td></tr>'
+     '<tr><td>FVFAB12CDE</td><td>A2337</td></tr>',
+     '<tr><th>Serial</th><th>Model</th></tr><tr><td>[SERIAL]</td><td>A2141</td></tr>'
+     '<tr><td>[SERIAL]</td><td>A2337</td></tr>'),
+])
+def test_serial_columns_in_tables_scrubbed(text, want):
+    assert scrub(text) == want
+    assert scrub(want) == want
+    assert pii_spans(text)
+
+
+@pytest.mark.parametrize('text', ['Name Model\n---- -----\nmac1 A2141', '| Device | Model |\n|---|---|\n| MBP | A2141 |',
+                                  '<tr><th>Model</th></tr><tr><td>A2141</td></tr>'])
+def test_tables_without_a_serial_column_kept(text):
+    assert scrub(text) == text
+
+
+@pytest.mark.parametrize('cell', ['Thanks\n' * 4600, 'Hi Jane ' * 4000, 'Caller: ' * 4000, 'Thanks, ' + 'Jane ' * 6000,
+                                  '<tr>serial' * 3000, '<tr><td>Serial</td></tr>' * 1300, '| serial |' * 3000,
+                                  '| Serial |\n|---|\n' + '| x |\n' * 5000, 'call' + '0' * 30000, '0–' * 16000,
+                                  'a\\' * 16000, 'corp.' * 6000 + '\\x', 'x\n--- ---\n' * 4000])
+def test_name_table_and_phone_patterns_stay_fast(cell):
+    t = time.perf_counter()
+    scrub(cell)
+    assert time.perf_counter() - t < 0.1

@@ -28,7 +28,7 @@ asset ID and the model, as `MAC-000123 - Standard Laptop (macOS)`.
 `run.sh` opens the app in the browser once it answers; when it is already running, it only opens it. With
 arguments (another port, say) it starts Streamlit as given and opens nothing.
 
-Requires Python 3.11 or newer (tested on 3.13 and 3.14). Where Streamlit cannot be installed,
+Requires Python 3.12 or newer (the pinned numpy 2.5 needs it; tested on 3.12, 3.13 and 3.14). Where Streamlit cannot be installed,
 `./setup.sh --core` installs only pandas, openpyxl and pyyaml; the check, findings report, workbook and
 static snapshot still work. For an offline install, put wheel files in `./wheels` before running `setup.sh`.
 
@@ -106,7 +106,7 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 
 | Screen | What it does |
 |---|---|
-| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** (Alt+A) joins next month's export to this month's and keeps the filters; in a new session, **Add to the last files** (Alt+A) joins it to the files kept from last time. **Leave it out** drops one loaded file, such as the oldest month, and Go back undoes it. A ticket in two files keeps the copy from the file whose newest ticket is latest (the newer export, with the later close notes), said in a note; a number repeated inside one file is a warning, and its first copy is kept. Files that fail validation leave the loaded files as they were, and **Go back to the files loaded before** undoes a load that replaced them, with the filters and window they had (offered in the session that replaced them). Other files close the explorer's open ticket and clear its own filters and any filter set by a click on another screen (a reload of the same files after a rules save keeps that one). Spot-check marks stay in their store and count again on any loaded ticket with the classification they judged. The rules folder chosen here is remembered for the next session; a copy of the current folder, word for word, keeps the Rule tuning draft. |
+| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** (Alt+A) joins next month's export to this month's and keeps the filters; in a new session, **Add to the last files** (Alt+A) joins it to the files kept from last time. **Leave it out** drops one loaded file, such as the oldest month, and Go back undoes it. A ticket in two files keeps the copy from the file whose newest ticket is latest (the newer export, with the later close notes), said in a note; a number repeated inside one file is a warning, and its first copy is kept. An export pulled mid-day leaves its last day partial: when the last day is a weekday whose last ticket came 3 or more hours before a usual weekday's last ticket, a note names it, and per-day rates, release phases and comparisons leave the day out (its tickets still count in totals, lists and trends, where its week shows as partly covered). Files that fail validation leave the loaded files as they were, and **Go back to the files loaded before** undoes a load that replaced them, with the filters and window they had (offered in the session that replaced them). Other files close the explorer's open ticket and clear its own filters and any filter set by a click on another screen (a reload of the same files after a rules save keeps that one). Spot-check marks stay in their store and count again on any loaded ticket with the classification they judged. The rules folder chosen here is remembered for the next session; a copy of the current folder, word for word, keeps the Rule tuning draft. |
 | Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). **The list at a glance** above the cards gives each item's tickets, change since the earlier list and action status, and links to its card; coming back from a card's Open or Theme detail button lands on that card. Compared with last month's list by default when the loaded files or a kept list reach it. Each card says why the item ranks there. Then, each when there is one: the assets with 2 or more of its tickets (often a first fix that did not last); the expected tags its notes lack; a site or assignment group with 10 or more of its tickets, 25% or more of them and at least twice that site's or group's share of all Mac tickets; its theme's spot-check result. Each of those lines but the last has an **Open** button for the tickets it counts. Then up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme, and **Spot-check** opens Rule tuning's Spot-check on it, which shows the theme's result as the card counts it, with a Back to Focus link above the sample and under the results (on a sub-theme's card the button reads **Spot-check theme**: the sample is drawn from the whole theme). **Compare with** shows where each item stood in the list 7, 30 or 91 days earlier and names the items no longer on it, from the loaded files or from the list a findings report kept; the exports carry the same. Theme groups say how many tickets each group holds and where its items rank. **Log action** records what was done about an item (the owner field starts with the last owner logged); the card then says whether its tickets fell after the action went live, and a logged action can be deleted under "Actions logged", where an action's target tickets (its tag too, when it names one) open too. An action's status can also be set on its card, where it saves at once. A refused entry keeps what was typed. Opened from Load data after loading. |
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile tickets by device, escalated share (all platforms); ranked themes and theme group totals; weekly trend with release markers; **Documentation gaps** ranks the Mac themes by the share of tickets with no usable close note or lacking an expected tag (a row opens the theme on Theme detail). Bars, points and table rows open the explorer. |
 | Theme detail | Sub-themes, **repeat assets** (assets with 2 or more and 3 or more tickets in the theme and in each sub-theme, inside the window; the button and the rows open those tickets), tag rates, **expected tags** (the share of tickets lacking each tag `expected_tags` names; a row opens them) with the theme's documentation gap and a button for its tickets, knowledge articles cited, escalation and 30-day repeat share, a site or group the theme is concentrated in (the line opens those tickets), trend, evidence snippets around each tag match (a row opens the theme's tickets with that tag, its ticket open). Opened from a Focus card, it names the card's sub-theme and links back to Focus. |
@@ -174,6 +174,12 @@ Order of evaluation:
 
 A category or keyword rule that names the mobile or Windows platform theme moves its tickets to that platform, so
 they leave the Mac counts.
+
+Python's regex engine has no time limit, so the rule check refuses a pattern whose repeated group can match one text
+in many ways, such as `(a+)+$` or `(\w+\s*)+$`: on a long note it fails to match, it can run for minutes. The
+message names the pattern and says what to change (a possessive `a++` or atomic `(?>...)` inner part). The
+explorer's "As a pattern" search applies the same check. A pattern that is only slow, not exponential, is not
+caught.
 
 Optional `theme_groups` in `themes.yaml` names sets of themes to count together, for example the four themes a
 sign-in problem lands in. It changes no ticket's theme. Overview gives each group's totals (select a row to open
@@ -305,8 +311,9 @@ what rules that do not fit the data look like.
   loaded before**.
 - Spot-check marks are kept in `.cache/spot_marks.marks`, one store for every load; they name tickets, so they go with the cache.
 - The workbook's text cells, the snapshot's and methodology note's filters and file names, and the explorer and
-  Spot-check CSVs unless their box says otherwise pass through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user
-  names after /user:), phone numbers, ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
+  Spot-check CSVs unless their box says otherwise pass through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user,
+  contoso\user, SAM\user, corp.contoso\user, user names after /user:), phone numbers (also glued to a word,
+  "call07700900123", with en-dash separators and glued to a time, "555-0123:30"), ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
   forms), URL query strings and fragments, user names and passwords in URLs and in //user:pw@host mounts, token and
   secret parameters, password, passphrase, secret, API key, PSK, Wi-Fi, WPA and network key, recovery key, session
   ID and token values (also as DB_PASSWORD=, "password": "x", <password>, <password value="x"/>, --password,
@@ -314,14 +321,17 @@ what rules that do not fit the data look like.
   "set the API key to x"), pass/pw labels (DB_PASS=, PW=), passwords given to curl -u (also
   -uuser:pw), net user, net use, sshpass -p, dscl -passwd, security -w and ConvertTo-SecureString, AWS access key IDs,
   Authorization headers under any scheme, Cookie headers (name=value), BitLocker and FileVault recovery keys, JWTs,
-  labelled serial numbers, and the user name in home or profile paths (/Users/name, C:\Users\name, \\server\home\name).
+  labelled serial numbers and serial columns in tables (PowerShell Format-Table output, markdown pipe tables, HTML
+  rows), the user name in home or profile paths (/Users/name, C:\Users\name, \\server\home\name), and people's
+  names after a greeting that opens a line ("Hi Jane,"), after a sign-off ("Thanks,\nJane Smith") and in contact
+  fields (Caller:, Contact:, Requested by/for:, Reported by:, Opened by:, User name:).
   Asset IDs are kept in the internal workbook and explorer CSV, and redacted from the snapshot and methodology note.
   The explorer's ticket number box shows the listed tickets' numbers to copy (into a problem record or a
   ServiceNow filter); the scrubbed CSV still replaces them.
 - Scrubbing is pattern-based and catches the forms listed above. It does not catch a password with no label or
   command around it, a password on the line after a label with no separator, mysql -pX, PIN and one-time codes,
-  passphrases of several words (only the first word goes), or person names. A free-text export can still hold those,
-  which is why the snapshot carries aggregates only.
+  passphrases of several words (only the first word goes), or a person's name anywhere else in a sentence ("spoke
+  to Jane in Finance"). A free-text export can still hold those, which is why the snapshot carries aggregates only.
 - The snapshot holds aggregates only. `build_snapshot` refuses to write a file in which any scrub pattern above
   matches, or that holds a loaded asset ID, and a test checks it against every free-text value in the export.
   The check covers release, theme and tag names too, so a four-part version in a release name
@@ -337,6 +347,15 @@ what rules that do not fit the data look like.
 ```bash
 .venv/bin/python -m pytest ticket_analysis/tests
 ```
+
+Lint with ruff (correctness rules only, set in `ruff.toml`; not in the pinned requirements):
+
+```bash
+.venv/bin/python -m pip install ruff
+.venv/bin/ruff check .
+```
+
+(A `.venv` made by uv has no pip: `uv pip install --python .venv/bin/python ruff`.)
 
 Covers the section 10 pipeline checks (exact match with the reference), a regenerated export
 (`--seed 11 --rows 12000`, also timed against the 30 s limit), rule order, a missing column, split

@@ -1,10 +1,10 @@
 # Audit Log
 Current stage: 7 (done)
-Current category / sweep: audit finished; every stage checked off, final mural built (audit-mural-final.html). main not pushed (push hold).
+Current category / sweep: audit finished; every stage checked off, final mural built (audit-mural-final.html). After it, the open milestones M1, M2 and M5 to M8 were built for release 1.2.0 on the owner's instruction (2026-12-09, see Plan and milestones).
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
-`python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
-the session's permission classifier, so lint is limited to compileall plus the tests (see Blocked).
+`python -m ticket_analysis check`, and since 1.2.0 `ruff check .` (ruff installed into `.venv` with uv; rules in
+`ruff.toml`).
 
 ## Push hold (owner rule, 2026-12-08)
 `main` is not pushed, tagged or released again until the audit has finished, unless the owner says otherwise at the
@@ -2076,20 +2076,20 @@ Reviewer read this log and the code after readability sweep 4 for gaps in tests,
 - Status: Stage 6 done; Stage 7 (final mural) next. main not pushed (push hold).
 
 ## Plan and milestones
-Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row. Stage 2 stopped and Stage 5 was skipped on owner instruction, so every milestone but M3 is BLOCKED on that decision.
+Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row. Stage 2 stopped and Stage 5 was skipped on owner instruction, so the milestones were blocked at the end of the audit; the owner then asked for all six open ones before release 1.2.0 (2026-12-09), and all are done.
 
-- [ ] M1 Regex time limits for user rules
+- [x] M1 Regex time limits for user rules
   - Goal: a rule pattern with catastrophic backtracking cannot hang the app or the CLI.
   - Tasks: probe each compiled pattern on long adversarial strings at load time; cap the length of the text each rule reads; report a slow pattern as a rules problem with its file and name.
   - Done when: a `(a+)+$` style rule is rejected with a clear message within a second, and acceptance numbers are unchanged.
-  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
-- [ ] M2 Person-name scrubbing in exports
+  - Status: done for 1.2.0 (2026-12-09). pipeline/regex_guard.py reads each rule pattern with re's own parser and refuses a repeat whose body can match one text in more than one way that the next round can take up: a varying part followed only by optional parts and sharing a character with the body's start, or sharing one with what follows it ((a+)+, (\w+\s*)+, (.*,)+, (a|aa)+); possessive and atomic parts pass. rules._check_regex calls it for every pattern, so the rule check names the file and rule; the explorer's As a pattern search refuses the same. None of the 3,453 shipped, example, history and fixture patterns is flagged. Not done: the cap on the text a rule reads, because it would change which tickets long notes place (and the acceptance numbers); quadratic patterns are not caught. Tests: test_rules test_backtracking_pattern_rejected_quickly (under 1 s) and the accepted forms; test_app explorer search.
+- [x] M2 Person-name scrubbing in exports
   - Goal: names in descriptions and close notes ("Thanks, Jane Smith") do not reach exports.
   - Tasks: scrub signature and greeting lines and "Caller:"/"Contact:" fields in evidence text; tests on synthetic rows.
     Also the account forms bugs 62 left: lower- or mixed-case NetBIOS domains (contoso\jsmith), deny-listed words used
     as a domain (SAM\jsmith), dotted internal domains without a public suffix (corp.contoso\jsmith).
   - Done when: the privacy export test covers names, and `check` still equals the reference.
-  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
+  - Status: done for 1.2.0 (2026-12-09). privacy.scrub patterns greeting_name, signoff_name, contact_name replace one to four capitalised name words after a greeting that opens a line, after a sign-off (same line or alone on the next) and after Caller:, Contact:, Requested by/for:, Reported by:, Opened by:, Submitted by:, On behalf of:, Affected/End user:, Full/Display/User name:, plus account-like tokens (j.smith2, jdoe1) there; words that address a group or desk ("Hi team", "Thanks, IT Support") and ticket words after a sign-off ("Thanks\nResolved") stay. The account pattern takes domains in any case, a hive name as domain (SAM\jsmith) and dotted internal domains (corp.contoso\jsmith) when the account starts in lower case and ends the path; folder names, built-in principals and reverse-DNS names stay. No change on the 12,574 distinct synthetic text cells; check still equals the reference. README lists names elsewhere in a sentence as not caught.
 - [x] M3 Day-first date detection per file (done in bugs sweep 67: load.order_numeric_dates, LoadReport.date_order)
   - Goal: a file written dd/mm/yyyy loads with the right dates.
   - Tasks: per file, test day-first against month-first on the unambiguous rows; pick the order with no failures; warn when the file gives no evidence either way.
@@ -2099,26 +2099,26 @@ Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in 
   - Tasks: create the cache folder 0700, refuse files not owned by the current user or writable by others.
   - Done when: a test with a foreign-mode cache file shows it ignored and rebuilt.
   - Status: complete. state._read_private refuses a file or folder not owned by this account or writable by others, and _write_private makes the folder 0700 and each file 0600 (bugs sweep 54). Stage 6 added test_app test_a_foreign_analysis_cache_entry_is_ignored_and_rebuilt: a 0666 entry is not unpickled, the load recomputes, and a private 0600 entry replaces it.
-- [ ] M5 Phone numbers glued to words and en-dash separators
+- [x] M5 Phone numbers glued to words and en-dash separators
   - Goal: "call07700900123", "0161–496–0000" and a phone glued to a time ("555-0123:30") are scrubbed.
   - Tasks: widen the phone pattern boundaries and separator class; let a phone end before ":HH" when what precedes is a full number; tests.
   - Done when: all three forms are scrubbed and no date, time, clock range or ticket number is.
-  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
-- [ ] M6 Linter
+  - Status: done for 1.2.0 (2026-12-09). The phone pattern takes en dashes as separators (and in its date and clock-range guards), a whole national or international number glued to a lower-case word (call07700900123; upper case stays out so codes are kept), and a dashed 3-4 digit number glued to a time (555-0123:30 gives [PHONE]:30). Dates, clock ranges, KB and SN codes and times stay (tests).
+- [x] M6 Linter
   - Goal: a real linter in the verify step.
   - Tasks: retry ruff from the local venv; if refused again, keep the AST lint script.
   - Done when: ruff runs clean, or the item stays BLOCKED with the reason.
-  - Status: BLOCKED: ruff through uvx was refused by the session's permission classifier (see Blocked), and Stage 5 was skipped on owner instruction. Lint stays at compileall, the AST lint script and the tests.
-- [ ] M7 Last data day cut mid-day
+  - Status: done for 1.2.0 (2026-12-09). ruff 0.17.6 installed into .venv with uv (not pinned in requirements; README says how). ruff.toml selects correctness rules only (E4, E7, E9, F, B, PLE, BLE001, RUF100; B905 and E731 off) and leaves out the kit's reference/ and synthetic_data/. Findings fixed: export/static_html.py:71 had a backslash inside an f-string expression, a syntax error on Python 3.11, which the README listed as supported (checked with a 3.11 interpreter: the file failed to parse); the pinned numpy 2.5.5 needs Python 3.12 anyway, so setup.sh and the README now require 3.12 and the full suite was run on 3.12. Loop variables bound in lambdas (metrics.documentation_gaps), a loop variable that shadowed dataclasses.field (rules), unused test imports; deliberate broad excepts marked noqa BLE001 with their reason. `ruff check .` is clean.
+- [x] M7 Last data day cut mid-day
   - Goal: a partial last day is not counted as a full business day in rates.
   - Tasks: mark the last day partial when the latest ticket time is well before close of business; show it in coverage and trend captions.
   - Done when: a test with a noon cutoff marks the day partial and rates exclude it.
-  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
-- [ ] M8 Serial numbers in tables
+  - Status: done for 1.2.0 (2026-12-09). releases.partial_last_day marks the last loaded day partial when it is a weekday whose last ticket came 3 or more hours before the median last-ticket time of at least 5 other weekdays; releases.coverage leaves it out, so release phases, comparisons and trends treat it as uncovered (its week shows partial) while its tickets still count. LoadReport.partial_day feeds a load note (app and CLI) and a caption under the Overview and Theme detail trends. The synthetic export's last day is whole, so nothing changes there. Tests: test_load, noon cutoff and whole or weekend last days.
+- [x] M8 Serial numbers in tables
   - Goal: a serial in a multi-column table is scrubbed: PowerShell Format-Table ("SerialNumber Manufacturer" over a dashed rule per column), markdown pipe tables, HTML rows (</tr><tr>).
   - Tasks: a small column-aware pass in privacy.scrub: find a header cell naming a serial, take the same column from the rows below (fixed-width by the dash rule, pipes, or td order); tests with each layout and with tables that have no serial column.
   - Done when: the three layouts from bugs #42 are scrubbed, other columns and non-serial tables are untouched, scrub stays linear and idempotent.
-  - Status: BLOCKED: not carried out. Stage 2 stopped and Stage 5, which was to build the milestones, was skipped on owner instruction (2026-12-08, 2026-12-09).
+  - Status: done for 1.2.0 (2026-12-09). privacy pattern serial_table, before serial, matches a table whose header names a serial (Format-Table header plus dash rule, markdown pipe table, HTML rows) and _serial_table replaces the cells of that column that hold a digit; fixed-width cells are taken by their start column and padded, so a second scrub reads the same cells. Other columns and tables with no serial column are untouched; scrub stays linear (long-cell tests) and idempotent.
 
 ## Close the Gaps
 
@@ -2217,5 +2217,5 @@ the test its done-when asks for was added here, so M4 is checked off above.
 - Third and fourth merges (2026-12-08, on the owner's instruction, based on main at f904f6b; 1,004 tests and check passed on that tree): 4910235 (handoff 3.13: synthetic generator phrases reworded, seed-7 export and screenshots regenerated) and 9170e45 (handoff 3.2: `convert-rules` command in ticket_analysis/convert_rules.py, a platform taken from a platform theme named by a category or keyword rule, tags.yaml tag_fields, template_cleaning.applies_to accepting all five text fields, `check --expected` with pinned counts kept in the git-ignored local/ folder; tests in ticket_analysis/tests/test_onsite_rules.py with a source-kit fixture). Stage 2 sweeps cover them from bugs 81 on; code quality 88 was already running on f904f6b when they landed.
 
 ## Blocked (with reason)
-- Linter: `uvx ruff` was denied by the auto-mode permission classifier. Lint stays at compileall plus tests.
+- Resolved for 1.2.0: linter. `uvx ruff` had been denied by the auto-mode permission classifier; ruff now runs from .venv (M6).
 - Resolved, kept for the record: follow-up to code quality #31 (90af655): the scratchpad lint check no longer falls back to a text search, which had hidden unused imports whose name appears elsewhere in the file (`dt` vs pandas `.dt`). It found one more, `pandas` in the app test harness; removed.

@@ -52,6 +52,8 @@ def fmt(v) -> str:
     return esc(v)
 
 
+# A quote cannot be escaped inside an f-string's braces before Python 3.12.
+NUM_CLASS = ' class="num"'
 NUM_TEXT = re.compile(r'^[+\-−]?[\d,.]+%?$')
 
 
@@ -68,7 +70,7 @@ def table(df: pd.DataFrame, caption: str = '', labelled: bool = True, cls: str =
     text_num = {c for c in df.columns if c not in num and not pd.api.types.is_numeric_dtype(df[c])
                 and (vals := [v for v in df[c] if isinstance(v, str) and v]) and all(NUM_TEXT.match(v) for v in vals)}
     num |= text_num
-    head = ''.join(f'<th scope="col"{" class=\"num\"" if c in num else ""}>'
+    head = ''.join(f'<th scope="col"{NUM_CLASS if c in num else ""}>'
                    f'{esc(label(str(c)) if labelled else str(c))}</th>' for c in df.columns)
     rows = []
     for _, r in df.iterrows():

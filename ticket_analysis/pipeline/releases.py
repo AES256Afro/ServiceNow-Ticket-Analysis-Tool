@@ -11,6 +11,10 @@ import pandas as pd
 PHASE_SEARCH_LIMIT = 260
 # The Release impact screen, the exports and the CLI all start from this, so their figures agree.
 DEFAULT_BASELINE_DAYS = 20
+# The export's last day is partial (pulled mid-day) when its last ticket came this many hours before the usual last
+# ticket of a weekday, measured over at least PARTIAL_MIN_DAYS other weekdays.
+PARTIAL_HOURS = 3
+PARTIAL_MIN_DAYS = 5
 
 
 def round1(x: float) -> float:
@@ -61,7 +65,41 @@ def coverage(df: pd.DataFrame) -> list[tuple[dt.date, dt.date]]:
             out[-1][1] = max(out[-1][1], hi)
         else:
             out.append([lo, hi])
+    # A partial last day counted as covered would read as a quiet day in every rate and comparison that ends on
+    # it; its tickets still count wherever tickets are counted.
+    part = partial_last_day(df)
+    if part is not None and out[-1][1] == part:
+        out[-1][1] = part - dt.timedelta(days=1)
+        if out[-1][1] < out[-1][0]:
+            out.pop()
     return [(lo, hi) for lo, hi in out]
+
+
+def last_ticket_times(df: pd.DataFrame) -> tuple[dt.date, dt.time, dt.time] | None:
+    """(last day, its last ticket's time, the median last-ticket time of the other weekdays), or None when the
+    last day is a weekend day or fewer than PARTIAL_MIN_DAYS other weekdays have tickets."""
+    if df.empty:
+        return None
+    created = df['Created']
+    last = created.groupby(created.dt.date).max()
+    day = last.index[-1]
+    others = last.iloc[:-1]
+    others = others[[d.weekday() < 5 for d in others.index]]
+    if day.weekday() >= 5 or len(others) < PARTIAL_MIN_DAYS:
+        return None
+    minutes = others.dt.hour * 60 + others.dt.minute
+    usual = int(np.median(minutes))
+    return day, last.iloc[-1].time(), dt.time(usual // 60, usual % 60)
+
+
+def partial_last_day(df: pd.DataFrame) -> dt.date | None:
+    """The last loaded day when it looks cut short: a weekday whose last ticket came PARTIAL_HOURS or more before
+    the usual last ticket (an export pulled at noon). None otherwise."""
+    t = last_ticket_times(df)
+    if t is None:
+        return None
+    day, last, usual = t
+    return day if (usual.hour * 60 + usual.minute) - (last.hour * 60 + last.minute) >= PARTIAL_HOURS * 60 else None
 
 
 def gaps(ranges: list) -> list[tuple[dt.date, dt.date]]:

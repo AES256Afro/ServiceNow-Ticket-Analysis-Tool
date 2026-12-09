@@ -11,6 +11,7 @@ from ... import example_notice as EX
 from ... import labels as L
 from ...pipeline import metrics as M
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
+from ...pipeline.regex_guard import backtracking_problem
 from ...pipeline.run import tag_evidence
 from .. import state
 from ...export import common as C
@@ -259,6 +260,9 @@ def render():
             except re.error as e:
                 st.error(f'The search is not a valid pattern: {e}. Untick "As a pattern" to search for the text as '
                          'typed.')
+                rx = None
+            if rx is not None and (slow := backtracking_problem(q, re.IGNORECASE)):
+                st.error(f'The search pattern is not run: {slow}.')
                 rx = None
             df = df[[bool(rx and rx.search(x)) for x in hay]]
     df = df.sort_values('Created', ascending=False)

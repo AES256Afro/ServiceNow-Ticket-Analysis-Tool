@@ -524,3 +524,33 @@ def test_the_required_columns_are_named_where_a_first_time_user_looks():
     listed = ', '.join(REQUIRED_COLUMNS)
     assert listed in ' '.join((PROJECT_DIR / 'README.md').read_text(encoding='utf-8').split())
     assert listed in load_data.GUIDE
+
+
+# Plan M7: an export pulled at noon leaves its last day half counted.
+def test_export_cut_at_noon_marks_its_last_day_partial_and_rates_leave_it_out():
+    from ticket_analysis.pipeline.releases import partial_last_day, release_impact
+    raw = _sheet()
+    created = pd.to_datetime(raw['Created'])
+    last = created.dt.date.max()
+    assert partial_last_day(normalize(raw)) is None
+    # The last day ends at 11:40, where a usual weekday runs to about 17:30.
+    keep = (created.dt.date < last) | (created.dt.hour < 12)
+    df, rep = load_exports([('noon.xlsx', _xlsx(raw[keep]))])
+    assert rep.partial_day and rep.partial_day[0] == last and rep.partial_day[1].hour < 12
+    assert rep.coverage[-1][1] < last
+    assert any('looks partial' in n for n in rep.notes())
+    # A release whose after phase reaches the last day: the half day is not counted as a quiet business day.
+    rel = [{'name': 'R', 'start': str(last - pd.Timedelta(days=14)), 'rollout_business_days': 3}]
+    cut = release_impact(df, rel, after_days=40, data_range=rep.coverage)
+    whole = release_impact(df, rel, after_days=40, data_range=[(rep.coverage[0][0], last)])
+    assert cut.loc[0, 'after_per_day'] > whole.loc[0, 'after_per_day']
+
+
+def test_full_last_day_and_weekend_last_day_are_not_partial():
+    from ticket_analysis.pipeline.releases import partial_last_day
+    raw = _sheet()
+    df, rep = load_exports([('full.xlsx', _xlsx(raw))])
+    assert rep.partial_day is None and rep.coverage[-1][1] == df['Created'].dt.date.max()
+    sat = pd.DataFrame({'Created': [pd.Timestamp('2031-03-03 17:30') + pd.Timedelta(days=i) for i in range(5)]
+                        + [pd.Timestamp('2031-03-08 10:00')]})
+    assert partial_last_day(sat) is None

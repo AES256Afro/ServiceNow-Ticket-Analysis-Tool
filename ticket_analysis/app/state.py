@@ -225,7 +225,7 @@ def load_and_analyze(files: list[tuple[str, bytes]], rules: Rules, loaded=None):
             hit = _read_private(path)
         # A cut-off, foreign, outdated or bit-flipped pickle can fail inside pandas' own unpickling with almost
         # any exception (KeyError, AssertionError, NotImplementedError among them); it is a cache, so recompute.
-        except Exception:
+        except Exception:  # noqa: BLE001
             hit = None
             path.unlink(missing_ok=True)
         if hit is not None:
@@ -311,7 +311,7 @@ def last_load(name: str = LAST_FILES) -> dict | None:
         return None
     try:
         got = _read_private(path)
-    except Exception:  # damaged like a cache entry above; the user just picks the files again
+    except Exception:  # noqa: BLE001 - damaged like a cache entry above; the user just picks the files again
         return None
     # A file kept before the description was added holds the list of files alone.
     return {'files': got} if isinstance(got, list) else got if isinstance(got, dict) and got.get('files') else None
@@ -336,7 +336,7 @@ def _old_marks() -> dict:
     path = CACHE_DIR / f'spot_marks_{hashlib.sha256(chr(0).join(hashes).encode()).hexdigest()[:24]}.marks'
     try:
         got = _read_private(path) if path.exists() else None
-    except Exception:
+    except Exception:  # noqa: BLE001 - damaged like a cache entry; the marks are a convenience
         return {}
     return {k[1:]: v for k, v in got.items() if isinstance(k, tuple) and len(k) == 5} if isinstance(got, dict) else {}
 
@@ -351,7 +351,7 @@ def kept_marks() -> dict:
         return _old_marks()
     try:
         got = _read_private(path)
-    except Exception:  # damaged like a cache entry; the marks are a convenience
+    except Exception:  # noqa: BLE001 - damaged like a cache entry; the marks are a convenience
         return {}
     return got if isinstance(got, dict) else {}
 
@@ -507,6 +507,15 @@ def coverage() -> list:
     # The load report's ranges are taken before duplicates are dropped, so they are preferred; data set without
     # a report has only its rows to go by.
     return getattr(st.session_state.get('report'), 'coverage', None) or coverage_of(df)
+
+
+def partial_day_caption() -> str:
+    """A sentence for trend captions when the last loaded day is partial (see releases.partial_last_day), else ''."""
+    part = getattr(st.session_state.get('report'), 'partial_day', None)
+    if not part:
+        return ''
+    return (f' The last day, {part[0]}, looks partial (last ticket at {part[1]:%H:%M}), so its week counts as '
+            'partly covered.')
 
 
 def last_label(last: dict) -> str:

@@ -1,0 +1,10 @@
+# Correctness checks only; layout and import order follow the existing code by hand.
+line-length = 120
+target-version = "py312"
+# The source kit's reference check and synthetic generator stay as the kit shipped them.
+extend-exclude = ["reference", "synthetic_data", ".uv-cache", ".worktrees"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "B", "PLE", "BLE001", "RUF100"]
+# zip(strict=) everywhere is noise here; lambdas named in tests read as data.
+ignore = ["B905", "E731"]

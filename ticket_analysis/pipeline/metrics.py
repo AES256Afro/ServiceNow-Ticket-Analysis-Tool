@@ -269,7 +269,7 @@ def documentation_gaps(df: pd.DataFrame, expected: dict[str, list[str]]) -> pd.D
     rows = []
     for theme, t in df.groupby('theme'):
         tags = expected.get(theme) or []
-        lack = t['tags'].map(lambda ts: any(x not in ts for x in tags)) if tags else pd.Series(False, t.index)
+        lack = t['tags'].map(lambda ts, tags=tags: any(x not in ts for x in tags)) if tags else pd.Series(False, t.index)
         worst, worst_share = '', None
         if tags:
             missed = {x: int((~t['tags'].map(lambda ts, x=x: x in ts)).sum()) for x in tags}

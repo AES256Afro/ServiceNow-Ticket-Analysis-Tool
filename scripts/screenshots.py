@@ -29,7 +29,7 @@ WIDTH, HEIGHT = 1440, 1000
 
 # (file name, url path, text that must be on screen before capture)
 SHOTS = [
-    ('focus', 'focus', 'How problems are ranked'),
+    ('focus', 'focus', 'How themes are ranked'),
     ('overview', 'overview', 'Weekly trend'),
     ('theme-detail', 'theme', 'Sub-themes'),
     ('release-impact', 'releases', 'Rollout ranking'),

@@ -11,7 +11,7 @@ from xml.etree.ElementTree import ParseError
 import pandas as pd
 
 from .privacy import FREE_TEXT_COLUMNS
-from .releases import coverage, gaps
+from .releases import coverage, gaps, last_ticket_times, partial_last_day
 
 REQUIRED_COLUMNS = ['Asset', 'Number', 'Created', 'Location', 'Short description', 'Description', 'State',
                     'State reason', 'Additional comments', 'Work notes', 'Category', 'Category 3',
@@ -39,6 +39,9 @@ class LoadReport:
     rows_without_asset: int = 0
     coverage: list = field(default_factory=list)   # (first, last) day ranges the files cover, see releases.coverage
     gaps: list = field(default_factory=list)       # (first, last) missing day between those ranges
+    # The last day when the export was pulled before it ended (releases.partial_last_day), with its last ticket's
+    # time and a usual day's; coverage leaves the day out.
+    partial_day: tuple | None = None
     # file -> (reading, guessed) from _order_numeric_dates, for files with numeric text dates
     date_order: dict = field(default_factory=dict)
     # file -> (first, last) Created day of its own rows, before a ticket in two files is kept once. None in a
@@ -58,9 +61,12 @@ class LoadReport:
         """What the load did that is expected, such as the overlap of this month's export with last month's.
         Kept apart from warnings(): the monthly add made the overlap a warning every month."""
         n = len(self.overlap_numbers)
-        return [f'{n:,} ticket{"s are" if n != 1 else " is"} in more than one file. Each is kept once: the copy from '
-                'the newer export (the file whose newest ticket is latest), which carries the later state and close '
-                'notes'] if n else []
+        out = [f'{n:,} ticket{"s are" if n != 1 else " is"} in more than one file. Each is kept once: the copy from '
+               'the newer export (the file whose newest ticket is latest), which carries the later state and close '
+               'notes'] if n else []
+        if self.partial_day:
+            out.append(partial_day_note(self.partial_day))
+        return out
 
     def warnings(self) -> list[str]:
         out = []
@@ -97,6 +103,14 @@ class LoadReport:
         if not self.short_year_dates:
             return ''
         return f' ({self.short_year_dates} with a two-digit year; write the year in full, as in 05/01/2031)'
+
+
+def partial_day_note(partial: tuple) -> str:
+    """The load note for a partial last day: (day, its last ticket's time, a usual day's)."""
+    day, last, usual = partial
+    return (f'The last day, {day}, looks partial: its last ticket is at {last:%H:%M}, and a usual weekday\'s at '
+            f'{usual:%H:%M}. Per-day rates, release phases and comparisons leave the day out; its tickets still '
+            'count in totals, lists and trends')
 
 
 OLE_MAGIC = bytes.fromhex('D0CF11E0A1B11AE1')  # compound file: encrypted .xlsx or legacy .xls
@@ -369,6 +383,8 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     df = df[df['Created'].notna()]
     rep.coverage = coverage(df)
     rep.gaps = gaps(rep.coverage)
+    if partial_last_day(df) is not None:
+        rep.partial_day = last_ticket_times(df)
     span = df.groupby('source_file', sort=False)['Created'].agg(['min', 'max'])
     rep.file_dates = {f: (lo.date(), hi.date()) for f, lo, hi in span.itertuples()}
     # Next month's export overlaps this one, and its copy of a ticket carries the later state and close notes:

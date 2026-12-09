@@ -118,6 +118,8 @@ def test_a_keyword_rule_opens_the_tickets_it_decides_and_the_explorer_filters_an
     assert plain.startswith('**0**') and not hits.startswith('**0**')
     at.text_input(key='ex_q').input('(unclosed').run()
     assert any(e.value.startswith('The search is not a valid pattern') for e in at.error)
+    at.text_input(key='ex_q').input(r'(\w+\s*)+$').run()
+    assert any(e.value.startswith('The search pattern is not run') for e in at.error)
     # A rule written with a lookbehind, as the shipped ones are, works here as it does in the rules.
     at.text_input(key='ex_q').input(r'(?<![\w.])file ?vault').run()
     assert not at.error and not next(m.value for m in at.markdown if m.value.startswith('**')).startswith('**0**')
@@ -237,7 +239,7 @@ def test_drill_clears_explorer_filters():
     st.session_state['ex_q_value'] = 'old search'
     try:
         state.drill(theme='Printing (Mac side)')
-    except Exception:  # switch_page needs a running app; only the state change matters here
+    except Exception:  # noqa: BLE001 - switch_page needs a running app; only the state change matters here
         pass
     assert 'ex_theme' not in st.session_state and 'ex_q' not in st.session_state
     assert 'ex_q_value' not in st.session_state
@@ -740,7 +742,6 @@ class _Plant:
 
 @pytest.mark.parametrize('how', ['open_folder', 'open_file', 'link'])
 def test_cache_pickles_are_read_only_when_private(tmp_path, monkeypatch, how):
-    import os
     import pickle
     from ticket_analysis.app import state
     cache, mark = tmp_path / 'cache', tmp_path / 'PWNED'
@@ -1371,7 +1372,7 @@ def _theme_from_focus(subtheme):
         st.session_state['page'] = 'focus'
         try:
             theme_detail.open_theme('Printing (Mac side)', subtheme)
-        except Exception:  # the switch itself needs the running app; the state it leaves is what is tested
+        except Exception:  # noqa: BLE001 - the switch itself needs the running app; the state it leaves is what is tested
             pass
     pages = {'focus': st.Page(lambda: None, title='Focus', url_path='focus'),
              'theme': st.Page(theme_detail.render, title='Theme detail', url_path='theme')}
