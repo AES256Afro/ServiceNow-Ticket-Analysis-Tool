@@ -173,7 +173,8 @@ def render():
                     + '. Their validation summary is below.')
     st.write('Drop one or more incident exports (.xlsx, first sheet). Files stay on this machine.')
     # Button states are known before the buttons render, so the guide hides in the run that loads data.
-    loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last', 'ld_add', 'ld_add_last'))
+    loading = any(st.session_state.get(k) for k in ('ld_upload', 'ld_sample', 'ld_last', 'ld_add', 'ld_add_last',
+                                                     'ld_prev'))
     last = state.last_load() if state.data() is None else None
     if state.data() is None and not loading:
         # Open on a first visit; someone who has loaded files before has read it.
@@ -198,13 +199,21 @@ def render():
                         help='Analyzes the loaded files and these together; the filters stay.') \
         if state.data() is not None else False
     go_sample = row.button('Load the bundled synthetic export', disabled=not SAMPLE.exists(), key='ld_sample')
-    go_last = row.button('Reopen last files: ' + state.md(state.last_label(last)), key='ld_last',
+    go_last = row.button('Reopen last files: ' + state.md(state.last_label(last)), key='ld_last', shortcut='Alt+O',
                         help='Kept in the project .cache folder; "Clear cached data" removes them.') if last else False
     # A new session has nothing loaded, so "Add to the loaded files" is not offered; next month's export still
     # joins the files kept from last time in one step.
     go_add_last = row.button('Add to the last files', disabled=not ups, key='ld_add_last',
                              help='Analyzes these uploads together with the last files: '
                                   + state.last_label(last) + '.') if last else False
+    # The set loaded before this one, while it is kept: undoes a load that replaced the wrong files.
+    prev = state.last_load(state.PREVIOUS_FILES) if state.data() is not None else None
+    go_prev = False
+    if prev:
+        back = st.container(horizontal=True, vertical_alignment='center')
+        back.caption('Replaced the wrong files?')
+        go_prev = back.button('Go back to the files loaded before: ' + state.md(state.last_label(prev)),
+                              key='ld_prev', type='tertiary', icon=':material/undo:')
 
     files = None
     if go_upload and ups:
@@ -217,6 +226,8 @@ def render():
         files = last['files']
     elif go_add_last and ups:
         files = _add_files(ups, last['files'])
+    elif go_prev:
+        files = prev['files']
     if files:
         with st.spinner('Loading and classifying…'):
             df, info, rep = state.load_and_analyze(files, rules)

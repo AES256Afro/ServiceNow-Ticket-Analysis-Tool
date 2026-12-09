@@ -221,7 +221,7 @@ def test_export_build_all_builds_every_file_and_offers_one_zip():
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert all(at.session_state[k] for k in ('findings', 'xlsx', 'html'))
-    assert any(b.label == 'Download all four as a .zip' for b in at.get('download_button'))
+    assert any(b.label == 'Download all four, internal (.zip)' for b in at.get('download_button'))
 
 
 def test_the_zip_holds_each_file_under_its_own_name():
@@ -240,7 +240,8 @@ def test_cli_all_writes_the_four_files_named_like_the_export_screen(tmp_path):
     (tmp_path / 'reports').mkdir()
     assert main(['all', '--export', str(EXPORT), '--out-dir', str(out), '--last-days', '90']) == 0
     names = sorted(p.name for p in out.iterdir())
-    kinds = {'methodology_': '.md', 'ticket_analysis_': '.xlsx', 'ticket_findings_': '.md', 'ticket_snapshot_': '.html'}
+    kinds = {'ticket_methodology_': '.md', 'ticket_workbook_': '.xlsx', 'ticket_findings_': '.md',
+             'ticket_snapshot_': '.html'}
     stamps = set()
     for n in names:
         pre = next(k for k in kinds if n.startswith(k))
@@ -395,3 +396,96 @@ def test_a_look_at_spot_check_writes_no_marks_file():
     assert not list(state.CACHE_DIR.glob('*.marks'))
     next(r for r in at.radio if r.label == 'Mark').set_value('right').run()
     assert len(list(state.CACHE_DIR.glob('*.marks'))) == 1
+
+
+def test_cli_takes_the_view_last_set_in_the_app_unless_told_not_to(tmp_path, capsys):
+    settings.update(view={'filters': {'Location': ['Site A']}, 'window_days': 90, 'focus_by': 'subtheme',
+                          'focus_top': 5, 'focus_cmp': None, 'ri_base': 30, 'ri_after': None})
+    out = tmp_path / 'f.md'
+    assert main(['findings', '--export', str(EXPORT), '--out', str(out)]) == 0
+    err = capsys.readouterr().err
+    assert ("from the app's last settings (--no-saved-view to ignore them): window of 90 days; Focus ranks "
+            'subthemes; top 5; release baseline 30 business days; Site: Site A') in err
+    assert 'window 2031-10-03 to 2031-12-31' in err
+    text = out.read_text()
+    assert 'Site: Site A' in text and 'the top 5 sub-themes' in text.replace('**', '')
+    # A flag wins over the kept value; --no-saved-view drops them all.
+    assert main(['findings', '--export', str(EXPORT), '--out', str(out), '--top', '3', '--no-saved-view']) == 0
+    err = capsys.readouterr().err
+    assert 'from the app' not in err and 'Filters applied: none' in out.read_text()
+
+
+def test_cli_filters_narrow_the_tickets_and_name_the_files(tmp_path, capsys):
+    out = tmp_path / 'r'
+    assert main(['all', '--export', str(EXPORT), '--out-dir', str(out), '--filter', 'site=Site A',
+                 '--filter', 'platform=Mobile', '--filter', 'site=Site B', '--top', '5']) == 0
+    names = sorted(p.name for p in out.iterdir())
+    assert all('_top5_Site-A-Site-B-mobile.' in n for n in names), names
+    text = next(out.glob('ticket_findings_*')).read_text()
+    assert 'Site: Site A, Site B' in text and 'Platform: Mobile' in text
+    with pytest.raises(SystemExit):
+        main(['findings', '--export', str(EXPORT), '--out', str(tmp_path / 'x.md'), '--filter', 'colour=red'])
+    assert 'is not FIELD=VALUE' in capsys.readouterr().err
+    assert main(['findings', '--export', str(EXPORT), '--out', str(tmp_path / 'x.md'), '--filter', 'site=Mars']) == 2
+    err = capsys.readouterr().err
+    assert 'no loaded ticket has Location Mars' in err and 'no loaded ticket matches the filters Site: Mars' in err
+
+
+def test_export_offers_a_zip_to_share_and_saves_the_four_files_into_a_month_folder(tmp_path):
+    at = AppTest.from_function(app_screen, args=('export',), default_timeout=APP_TIMEOUT)
+    at.run()
+    build = next(b for b in at.button if b.label == 'Build all')
+    assert build.proto.shortcut == 'alt+b'
+    build.click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    share = next(b for b in at.get('download_button') if b.label == 'Download the three to share (.zip)')
+    assert 'no asset IDs' in share.proto.help
+    at.text_input(key='ex_reports_dir').input(str(tmp_path / 'reports')).run()
+    at.button(key='ex_save').click().run()
+    month = tmp_path / 'reports' / f'{at.session_state["window"][1]:%Y-%m}'
+    names = sorted(p.name.split('_')[1] for p in month.iterdir())
+    assert names == ['findings', 'methodology', 'snapshot', 'workbook']
+    assert any(s.value.startswith(f'Wrote 4 files to {month}') for s in at.success)
+    assert settings.read()['reports_dir'] == str(tmp_path / 'reports')
+    # Never into the rules folder, which every load reads.
+    at.text_input(key='ex_reports_dir').input(str(DEFAULT_RULES_DIR)).run()
+    at.button(key='ex_save').click().run()
+    assert any('inside the rules folder' in e.value for e in at.error)
+    assert not (DEFAULT_RULES_DIR / f'{at.session_state["window"][1]:%Y-%m}').exists()
+
+
+def test_the_share_zip_leaves_the_workbook_out():
+    from ticket_analysis.app.screens.export import SHARED
+    assert 'xlsx' not in SHARED and set(SHARED) == {'findings', 'html', 'note'}
+
+
+def test_every_output_is_named_by_kind_rules_window_and_what_else_sets_it_apart(analyzed, package_rules):
+    from ticket_analysis.export.common import ExportContext, output_name
+    ctx = ExportContext.build(*analyzed, package_rules, '2031-12-01', '2031-12-31')
+    v = package_rules.version
+    assert output_name('findings', ctx) == f'ticket_findings_{v}_2031-12-01_2031-12-31.md'
+    assert output_name('share', ctx, 'Site-A') == f'ticket_share_{v}_2031-12-01_2031-12-31_Site-A.zip'
+    ctx = ExportContext.build(*analyzed, package_rules, '2031-12-01', '2031-12-31', focus_by='subtheme',
+                              focus_top=5, example_rules=True)
+    assert output_name('workbook', ctx) == f'EXAMPLE_RULES_ticket_workbook_{v}_2031-12-01_2031-12-31_subthemes_top5.xlsx'
+
+
+def test_a_load_that_replaced_the_files_can_be_undone(monkeypatch, tmp_path, later_export):
+    from ticket_analysis.app import state
+    monkeypatch.setattr(state, 'CACHE_DIR', tmp_path / 'c')
+    first = [(EXPORT.name, EXPORT.read_bytes())]
+    later = [(later_export.name, later_export.read_bytes())]
+    state.remember_files(first)
+    state.remember_files(first)
+    assert state.last_load(state.PREVIOUS_FILES) is None
+    state.remember_files(later)
+    assert state.last_load(state.PREVIOUS_FILES)['files'] == first and state.last_files() == later
+    at = AppTest.from_function(app_screen, args=('load_data',), default_timeout=APP_TIMEOUT)
+    at.run()
+    back = at.button(key='ld_prev')
+    assert back.label == 'Go back to the files loaded before: ' + state.md(EXPORT.name)
+    back.click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state['files'] == first
+    # The set just left is the one offered now, so the undo can itself be undone.
+    assert state.last_load(state.PREVIOUS_FILES)['files'] == later

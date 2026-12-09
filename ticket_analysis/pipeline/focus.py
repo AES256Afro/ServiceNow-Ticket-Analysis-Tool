@@ -468,6 +468,54 @@ def earlier(full: pd.DataFrame, rules, start: dt.date, end: dt.date, days: int, 
     return problems(win, cut, rules.release_list, e, ranges, baseline_days, window_days, by), f'{s} to {e}'
 
 
+# Ranked lists kept from built findings reports (local/settings.json, kept_lists), for a comparison the loaded
+# files cannot reach back to: last month's export need not be loaded again. Aggregates only: names and counts.
+KEPT_LISTS = 12
+KEPT_ROWS = 100
+# How far a kept list's first and last day may be from the window asked for: a monthly report is not always built
+# on the same day.
+KEPT_SLACK = 7
+
+
+def kept_entry(ranked: pd.DataFrame, by: str, start: dt.date, end: dt.date, version: str, filters: list[str],
+               built: dt.date) -> dict:
+    rows = ranked.head(KEPT_ROWS)[['rank', 'theme', 'subtheme', 'tickets', 'score']]
+    return {'by': by, 'start': str(start), 'end': str(end), 'rules': version, 'filters': list(filters),
+            'built': str(built),
+            'rows': [{'rank': int(r['rank']), 'theme': str(r['theme']), 'subtheme': str(r['subtheme'] or ''),
+                      'tickets': int(r['tickets']), 'score': float(r['score'])} for r in rows.to_dict('records')]}
+
+
+def keep_list(lists, entry: dict) -> list[dict]:
+    """lists with entry added, newest last: a rebuild of the same list replaces it; at most KEPT_LISTS."""
+    def same(x):
+        return all(x.get(k) == entry[k] for k in ('by', 'start', 'end', 'filters'))
+    kept = [x for x in lists or [] if isinstance(x, dict) and not same(x)]
+    return (kept + [entry])[-KEPT_LISTS:]
+
+
+def from_kept(lists, by: str, start: dt.date, end: dt.date, days: int, filters: list[str],
+              version: str) -> tuple[pd.DataFrame | None, str]:
+    """The kept list closest to the window moved `days` back, for the same level and filters: (ranked, its window
+    as text), or (None, '')."""
+    s, e = start - dt.timedelta(days=days), end - dt.timedelta(days=days)
+    fits = []
+    for x in lists or []:
+        try:
+            xs, xe = dt.date.fromisoformat(x['start']), dt.date.fromisoformat(x['end'])
+            ok = x['by'] == by and list(x['filters']) == list(filters) and x['rows']
+        except (KeyError, TypeError, ValueError):
+            continue
+        if ok and abs((xe - e).days) <= KEPT_SLACK and abs((xs - s).days) <= KEPT_SLACK:
+            fits.append((abs((xe - e).days), x))
+    if not fits:
+        return None, ''
+    x = min(fits, key=lambda f: f[0])[1]
+    other = f'; its counts came from rules {x["rules"]}, not {version}' if x['rules'] != version else ''
+    return (pd.DataFrame(x['rows']),
+            f'{x["start"]} to {x["end"]}, from the findings report built on {x["built"]}{other}')
+
+
 def comparison_lines(listed: pd.DataFrame, changes: tuple[str, dict, list[str]], days: int) -> tuple[str, list[str]]:
     """A heading and its lines for the exports: each item's change, then the items no longer on the list."""
     when, lines, left = changes

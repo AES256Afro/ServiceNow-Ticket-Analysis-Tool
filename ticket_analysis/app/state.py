@@ -19,6 +19,7 @@ from .. import example_notice as EX
 from .. import settings
 from .. import labels as L
 from ..labels import LABELS, PERCENT
+from ..export.common import apply_filters, filter_text
 from ..mdtext import escape
 from ..pipeline import metrics as M
 from ..pipeline.load import load_exports
@@ -29,6 +30,8 @@ from ..pipeline.run import analyze
 DEFAULT_WINDOW_DAYS = 180
 CACHE_KEEP = 3
 LAST_FILES = 'last_files.pkl'
+# The set LAST_FILES held before the last load replaced it, so a click on the wrong load button can be undone.
+PREVIOUS_FILES = 'previous_files.pkl'
 # Built from the loaded data, so stale once new data arrives (rt_ are Rule tuning's kept previews).
 DERIVED_KEYS = ('drill', 'xlsx', 'html', 'findings', 'rt_preview', 'rt_focus_preview')
 
@@ -135,7 +138,7 @@ def _cache_key(files: list[tuple[str, bytes]], rules: Rules) -> str:
     # The pipeline source is part of the key, so a code change never reads a pickle with old columns.
     for src in sorted((PACKAGE_DIR / 'pipeline').glob('*.py')):
         h.update(src.read_bytes())
-    # In load order: the first copy of a duplicate incident number wins, so order changes the data.
+    # In load order: between files that reach the same date, the first copy of a duplicate number wins.
     for name, data in files:
         h.update(name.encode())
         h.update(hashlib.sha256(data).digest())
@@ -188,7 +191,8 @@ def _mtime(p: Path) -> float | None:
 
 def prune_cache(keep: int = CACHE_KEEP) -> None:
     """Each analysis pickle holds the full ticket text; keep only the most recent few."""
-    runs = [(m, p) for p in CACHE_DIR.glob('*.pkl') if p.name != LAST_FILES and (m := _mtime(p)) is not None]
+    runs = [(m, p) for p in CACHE_DIR.glob('*.pkl') if p.name not in (LAST_FILES, PREVIOUS_FILES)
+            and (m := _mtime(p)) is not None]
     for _, old in sorted(runs, reverse=True)[keep:]:
         old.unlink(missing_ok=True)
     # A process killed mid-write leaves its temp file, which holds full ticket text. An hour is far longer than
@@ -211,6 +215,9 @@ def remember_files(files: list[tuple[str, bytes]], rep=None) -> None:
     about = {} if rep is None else {'rows': rep.rows, 'first': rep.date_min.date(), 'last': rep.date_max.date(),
                                     'loaded': dt.date.today()}
     try:
+        old = last_files()
+        if old and [EX.sha256(b) for _, b in old] != [EX.sha256(b) for _, b in files]:
+            os.replace(CACHE_DIR / LAST_FILES, CACHE_DIR / PREVIOUS_FILES)
         _write_private(CACHE_DIR / LAST_FILES, {'files': files, **about})
     except OSError:
         pass  # only a convenience; the loaded data is already in the session
@@ -233,9 +240,10 @@ def _write_private(path: Path, obj) -> None:
         raise
 
 
-def last_load() -> dict | None:
-    """The last loaded files ('files') and, when kept with them, their rows, first and last day and load date."""
-    path = CACHE_DIR / LAST_FILES
+def last_load(name: str = LAST_FILES) -> dict | None:
+    """The last loaded files ('files') and, when kept with them, their rows, first and last day and load date.
+    name=PREVIOUS_FILES gives the set loaded before those."""
+    path = CACHE_DIR / name
     if not path.exists():
         return None
     try:
@@ -366,7 +374,7 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_res
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'ri_rank_row', 'rd_plat_value',
              'rd_pair_value', 'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_from', 'td_freq_value',
              'spot_seed_value', 'spot_theme_value', 'spot_marks', 'ex_q_value', 'ex_theme_value', 'ex_sub_value',
-             'ex_basis_value', 'ex_tag_value', 'ex_low_value')
+             'ex_basis_value', 'ex_tag_value', 'ex_low_value', 'ex_table_value')
 
 
 def forget_data() -> None:
@@ -414,7 +422,8 @@ def require_data() -> pd.DataFrame:
         last = last_load()
         # After a refresh or in a new session the kept files reopen here and this screen comes back, instead of a
         # trip to Load data and back.
-        if last and st.button('Reopen last files: ' + md(last_label(last)), type='primary', key='rq_reopen'):
+        if last and st.button('Reopen last files: ' + md(last_label(last)), type='primary', key='rq_reopen',
+                              shortcut='Alt+O'):
             with st.spinner('Loading and classifying…'):
                 df, info, rep = load_and_analyze(last['files'], current_rules())
             if df is None:
@@ -430,10 +439,7 @@ def require_data() -> pd.DataFrame:
     return df
 
 
-FILTER_FIELDS = [('Location', 'Site'), ('Assignment Group', 'Assignment group'), ('model', 'Device model'),
-                 ('platform', 'Platform')]
-# Kept apart from FILTER_FIELDS: tags are a tuple per ticket, not a column value to list.
-TAG_FILTER = ('tag', 'Tag')
+FILTER_FIELDS, TAG_FILTER = L.FILTER_FIELDS, L.TAG_FILTER
 
 
 def reset_filters() -> None:
@@ -472,13 +478,7 @@ def filter_values() -> dict[str, list]:
 
 
 def active_filters() -> list[str]:
-    out = []
-    for col, label in FILTER_FIELDS + [TAG_FILTER]:
-        sel = st.session_state.get(f'f_{col}')
-        if sel:
-            name = L.tag_name if col == TAG_FILTER[0] else (lambda v: L.PLATFORMS.get(v, str(v)))
-            out.append(f'{label}: {", ".join(map(name, sel))}')
-    return out
+    return filter_text(filter_values())
 
 
 def copy_back(copy: str, widget: str) -> None:
@@ -498,13 +498,57 @@ def _filter_widget(label: str, opts: list, col: str, show=None) -> None:
                            else None)
 
 
+# Quick window lengths; each ends on the last day of data, as the window kept between sessions does.
+WINDOWS = {'30': 'Last 30 days', '90': 'Last 90 days', '180': 'Last 180 days', '365': 'Last 365 days',
+           'month': 'Last full calendar month', 'all': 'All loaded data', 'custom': 'Custom dates'}
+
+
+def _month(lo: dt.date, hi: dt.date) -> tuple:
+    """The last calendar month the data covers to its end (the one before hi's, unless hi is a month's last day)."""
+    end = hi if (hi + dt.timedelta(days=1)).day == 1 else hi.replace(day=1) - dt.timedelta(days=1)
+    return max(lo, end.replace(day=1)), end
+
+
+def window_preset(df: pd.DataFrame, win) -> str:
+    """Which quick length the window is, or custom."""
+    lo, hi = df['Created'].min().date(), df['Created'].max().date()
+    if tuple(win) == (lo, hi):
+        return 'all'
+    if tuple(win) == _month(lo, hi):
+        return 'month'
+    return next((k for k in ('30', '90', '180', '365')
+                 if tuple(win) == (max(lo, hi - dt.timedelta(days=int(k) - 1)), hi)), 'custom')
+
+
+def _set_preset(df: pd.DataFrame) -> None:
+    pick = st.session_state['window_pick']
+    lo, hi = df['Created'].min().date(), df['Created'].max().date()
+    if pick.isdigit():
+        set_window_days(df, int(pick))
+    elif pick in ('month', 'all'):
+        st.session_state['window'] = _month(lo, hi) if pick == 'month' else (lo, hi)
+        st.session_state.pop('window_input', None)
+
+
 def sidebar_filters(df: pd.DataFrame) -> None:
     st.sidebar.markdown('### Filters')
     lo, hi = df['Created'].min().date(), df['Created'].max().date()
     win = st.session_state.get('window', (lo, hi))
-    picked = st.sidebar.date_input('Analysis window', value=win, min_value=lo, max_value=hi, key='window_input')
+    slot = st.sidebar.container()
+    # Set through its state, not value=: a keyed date box keeps showing its old dates when only value= changes,
+    # so a window set elsewhere (a quick length, Reset filters) would read wrong. Code that sets the window drops
+    # the box's state, and it is refilled here.
+    if 'window_input' not in st.session_state:
+        st.session_state['window_input'] = win
+    picked = st.sidebar.date_input('Analysis window', min_value=lo, max_value=hi, key='window_input')
     if isinstance(picked, (tuple, list)) and len(picked) == 2:
         st.session_state['window'] = tuple(picked)
+    # Set from the window on every run (the second way above VIEW_KEYS), after the dates below are read, so dates
+    # picked there show as custom at once.
+    st.session_state['window_pick'] = window_preset(df, st.session_state.get('window', (lo, hi)))
+    slot.selectbox('Window', list(WINDOWS), format_func=WINDOWS.get, key='window_pick', on_change=_set_preset,
+                   args=(df,), help='Each length ends on the last day of the loaded data. Custom dates: pick them '
+                                    'below.')
     for col, label in FILTER_FIELDS:
         _filter_widget(label, sorted(df[col].unique().tolist()), col,
                        show=(lambda v: L.PLATFORMS.get(v, v)) if col == 'platform' else None)
@@ -521,26 +565,11 @@ def filtered(df: pd.DataFrame | None = None, use_window: bool = True) -> pd.Data
     if use_window and st.session_state.get('window'):
         s, e = st.session_state['window']
         out = out[(out['Created'] >= pd.Timestamp(s)) & (out['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1))]
-    for col, _ in FILTER_FIELDS:
-        sel = st.session_state.get(f'f_{col}')
-        if sel:
-            out = out[out[col].isin(sel)]
-    tags = st.session_state.get(f'f_{TAG_FILTER[0]}')
-    if tags:
-        out = out[carries(out, tags)]
-    return out
+    return apply_filters(out, filter_values())
 
 
 def tags_in(df: pd.DataFrame) -> set[str]:
     return {t for ts in df['tags'] for t in ts}
-
-
-def carries(df: pd.DataFrame, tags) -> pd.Series:
-    """Rows carrying any of the tags."""
-    want = set(tags)
-    # astype: on no rows map gives an object Series, which pandas reads as a list of column names and returns a
-    # frame with no columns, so the next screen fails on a missing 'theme'.
-    return df['tags'].map(lambda ts: bool(want.intersection(ts))).astype(bool)
 
 
 ESCALATED_HELP = 'T' + M.ESCALATION_DEFINITION.removeprefix('Escalated: t') + '.'
@@ -677,7 +706,9 @@ def csv_bytes(df: pd.DataFrame, notice: bool) -> bytes:
     df = df.map(csv_safe)
     if notice:
         df.insert(0, EX.CSV_COLUMN, EX.MARK)
-    return df.to_csv(index=False).encode()
+    # With a byte order mark Excel opens the file as UTF-8; without one it reads curly quotes and accented names
+    # from ServiceNow text in the system code page.
+    return df.to_csv(index=False).encode('utf-8-sig')
 
 
 def _pct_above(share: float, limit: float) -> str:

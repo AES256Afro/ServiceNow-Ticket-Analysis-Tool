@@ -15,3 +15,6 @@ reference/out.json
 
 # Pinned reference counts from an onsite analysis (check --expected local/expected.yaml).
 /local/
+
+# Reports the Export screen saves (Save to a folder) by default.
+/reports/

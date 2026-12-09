@@ -483,8 +483,7 @@ def test_load_warnings_count_in_words_and_say_what_follows():
     raw.loc[3, 'Number'] = raw.loc[2, 'Number']
     _, rep = load_exports([('one.xlsx', _xlsx(raw))])
     w = rep.warnings()
-    assert any(x.startswith('1 incident number appears more than once') and 'Only the first copy of each' in x
-               for x in w)
+    assert any(x.startswith('1 incident number appears more than once') and 'the newer export' in x for x in w)
     assert '1 row has no asset. Such rows count as tickets, but never as repeats or on Repeat devices' in w
     assert any(x.startswith('1 row has an unreadable Created date and was left out') for x in w)
     assert not any('(s)' in x for x in w)
@@ -492,3 +491,19 @@ def test_load_warnings_count_in_words_and_say_what_follows():
     raw['Asset'] = None
     _, rep = load_exports([('five.xlsx', _xlsx(raw))])
     assert any(x.startswith('5 rows have no asset.') for x in rep.warnings())
+
+
+def test_overlapping_exports_keep_the_copy_from_the_newer_export_in_any_order():
+    # Next month's export repeats most of this month's tickets with their later close notes.
+    raw = _small(6).sort_values('Created').reset_index(drop=True)
+    old, new = raw.iloc[:4].copy(), raw.iloc[2:].copy()
+    new['Close notes'] = 'Closed later: replaced the keyboard.'
+    for order in ([('old.xlsx', old), ('new.xlsx', new)], [('new.xlsx', new), ('old.xlsx', old)]):
+        df, rep = load_exports([(n, _xlsx(d)) for n, d in order])
+        assert len(df) == 6 and len(rep.duplicate_numbers) == 2
+        kept = df.set_index('Number').loc[raw['Number'].iloc[2:4], 'source_file']
+        assert kept.eq('new.xlsx').all(), kept
+        assert set(df.loc[df['Number'].isin(raw['Number'].iloc[:2]), 'source_file']) == {'old.xlsx'}
+    # Same last date: load order decides, and within one file the first copy is kept.
+    df, _ = load_exports([('a.xlsx', _xlsx(raw)), ('b.xlsx', _xlsx(raw))])
+    assert set(df['source_file']) == {'a.xlsx'} and len(df) == 6

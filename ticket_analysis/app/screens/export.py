@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import io
-import re
 import zipfile
+from pathlib import Path
 
 import streamlit as st
 
-from ... import example_notice as EX
-from ...export.common import ExportContext, loaded_asset_ids
+from ... import PROJECT_DIR, settings
+from ...export.common import ExportContext, filter_slug, loaded_asset_ids, output_name, write_files
 from ...export.findings import findings_report
 from ...export.methodology import methodology_note
 from ...export.static_html import SnapshotPrivacyError, build_snapshot
@@ -20,10 +20,15 @@ from . import focus as focus_screen
 from . import release_impact
 
 
-def filter_slug(values: dict[str, list]) -> str:
-    """The filter values, for the file names: reports for two sites in one window would otherwise share one."""
-    picked = [str(v) for vs in values.values() for v in vs]
-    return re.sub(r'[^A-Za-z0-9]+', '-', '_'.join(picked)).strip('-')[:40].rstrip('-')
+# Where Save to a folder puts the files until another folder is chosen; git ignores it.
+REPORTS_DIR = PROJECT_DIR / 'reports'
+# The three files that hold no asset IDs or ticket text: what goes to colleagues.
+SHARED = ('findings', 'html', 'note')
+
+
+def reports_dir() -> Path:
+    p = settings.read().get('reports_dir')
+    return settings.folder(p) if isinstance(p, str) and p.strip() else REPORTS_DIR
 
 
 def render():
@@ -48,7 +53,8 @@ def render():
                               focus_by=focus_screen.level(), focus_top=focus_screen.top_n(),
                               compare_days=focus_screen.compare_days(),
                               actions=logged,
-                              example_rules=state.example_rules())
+                              example_rules=state.example_rules(),
+                              kept_lists=settings.read().get('kept_lists'))
     st.write(f'Analysis window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in the findings report, '
@@ -61,23 +67,23 @@ def render():
                 'reset the filters in the sidebar.')
         return
     slug = filter_slug(state.filter_values())
-    stamp = f'{ctx.rules.version}_{s}_{e}' + (f'_{slug}' if slug else '')
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.
-    sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df),
-           ctx.focus_by, ctx.focus_top, ctx.compare_days, repr(ctx.actions), ctx.example_rules)
+    sig = (output_name('reports', ctx, slug), tuple(state.active_filters()), ctx.baseline_days, ctx.after_days,
+           len(ctx.df), ctx.focus_by, ctx.focus_top, ctx.compare_days, repr(ctx.actions), ctx.example_rules)
     for k in ('xlsx', 'html', 'findings'):
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)
-    names = {k: EX.file_name(f'{prefix}_{stamp}.{ext}', ctx.example_rules)
-             for k, prefix, ext in (('findings', 'ticket_findings', 'md'), ('xlsx', 'ticket_analysis', 'xlsx'),
-                                    ('html', 'ticket_snapshot', 'html'), ('note', 'methodology', 'md'))}
+    names = {k: output_name(kind, ctx, slug) for k, kind in (('findings', 'findings'), ('xlsx', 'workbook'),
+                                                             ('html', 'snapshot'), ('note', 'methodology'))}
     # The monthly run wants all four files; one click builds them and one download carries them.
     top = st.container(horizontal=True, vertical_alignment='center')
-    every = top.button('Build all', type='primary', help='Builds the findings report, workbook and snapshot; the '
-                                                          'methodology note is always ready.')
-    # Filled once the builds below have run: the zip is what Build all is for, so it sits next to it.
-    zip_slot = top.container()
+    every = top.button('Build all', type='primary', shortcut='Alt+B',
+                       help='Builds the findings report, workbook and snapshot; the methodology note is always '
+                            'ready.')
+    # Filled once the builds below have run: the zips are what Build all is for, so they sit right under it.
+    # On a row of its own: three buttons nested in Build all's row wrapped around it on a narrow pane.
+    zip_slot = st.container()
     failed = []
 
     # One full-width card per output: three columns wrapped headings and buttons at laptop widths.
@@ -90,6 +96,8 @@ def render():
                 with st.spinner('Building the findings report…'):
                     st.session_state['findings'] = findings_report(ctx)
                 st.session_state['findings_sig'] = sig
+                # Next month's Focus compares with this list without this month's export loaded.
+                settings.keep_list(ctx.kept_entry())
             except SnapshotPrivacyError as err:
                 st.session_state.pop('findings', None)
                 failed.append('findings report')
@@ -134,12 +142,37 @@ def render():
     built = {k: st.session_state[k] for k in ('findings', 'xlsx', 'html') if st.session_state.get(k)}
     with zip_slot:
         if len(built) == 3:
-            st.download_button('Download all four as a .zip', bundle({**built, 'note': note}, names),
-                               EX.file_name(f'ticket_reports_{stamp}.zip', ctx.example_rules), 'application/zip',
-                               type='primary')
+            every_file = {**built, 'note': note}
+            row = st.container(horizontal=True, vertical_alignment='center')
+            row.download_button('Download all four, internal (.zip)', bundle(every_file, names),
+                                output_name('reports', ctx, slug), 'application/zip', type='primary',
+                                help='The workbook in it lists asset IDs: keep this one inside the team.')
+            row.download_button('Download the three to share (.zip)',
+                                bundle({k: every_file[k] for k in SHARED}, names), output_name('share', ctx, slug),
+                                'application/zip', help='Findings report, snapshot and methodology note: '
+                                                        'aggregates only, no asset IDs or ticket text.')
+            with row.popover('Save to a folder', icon=':material/folder:'):
+                _save_form({names[k]: body for k, body in every_file.items()}, e)
         elif failed:
             st.caption(f'Not built: {" and ".join(failed)}; the reason is in its card below. The .zip needs all '
                        'three.')
+
+
+def _save_form(files: dict[str, str | bytes], end) -> None:
+    """Write the four files into <reports folder>/<YYYY-MM of the window end>, so the month is filed in one step."""
+    typed = st.text_input('Reports folder', value=str(reports_dir()), key='ex_reports_dir',
+                          help='Kept for next time. The files go into a folder named for the month the analysis '
+                               'window ends in.')
+    dest = settings.folder(typed) / f'{end:%Y-%m}'
+    st.caption(f'Into {state.md(str(dest))}. Files of the same name there are replaced.')
+    if st.button('Save the four files there', key='ex_save'):
+        try:
+            wrote = write_files(dest, files, state.rules_dir())
+        except OSError as err:
+            st.error(f'Not saved: {err}')
+        else:
+            settings.update(reports_dir=str(settings.folder(typed)))
+            st.success(f'Wrote {len(wrote)} files to {dest}.')
 
 
 def bundle(files: dict, names: dict) -> bytes:

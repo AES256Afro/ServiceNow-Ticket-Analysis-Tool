@@ -703,8 +703,9 @@ def test_explorer_names_the_fields_the_tag_rules_read(converted):
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
     at.session_state['rules'] = load_rules(converted[0])
+    at.run()
     # AppTest has no dataframe selection API; the widget state is what a click in the browser sends.
-    at.session_state['ex_table'] = {'selection': {'rows': [0], 'columns': [], 'cells': []}}
+    at.session_state[at.session_state['_ex_key']] = {'selection': {'rows': [0], 'columns': [], 'cells': []}}
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     line = next(c.value for c in at.caption if c.value.startswith('The tag rules read'))

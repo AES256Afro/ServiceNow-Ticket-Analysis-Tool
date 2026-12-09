@@ -1,5 +1,32 @@
 #!/usr/bin/env bash
-# Start the app on http://127.0.0.1:8501 (loopback only; settings in .streamlit/config.toml).
+# Start the app on http://127.0.0.1:8501 (loopback only; settings in .streamlit/config.toml) and open it in the
+# browser. When it is already running, only open it: a second start would stop on the busy port. With arguments
+# (another port, say) it starts Streamlit as given and opens nothing, since the address may differ.
 set -euo pipefail
 cd "$(dirname "$0")"
-exec .venv/bin/streamlit run ticket_analysis/app/streamlit_app.py --server.address 127.0.0.1 "$@"
+APP=ticket_analysis/app/streamlit_app.py
+if [ "$#" -gt 0 ]; then
+  exec .venv/bin/streamlit run "$APP" --server.address 127.0.0.1 "$@"
+fi
+URL=http://127.0.0.1:8501
+up() { curl -fs "$URL/_stcore/health" >/dev/null 2>&1; }
+show() {
+  if command -v open >/dev/null 2>&1; then open "$URL"
+  elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$URL" >/dev/null 2>&1 &
+  else echo "Open $URL in a browser."
+  fi
+}
+if up; then
+  echo "Already running at $URL"
+  show
+  exit 0
+fi
+.venv/bin/streamlit run "$APP" --server.address 127.0.0.1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null' INT TERM
+for _ in $(seq 1 60); do
+  if up; then show; break; fi
+  kill -0 "$pid" 2>/dev/null || break
+  sleep 0.5
+done
+wait "$pid"

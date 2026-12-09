@@ -1,6 +1,9 @@
 """Screen 6: searchable, filterable ticket table with full text and scrubbed CSV export."""
 from __future__ import annotations
 
+import re
+import zlib
+
 import pandas as pd
 import streamlit as st
 
@@ -8,7 +11,7 @@ from ... import example_notice as EX
 from ... import labels as L
 from ...pipeline.privacy import IDENTIFIER_COLUMNS, SCRUB_SUMMARY, scrub_frame
 from .. import state
-from .export import filter_slug
+from ...export import common as C
 
 BASIS_HELP = ('Matched by says how the theme was found: a specific Category 3 value, a keyword in the short '
               'description, or a keyword in the description or close notes. No rule matched leaves the ticket '
@@ -25,11 +28,13 @@ SHOW = ['Number', 'Short description', 'Created', 'platform', 'theme', 'subtheme
 def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     """Narrow df to a drill from another screen.
 
-    Keys: theme, subtheme, platform, asset, number (exact match); group (a theme of that theme group); tag (ticket
-    carries it); week (week start); start and end (Created dates, end inclusive); business_days (weekdays only).
-    all_loaded is read by _drill_scope, not here.
+    Keys: theme, subtheme, platform, asset, number (exact match); numbers (any of these); group (a theme of that
+    theme group); tag (ticket carries it); week (week start); start and end (Created dates, end inclusive);
+    business_days (weekdays only). all_loaded is read by _drill_scope, not here.
     """
     out = df
+    if drill.get('numbers'):
+        out = out[out['Number'].isin(drill['numbers'])]
     for key, col in (('theme', 'theme'), ('subtheme', 'subtheme'), ('platform', 'platform'), ('asset', 'asset_id'),
                      ('number', 'Number')):
         if drill.get(key):
@@ -37,7 +42,7 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     if drill.get('group'):
         out = out[out['theme'].isin(state.current_rules().theme_groups.get(drill['group'], []))]
     if drill.get('tag'):
-        out = out[state.carries(out, [drill['tag']])]
+        out = out[C.carries(out, [drill['tag']])]
     if drill.get('week'):
         out = out[out['week'] == pd.Timestamp(drill['week'])]
     if drill.get('start'):
@@ -85,13 +90,33 @@ def _drill_scope(drill: dict) -> tuple[pd.DataFrame, str]:
 
 
 DRILL_NAMES = {'theme': 'Theme', 'subtheme': 'Sub-theme', 'group': 'Theme group', 'tag': 'Tag', 'platform': 'Platform',
-               'asset': 'Asset', 'number': 'Ticket', 'week': 'Week of'}
+               'asset': 'Asset', 'number': 'Ticket', 'numbers': 'Tickets', 'week': 'Week of'}
+# A ticket number as ServiceNow writes it (INC0012345, RITM0001234).
+NUMBER = re.compile(r'[A-Za-z]+\d+')
+# The copyable number list stops here: a longer one is slow to draw on every rerun and too long to paste anywhere.
+NUMBERS_SHOWN = 2000
+
+
+def number_list(q: str) -> list[str] | None:
+    """Two or more ticket numbers, as pasted from a list or an email: looked up, not searched as one phrase."""
+    tokens = [t for t in re.split(r'[\s,;]+', q.strip()) if t]
+    return tokens if len(tokens) > 1 and all(NUMBER.fullmatch(t) for t in tokens) else None
+
+
+def _go(label) -> None:
+    """Open another ticket (Previous, Next) or none. The table is drawn again under a new key, so its highlight
+    follows instead of keeping the row the user clicked last."""
+    if label is None:
+        st.session_state.pop('ex_table_value', None)
+    else:
+        st.session_state['ex_table_value'] = label
+    st.session_state['ex_nav'] = st.session_state.get('ex_nav', 0) + 1
 
 
 def drill_text(drill: dict) -> str:
     """What a drill narrows to, in words: "Theme: Backup; Tag: self service fix; created 2031-02-11 to
     2031-02-20, weekdays only"."""
-    show = {'tag': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v)}
+    show = {'tag': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v), 'numbers': ', '.join}
     parts = [f'{DRILL_NAMES.get(k, k)}: {show.get(k, str)(v)}' for k, v in drill.items()
              if k not in FLAGS + ('start', 'end')]
     if drill.get('start'):
@@ -103,6 +128,7 @@ def drill_text(drill: dict) -> str:
 def render():
     st.title('Ticket explorer')
     drill = st.session_state.get('drill') or {}
+    fresh = st.session_state.get('drill_fresh', False)
     df, note = _drill_scope(drill)
     if drill:
         shown = drill_text(drill)
@@ -150,10 +176,16 @@ def render():
     if basis:
         df = df[df['theme_basis'].isin(basis)]
     if tags:
-        df = df[state.carries(df, tags)]
+        df = df[C.carries(df, tags)]
     if low != 'any':
         df = df[df['low_info'] == (low == 'only low-information')]
-    if q:
+    numbers = number_list(q) if q else None
+    not_found = []
+    if numbers:
+        want = {n.upper() for n in numbers}
+        df = df[df['Number'].str.upper().isin(want)]
+        not_found = sorted(want - set(df['Number'].str.upper()))
+    elif q:
         hay = (df['Number'] + ' ' + df['Short description'] + ' ' + df['Description'] + ' ' + df['Close notes']
                + ' ' + df['Work notes'] + ' ' + df['Additional comments'])
         df = df[hay.str.contains(q, case=False, regex=False)]
@@ -163,6 +195,17 @@ def render():
     head.write(f'**{len(df):,}** tickets. Select a row to read its full text above the table.')
     head.button('Clear explorer filters', on_click=_clear_own_filters,
               disabled=all(st.session_state.get(k) in (None, '', [], 'any') for k in OWN_FILTERS))
+    if numbers:
+        st.caption(f'{len(set(n.upper() for n in numbers)) - len(not_found)} of {len(set(n.upper() for n in numbers))} '
+                   'ticket numbers found' + (f'; not in these tickets: {state.md(", ".join(not_found))}'
+                                              if not_found else '') + '.')
+    with st.expander(f'Ticket numbers ({len(df):,}), to copy'):
+        listed = [n for n in df['Number'].head(NUMBERS_SHOWN) if n]
+        st.code(', '.join(listed) or '(none)', language=None, wrap_lines=True)
+        st.caption('Newest first. The copy button is at the top right of the box. Paste the list into the search '
+                   'above to find these tickets again'
+                   + (f'. Only the first {NUMBERS_SHOWN:,} are listed; narrow the filters for the rest.'
+                      if len(df) > NUMBERS_SHOWN else '.'))
     st.caption(BASIS_HELP)
     view = df[SHOW].copy()
     view['tags'] = view['tags'].map(lambda ts: ', '.join(map(L.tag_name, ts)))
@@ -173,16 +216,36 @@ def render():
     # The selected ticket is drawn above the table: below it, it opened off screen on a laptop and a selection
     # seemed to do nothing.
     detail = st.container()
+    # The open ticket is kept by its row label (blank numbers are not unique), so a look at another screen keeps
+    # it and a filter change never shows whichever ticket now sits at the old row position. The table key
+    # follows the filters and Previous/Next, so its own selection never carries an old position over.
+    if fresh and drill.get('number') and len(df) == 1:
+        # A click on one ticket elsewhere (an evidence row) means to read it.
+        st.session_state['ex_table_value'] = df.index[0]
+    pick = st.session_state.get('ex_table_value')
+    pos = df.index.get_loc(pick) if pick in df.index else None
+    sig = repr((drill, q, themes, subs, basis, tags, low, state.filter_values(), st.session_state.get('window')))
+    key = f'ex_table_{zlib.crc32(sig.encode())}_{st.session_state.get("ex_nav", 0)}'
+    st.session_state['_ex_key'] = key
     ev = st.dataframe(view, hide_index=True, width='stretch', height=420, on_select='rerun',
-                      selection_mode='single-row', key='ex_table',
+                      selection_mode='single-row', key=key,
+                      selection_default={'selection': {'rows': [pos]}} if pos is not None else None,
                       column_config=state.column_config(view, pinned=('Number',)))
-
-    rows = ev.selection.rows if ev and ev.selection else []
-    # The selection survives a filter change, so its row number can point past the new table.
-    rows = [i for i in rows if i < len(df)]
-    if rows:
-        with detail:
-            _ticket(df.iloc[rows[0]])
+    rows = [i for i in (ev.selection.rows if ev and ev.selection else []) if i < len(df)]
+    if rows and rows[0] != pos:
+        pos = rows[0]
+        pick = st.session_state['ex_table_value'] = df.index[pos]
+    elif not rows and pos is not None and st.session_state.get('_ex_seen') == (key, [pos]):
+        # The open row was clicked again, which clears a selection: close the ticket.
+        st.session_state.pop('ex_table_value', None)
+        pos = None
+    st.session_state['_ex_seen'] = (key, rows if pos is not None else [])
+    with detail:
+        if pos is not None:
+            _ticket(df.iloc[pos], df.index, pos)
+        elif pick is not None and pick in state.require_data().index:
+            st.caption(f'{state.md(state.require_data().at[pick, "Number"] or "The ticket")} you had open is not '
+                       'in this list.')
 
     st.divider()
     st.subheader('Export these tickets')
@@ -191,14 +254,26 @@ def render():
                                 'text are not caught.')
     if not scrub_on:
         st.warning('The CSV will contain names, emails, phone numbers and ticket numbers. Keep it on this machine.')
-    # What narrowed the rows goes in the name: two downloads from one sitting would otherwise differ only by minute.
-    slug = filter_slug({**{k: [v] for k, v in drill.items() if k not in FLAGS}, **state.filter_values(),
-                        **{k: st.session_state.get(k) or [] for k in ('ex_theme', 'ex_sub', 'ex_tag')}})
-    stamp = f'{state.current_rules().version}_{pd.Timestamp.now():%Y%m%d-%H%M}' + (f'_{slug}' if slug else '')
+    # Named like the Export screen's files: the rules, the dates the rows come from, then what narrowed them.
+    slug = C.filter_slug({**{k: v if isinstance(v, list) else [v] for k, v in drill.items()
+                             if k not in FLAGS + ('start', 'end')}, **state.filter_values(),
+                          **{k: st.session_state.get(k) or [] for k in ('ex_theme', 'ex_sub', 'ex_tag')}})
+    s, e = _dates(drill)
+    stamp = f'{state.current_rules().version}_{s}_{e}' + (f'_{slug}' if slug else '')
     on = state.example_rules()
     # Built on click: the scrubbed CSV of every filtered row took most of each rerun while nobody downloaded it.
     st.download_button('Download filtered rows as CSV', lambda: state.csv_bytes(_csv_rows(df, scrub_on), on),
-                       EX.file_name(f'tickets_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', on), 'text/csv')
+                       EX.file_name(f'ticket_rows_{stamp}{"" if scrub_on else "_UNSCRUBBED"}.csv', on), 'text/csv')
+
+
+def _dates(drill: dict) -> tuple:
+    """The first and last day the rows can come from: the drill's dates, all loaded data, or the window."""
+    if drill.get('start'):
+        return drill['start'], drill.get('end', drill['start'])
+    full = state.require_data()
+    if drill.get('all_loaded') or not st.session_state.get('window'):
+        return full['Created'].min().date(), full['Created'].max().date()
+    return st.session_state['window']
 
 
 def _basis(r) -> str:
@@ -206,7 +281,15 @@ def _basis(r) -> str:
     return L.basis(r['theme_basis']) + (f', keyword rule {r["theme_rule"]}' if r.get('theme_rule') else '')
 
 
-def _ticket(r) -> None:
+def _ticket(r, labels: pd.Index, pos: int) -> None:
+    nav = st.container(horizontal=True, vertical_alignment='center')
+    # Alt and an arrow: a plain key would fire while typing in the search box.
+    nav.button('Previous', icon=':material/arrow_upward:', on_click=_go, args=(labels[pos - 1] if pos else None,),
+               disabled=pos == 0, shortcut='Alt+Up', key='ex_prev')
+    nav.button('Next', icon=':material/arrow_downward:', disabled=pos >= len(labels) - 1, shortcut='Alt+Down',
+               on_click=_go, args=(labels[pos + 1] if pos < len(labels) - 1 else None,), key='ex_next')
+    nav.button('Close', icon=':material/close:', on_click=_go, args=(None,), key='ex_close')
+    nav.caption(f'Ticket {pos + 1:,} of {len(labels):,}, newest first.')
     st.subheader(state.md(f'{r["Number"]}: {r["Short description"]}'))
     meta = [str(r['Created']), r['Location'], r['Assignment Group'], r['Asset'],
             r['State'] + (f' ({r["State reason"]})' if r['State reason'] else ''), f'source {r["source_file"]}']

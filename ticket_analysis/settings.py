@@ -1,8 +1,8 @@
-"""Choices kept between sessions on this machine: the rules folder, the view settings the exports depend on and a
-Rule tuning draft not yet saved.
+"""Choices kept between sessions on this machine: the rules folder, the view settings the exports depend on, a
+Rule tuning draft not yet saved, the reports folder and the ranked lists of built findings reports.
 
-Never ticket data: the file holds a folder path, filter values (site, group, model, platform and tag names),
-numbers and rule file text. It lives in local/, which git ignores, and not in .cache, which "Clear cached data"
+Never ticket data: the file holds folder paths, filter values (site, group, model, platform and tag names),
+numbers, rule file text and theme names with their counts. It lives in local/, which git ignores, and not in .cache, which "Clear cached data"
 removes.
 """
 from __future__ import annotations
@@ -44,6 +44,13 @@ def update(**values) -> None:
 def folder(text) -> Path:
     """A folder as typed: quotes and spaces around it dropped (a path pasted from Finder) and ~ expanded."""
     return Path(str(text).strip().strip('"\'').strip()).expanduser()
+
+
+def keep_list(entry: dict | None) -> None:
+    """Add a findings report's ranked list (pipeline.focus.kept_entry) for next month's comparison."""
+    if entry:
+        from .pipeline.focus import keep_list as add
+        update(kept_lists=add(read().get('kept_lists'), entry))
 
 
 def rules_dir() -> Path | None:

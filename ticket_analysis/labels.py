@@ -37,6 +37,10 @@ BASIS = {'category': 'Category 3 value', 'keyword-short': 'Keyword in short desc
          'keyword-long': 'Keyword in description or close notes', 'none': 'No rule matched',
          'platform': 'Mobile or Windows (fixed theme)'}
 PLATFORMS = {'macOS': 'macOS', 'mobile': 'Mobile', 'windows': 'Windows'}
+# The sidebar filters, (column, label). Tags are kept apart: a tuple per ticket, not a column value to list.
+FILTER_FIELDS = [('Location', 'Site'), ('Assignment Group', 'Assignment group'), ('model', 'Device model'),
+                 ('platform', 'Platform')]
+TAG_FILTER = ('tag', 'Tag')
 
 
 def basis(value: str) -> str:

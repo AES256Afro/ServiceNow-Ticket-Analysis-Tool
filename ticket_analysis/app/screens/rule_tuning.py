@@ -393,8 +393,10 @@ def _with_version_of(themes: str, text: str) -> str:
 
 def _raw_tab(draft: dict[str, str], gen: int) -> None:
     # Keyed: the label of a file changes once it is applied, which would otherwise reset the choice to themes.
+    # Refilled from a copy (the second way above state.VIEW_KEYS), so a look at another screen keeps the file.
+    st.session_state['rt_raw_file'] = st.session_state.get('rt_raw_file_value', FILES[0])
     name = st.selectbox('File', FILES, format_func=lambda n: n if n in draft else f'{n} (not in the rules yet)',
-                        key='rt_raw_file')
+                        key='rt_raw_file', on_change=state.copy_back, args=('rt_raw_file_value', 'rt_raw_file'))
     value = draft[name] if name in draft else _with_version_of(draft.get('themes', ''), STARTERS[name])
     # Text typed and not applied is kept per file (the first way above state.VIEW_KEYS): looking up a theme or tag
     # in another file, or another screen, drops the text area's own state.
@@ -604,6 +606,16 @@ def _playbook_preview(rules, draft: dict[str, str], changed: list[str]) -> None:
 MARKS = ['unmarked', 'right', 'wrong']
 
 
+def _mark_all(cards: list, mark: str | None) -> None:
+    """Mark every unmarked card of this sample (mark), or clear every mark on it (None). Written here, since
+    the next run starts from the marks it sets and would see nothing new to keep."""
+    kept = st.session_state['spot_marks']
+    for key, judged in cards:
+        if mark is None or st.session_state.get(key, kept.get(judged, 'unmarked')) == 'unmarked':
+            st.session_state[key] = kept[judged] = mark or 'unmarked'
+    state.keep_marks({k: v for k, v in kept.items() if v != 'unmarked'})
+
+
 def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     st.caption('30 random Mac tickets whose theme a keyword rule decided. Mark each one right or wrong; accuracy is '
                'the share marked right of those you marked. Use this on real data, where no one has checked the '
@@ -627,7 +639,7 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     st.session_state['spot_theme_value'] = theme
     if theme != 'All themes':
         pool = pool[pool['theme'] == theme]
-    marks, s = {}, None
+    marks, s, cards = {}, None, []
     if pool.empty:
         st.info('No keyword-classified tickets.')
     else:
@@ -646,8 +658,15 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                 # another classification at the same label; the mark judged this one.
                 judged = (idx, r['Number'], r['Short description'], r['theme'], r['subtheme'])
                 key = f'spot_{rules.version}_{seed}_{idx}'
+                cards.append((key, judged))
                 marks[idx] = kept[judged] = b.radio('Mark', MARKS, key=key, label_visibility='collapsed',
                                                     index=MARKS.index(kept.get(judged, 'unmarked')))
+        # Most cards are right: mark the wrong ones, then the rest in one click.
+        row = st.container(horizontal=True)
+        row.button('Mark the unmarked ones right', on_click=_mark_all, args=(cards, 'right'),
+                   disabled='unmarked' not in marks.values())
+        row.button('Clear the marks on this sample', on_click=_mark_all, args=(cards, None),
+                   disabled=set(marks.values()) <= {'unmarked'})
     # Only real marks: every card drawn adds an "unmarked" entry, and a look at a sample is not worth a file.
     marked = {k: v for k, v in kept.items() if v != 'unmarked'}
     if marked != {k: v for k, v in before.items() if v != 'unmarked'}:
@@ -669,11 +688,17 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                     help='Every mark made since the data was loaded, on any sample number or rules version.')
     wrong_ids = [s.at[k, 'Number'] or '(no number)' for k, v in marks.items() if v == 'wrong']
     if wrong_ids:
-        st.write('Marked wrong: ' + state.md(', '.join(wrong_ids)))
+        row = st.container(horizontal=True, vertical_alignment='center')
+        row.write('Marked wrong: ' + state.md(', '.join(wrong_ids)))
+        known = [n for n in wrong_ids if n != '(no number)']
+        if known and row.button('Open these in the explorer', key='spot_open_wrong'):
+            state.drill(numbers=known, all_loaded=True)
     keep = st.checkbox('Keep ticket numbers and descriptions in the CSV', value=False,
                        help='Needed to trace a mark back to its ticket. The file name then says '
                             'UNSCRUBBED; keep it on this machine.')
-    tail = '_UNSCRUBBED' if keep else ''
+    # The rules and the loaded dates in the names, as on the other downloads: marks from two months differ.
+    tail = f'_{df["Created"].min():%Y-%m-%d}_{df["Created"].max():%Y-%m-%d}'
+    tail = tail + ('_UNSCRUBBED' if keep else '')
     if right + wrong:
         res = s[['Number', 'Short description', 'theme', 'subtheme', 'theme_basis']].assign(mark=pd.Series(marks))
         data, name = state.csv_export(res if keep else scrub_frame(res),
@@ -682,5 +707,6 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     if others:
         res = pd.DataFrame([{'Number': k[1], 'Short description': k[2], 'theme': k[3], 'subtheme': k[4], 'mark': v}
                             for k, v in every.items()])
-        data, name = state.csv_export(res if keep else scrub_frame(res), f'spot_check_all_marks{tail}.csv')
+        data, name = state.csv_export(res if keep else scrub_frame(res),
+                                      f'spot_check_all_marks_{rules.version}{tail}.csv')
         st.download_button('Download all marks as CSV', data, name, 'text/csv')

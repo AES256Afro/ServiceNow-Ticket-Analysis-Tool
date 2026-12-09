@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 from dataclasses import dataclass, field
 from functools import cached_property
+from pathlib import Path
 
 import pandas as pd
 
 from .. import example_notice as EX
+from .. import labels as L
 from ..pipeline import actions as A
 from ..pipeline import focus as F
 from ..pipeline import metrics as M
@@ -24,6 +27,88 @@ def window(df: pd.DataFrame, start=None, end=None) -> pd.DataFrame:
         out = out[out['Created'] >= pd.Timestamp(start)]
     if end is not None and str(end):
         out = out[out['Created'] < pd.Timestamp(end) + pd.Timedelta(days=1)]
+    return out
+
+
+def carries(df: pd.DataFrame, tags) -> pd.Series:
+    """Rows carrying any of the tags."""
+    want = set(tags)
+    # astype: on no rows map gives an object Series, which pandas reads as a list of column names and returns a
+    # frame with no columns, so the next screen fails on a missing 'theme'.
+    return df['tags'].map(lambda ts: bool(want.intersection(ts))).astype(bool)
+
+
+def apply_filters(df: pd.DataFrame, values: dict[str, list]) -> pd.DataFrame:
+    """The sidebar filters, {column: values}: a ticket is kept when it has one of the values of every column."""
+    out = df
+    for col, _ in L.FILTER_FIELDS:
+        if values.get(col):
+            out = out[out[col].isin(values[col])]
+    if values.get(L.TAG_FILTER[0]):
+        out = out[carries(out, values[L.TAG_FILTER[0]])]
+    return out
+
+
+def filter_text(values: dict[str, list]) -> list[str]:
+    """The filters as the files record them, one "Label: values" line per column, in sidebar order."""
+    out = []
+    for col, label in L.FILTER_FIELDS + [L.TAG_FILTER]:
+        if values.get(col):
+            name = L.tag_name if col == L.TAG_FILTER[0] else (lambda v: L.PLATFORMS.get(v, str(v)))
+            out.append(f'{label}: {", ".join(map(name, values[col]))}')
+    return out
+
+
+def filter_slug(values: dict[str, list]) -> str:
+    """The filter values, for the file names: reports for two sites in one window would otherwise share one."""
+    picked = [str(v) for vs in values.values() for v in vs]
+    return re.sub(r'[^A-Za-z0-9]+', '-', '_'.join(picked)).strip('-')[:40].rstrip('-')
+
+
+# Every file the Export screen and the CLI write: ticket_<kind>_<rules version>_<start>_<end>, then whatever else
+# makes two files of the same window differ, so a folder of them sorts by kind and no download needs renaming.
+OUTPUT_EXT = {'findings': 'md', 'workbook': 'xlsx', 'snapshot': 'html', 'methodology': 'md', 'reports': 'zip',
+              'share': 'zip'}
+
+
+def output_name(kind: str, ctx: 'ExportContext', slug: str = '') -> str:
+    parts = [f'ticket_{kind}', ctx.rules.version, str(ctx.start), str(ctx.end)]
+    if ctx.focus_by != F.DEFAULT_LEVEL:
+        parts.append(f'{ctx.focus_by}s')
+    if ctx.focus_top != F.TOP:
+        parts.append(f'top{ctx.focus_top}')
+    if slug:
+        parts.append(slug)
+    return EX.file_name('_'.join(parts) + '.' + OUTPUT_EXT[kind], ctx.example_rules)
+
+
+def same_file(a: Path, b: Path) -> bool:
+    try:
+        return a.exists() and os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def in_folder(target: Path, folder: Path) -> bool:
+    """target is folder or below it. samefile on each parent, as resolve() keeps the typed case and macOS folders
+    ignore it (RULES/ is rules/)."""
+    return folder.is_dir() and any(same_file(p, folder) for p in (target.resolve(), *target.resolve().parents))
+
+
+def write_files(folder: Path, files: dict[str, str | bytes], rules_dir: Path) -> list[Path]:
+    """Write the built files into folder (made if missing). Refused inside the rules folder, which every load
+    reads, so a report there would break the next one."""
+    if in_folder(folder, rules_dir):
+        raise OSError(f'{folder} is inside the rules folder {rules_dir}, which every load reads')
+    folder.mkdir(parents=True, exist_ok=True)
+    out = []
+    for name, body in files.items():
+        target = folder / name
+        if isinstance(body, bytes):
+            target.write_bytes(body)
+        else:
+            target.write_text(body, encoding='utf-8')
+        out.append(target)
     return out
 
 
@@ -111,6 +196,7 @@ class ExportContext:
     focus_top: int = F.TOP
     compare_days: int = 0             # compare the Focus list with the one this many days earlier (0: no)
     actions: list = field(default_factory=list)   # the action log (pipeline.actions), normalised entries
+    kept_lists: list = field(default_factory=list)   # lists kept from earlier findings reports (F.from_kept)
     # Example rules ran on files that are not the bundled synthetic export (example_notice.applies): every
     # export is then stamped. The caller knows the files' hashes; this class only sees their rows.
     example_rules: bool = False
@@ -121,7 +207,7 @@ class ExportContext:
               filters: list[str] | None = None, data_range: list | None = None,
               asset_ids: set[str] | None = None, focus_by: str = F.DEFAULT_LEVEL,
               focus_top: int = F.TOP, compare_days: int = 0, actions: list | None = None,
-              example_rules: bool = False) -> 'ExportContext':
+              example_rules: bool = False, kept_lists: list | None = None) -> 'ExportContext':
         if focus_by not in F.LEVELS:
             raise ValueError(f'focus_by must be one of {F.LEVELS}, got {focus_by!r}')
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
@@ -137,7 +223,8 @@ class ExportContext:
                    filters=safe_filters(list(filters or []), full, ids),
                    data_range=as_ranges(data_range, full) or None, asset_ids=ids,
                    focus_by=focus_by, focus_top=max(1, int(focus_top)), compare_days=max(0, int(compare_days or 0)),
-                   actions=[A.normal(a) for a in actions or []], example_rules=bool(example_rules))
+                   actions=[A.normal(a) for a in actions or []], example_rules=bool(example_rules),
+                   kept_lists=list(kept_lists or []))
 
     # Cached: each access copied every Mac ticket with its note fields, and one export reads them a dozen times.
     # Nothing writes to a context after build(), nor to these frames.
@@ -194,10 +281,26 @@ class ExportContext:
                     by=self.focus_by)
         before, when = F.earlier(self.full, self.rules, self.start, self.end, self.compare_days, **args)
         if before is None:
-            return when, {}, []
-        now = F.problems(self.df, self.full, self.rules.release_list, self.end, self.data_range, self.baseline_days,
-                         self.window_days, self.focus_by)
-        return (when, *F.compare(self.focus(), now, before, self.compare_days))
+            before, kept = F.from_kept(self.kept_lists, self.focus_by, self.start, self.end, self.compare_days,
+                                       self.filters, self.rules.version)
+            if before is None:
+                return when, {}, []
+            when = kept
+        return (when, *F.compare(self.focus(), self.ranked, before, self.compare_days))
+
+    @cached_property
+    def ranked(self) -> pd.DataFrame:
+        """Every Mac item the Focus list ranks, not only the top ones."""
+        return F.problems(self.df, self.full, self.rules.release_list, self.end, self.data_range, self.baseline_days,
+                          self.window_days, self.focus_by)
+
+    def kept_entry(self) -> dict | None:
+        """This window's ranked list, to keep for next month's comparison; None with example rules on real data,
+        whose ranks are not real."""
+        if self.example_rules or self.start is None or self.df.empty:
+            return None
+        return F.kept_entry(self.ranked, self.focus_by, self.start, self.end, self.rules.version, self.filters,
+                            dt.date.today())
 
     def change_of(self, r: dict) -> str:
         """An item's line from changes, or ''."""

@@ -55,8 +55,8 @@ class LoadReport:
         if self.duplicate_numbers:
             n = len(self.duplicate_numbers)
             out.append(f'{n:,} incident number{"s appear" if n != 1 else " appears"} more than once '
-                       f'(first: {", ".join(self.duplicate_numbers[:5])}). Only the first copy of each, in load '
-                       'order, was kept')
+                       f'(first: {", ".join(self.duplicate_numbers[:5])}). The copy from the file that reaches '
+                       'the latest date was kept, as the newer export; within one file, the first copy')
         for a, b in self.gaps:
             out.append(f'No loaded file covers {a} to {b}. Trends leave those days out and release phases skip '
                        'them')
@@ -357,8 +357,14 @@ def load_exports(sources: list) -> tuple[pd.DataFrame | None, LoadReport]:
     df = df[df['Created'].notna()]
     rep.coverage = coverage(df)
     rep.gaps = gaps(rep.coverage)
-    # Blank numbers are not one ticket repeated; keep them all.
-    dup_mask = df['Number'].duplicated(keep='first') & (df['Number'] != '')
+    # Next month's export overlaps this one, and its copy of a ticket carries the later state and close notes:
+    # prefer the file that reaches the latest date, then load order. Blank numbers are not one ticket repeated.
+    latest = df.groupby('source_file', sort=False)['Created'].max()
+    pos = {f: i for i, f in enumerate(rep.files)}
+    rank = {f: i for i, f in enumerate(sorted(latest.index, key=lambda f: (-latest[f].value, pos[f])))}
+    preferred = df['source_file'].map(rank).sort_values(kind='stable').index
+    dup_mask = (df.loc[preferred, 'Number'].duplicated(keep='first') & (df.loc[preferred, 'Number'] != '')) \
+        .reindex(df.index)
     rep.duplicate_numbers = sorted(df.loc[dup_mask, 'Number'].unique().tolist())
     df = df[~dup_mask].reset_index(drop=True)
     rep.rows = len(df)

@@ -727,3 +727,56 @@ def test_the_shipped_plays_name_the_step_to_take(package_rules):
     assert any('search this item\'s tickets for PRB' in s for s in plays.values())
     assert any(s.startswith('Trend, last 28 days: {growth}') for s in plays.values())
     assert any('push notification service (APNs)' in s and s.startswith('{tag_rate}') for s in plays.values())
+
+
+def test_a_report_keeps_its_list_so_a_month_without_the_earlier_export_can_still_compare(analyzed, package_rules):
+    out, info = analyzed
+    nov = ExportContext.build(out, info, package_rules, '2031-11-01', '2031-11-30')
+    entry = nov.kept_entry()
+    assert entry['start'] == '2031-11-01' and entry['rules'] == package_rules.version and entry['filters'] == []
+    assert [r['theme'] for r in entry['rows']] == nov.ranked['theme'].head(len(entry['rows'])).tolist()
+    # December alone: the loaded files do not reach back to November.
+    dec = out[out['Created'] >= pd.Timestamp('2031-12-01')]
+    ctx = ExportContext.build(dec, info, package_rules, '2031-12-01', '2031-12-31', compare_days=30)
+    assert ctx.changes[0].startswith('The list 30 days earlier ranks 2031-11-01 to 2031-12-01, but')
+    ctx = ExportContext.build(dec, info, package_rules, '2031-12-01', '2031-12-31', compare_days=30,
+                              kept_lists=F.keep_list([], entry))
+    when, lines, _ = ctx.changes
+    assert when.startswith('2031-11-01 to 2031-11-30, from the findings report built on ')
+    assert len(lines) == len(ctx.focus()) and 'Compared with the list 30 days earlier' in findings_report(ctx)
+    # Another level, other filters or a window more than a week off find nothing.
+    for by, filters, days in (('subtheme', [], 30), ('theme', ['Site: Site A'], 30), ('theme', [], 7)):
+        assert F.from_kept([entry], by, dt.date(2031, 12, 1), dt.date(2031, 12, 31), days, filters, 'x')[0] is None
+    # Other rules are named, as their counts differ.
+    assert F.from_kept([entry], 'theme', dt.date(2031, 12, 1), dt.date(2031, 12, 31), 30, [], 'mine')[1].endswith(
+        f'; its counts came from rules {package_rules.version}, not mine')
+
+
+def test_kept_lists_replace_a_rebuilt_one_and_stay_few(analyzed, package_rules):
+    entry = ExportContext.build(*analyzed, package_rules, '2031-11-01', '2031-11-30').kept_entry()
+    lists = F.keep_list(F.keep_list([], entry), {**entry, 'built': 'later'})
+    assert len(lists) == 1 and lists[0]['built'] == 'later'
+    for i in range(F.KEPT_LISTS + 3):
+        lists = F.keep_list(lists, {**entry, 'start': f'2030-01-{i + 1:02d}'})
+    assert len(lists) == F.KEPT_LISTS and lists[-1]['start'] == f'2030-01-{F.KEPT_LISTS + 3:02d}'
+    assert ExportContext.build(*analyzed, package_rules, '2031-11-01', '2031-11-30',
+                               example_rules=True).kept_entry() is None
+
+
+def test_the_cli_and_focus_use_the_list_kept_by_an_earlier_report(tmp_path, capsys):
+    from streamlit.testing.v1 import AppTest
+
+    from ticket_analysis import settings
+    from ticket_analysis.example_notice import BUNDLED_EXPORT
+    assert main(['findings', '--export', str(BUNDLED_EXPORT), '--out', str(tmp_path / 'nov.md'),
+                 '--start', '2030-12-08', '--end', '2031-01-31']) == 0
+    kept = settings.read()['kept_lists']
+    assert len(kept) == 1 and kept[0]['end'] == '2031-01-31'
+    # Focus on January with a 30-day comparison: the loaded files start 2031-01-06, so only the kept list serves.
+    window = (dt.date(2031, 1, 6), dt.date(2031, 3, 2))
+    at = AppTest.from_function(app_screen, args=('focus', {'window': window, 'focus_cmp': 30}),
+                               default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any(c.value.startswith('Compared with the list 30 days earlier, ranked on 2030') and
+               'from the findings report built on' in c.value for c in at.caption)

@@ -63,10 +63,10 @@ def test_screen_renders_when_a_tag_filter_meets_no_tickets(name):
 def test_tag_masks_keep_the_columns_of_an_empty_frame():
     import pandas as pd
 
-    from ticket_analysis.app import state
     from ticket_analysis.app.screens.explorer import apply_drill
+    from ticket_analysis.export import common as C
     empty = pd.DataFrame({'theme': pd.Series(dtype=str), 'tags': pd.Series(dtype=object)})
-    assert list(empty[state.carries(empty, ['a'])].columns) == ['theme', 'tags']
+    assert list(empty[C.carries(empty, ["a"])].columns) == ['theme', 'tags']
     assert list(apply_drill(empty, {'tag': 'a', 'theme': 'x'}).columns) == ['theme', 'tags']
 
 
@@ -768,7 +768,9 @@ def test_each_asset_pick_sticks():
 
 
 def _select_row(at, key, row):
-    # AppTest has no dataframe selection API; the widget state is what a click in the browser sends.
+    # AppTest has no dataframe selection API; the widget state is what a click in the browser sends. The explorer's
+    # table key follows its filters.
+    key = at.session_state['_ex_key'] if key == 'ex_table' else key
     at.session_state[key] = {'selection': {'rows': [row], 'columns': [], 'cells': []}}
     at.run()
 
@@ -1392,7 +1394,7 @@ def test_build_all_puts_the_zip_beside_it():
     els = _elements(at.main)
     build = next(k for k, e in enumerate(els) if getattr(e, 'label', None) == 'Build all')
     zipped = next(k for k, e in enumerate(els) if type(e).__name__ != 'Block'
-                  and 'Download all four as a .zip' in str(getattr(e, 'proto', '')))
+                  and 'Download all four, internal (.zip)' in str(getattr(e, 'proto', '')))
     first_card = next(k for k, e in enumerate(els) if type(e).__name__ == 'Markdown'
                       and e.value == '#### Findings report')
     assert build < zipped < first_card
@@ -1574,3 +1576,138 @@ def test_overview_platforms_and_export_window_read_as_elsewhere():
     at = AppTest.from_function(app_screen, args=('export',), default_timeout=APP_TIMEOUT)
     at.run()
     assert any(m.value.startswith('Analysis window **') for m in at.markdown)
+
+
+def _explorer_rows(at):
+    return next(d for d in at.dataframe if 'theme_rule' in d.value.columns).value
+
+
+def _open(at):
+    return [s.value for s in at.subheader if s.value.startswith('INC')]
+
+
+def test_the_explorer_keeps_the_open_ticket_across_screens_and_searches():
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    num = _explorer_rows(at).iloc[3]['Number']
+    _select_row(at, 'ex_table', 3)
+    assert _open(at)[0].startswith(num)
+    at.session_state['_screen'] = 'overview'
+    at.run()
+    at.session_state['_screen'] = 'explorer'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert _open(at) and _open(at)[0].startswith(num)
+    # A search that leaves it out says so, instead of showing whichever ticket now sits at its row.
+    at.text_input(key='ex_q').input('no ticket has this phrase').run()
+    assert not _open(at) and any(c.value.startswith(f'{num} you had open is not in this list') for c in at.caption)
+    # One that keeps it keeps it open, at its new row.
+    at.text_input(key='ex_q').input(num).run()
+    assert _open(at)[0].startswith(num)
+
+
+def test_previous_and_next_step_through_the_list_and_close_ends_it():
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    rows = _explorer_rows(at)
+    _select_row(at, 'ex_table', 0)
+    nav = {b.key: b for b in at.button if b.key in ('ex_prev', 'ex_next', 'ex_close')}
+    assert nav['ex_prev'].disabled and not nav['ex_next'].disabled
+    assert (nav['ex_prev'].proto.shortcut, nav['ex_next'].proto.shortcut) == ('alt+up', 'alt+down')
+    at.button(key='ex_next').click().run()
+    at.button(key='ex_next').click().run()
+    assert _open(at)[0].startswith(rows.iloc[2]['Number'])
+    assert any(c.value.startswith(f'Ticket 3 of {len(rows):,}') for c in at.caption)
+    at.button(key='ex_prev').click().run()
+    assert _open(at)[0].startswith(rows.iloc[1]['Number'])
+    at.button(key='ex_close').click().run()
+    assert not _open(at)
+
+
+def test_a_pasted_list_of_ticket_numbers_finds_those_tickets_and_names_the_missing():
+    at = AppTest.from_function(app_screen, args=('explorer',), default_timeout=APP_TIMEOUT)
+    at.run()
+    want = _explorer_rows(at)['Number'].iloc[[0, 5]].tolist()
+    at.text_input(key='ex_q').input(f'{want[0]}, {want[1].lower()}\nINC000000001').run()
+    assert sorted(_explorer_rows(at)['Number']) == sorted(want)
+    assert any(c.value == '2 of 3 ticket numbers found; not in these tickets: INC000000001.' for c in at.caption)
+    # The copyable list holds the same numbers, newest first.
+    assert sorted(at.code[0].value.split(', ')) == sorted(want)
+    from ticket_analysis.app.screens.explorer import number_list
+    assert number_list('INC1 INC2') == ['INC1', 'INC2'] and number_list('INC1') is None
+    assert number_list('printer INC2') is None
+
+
+def test_a_ticket_number_drill_from_another_screen_opens_the_ticket(analyzed):
+    num = analyzed[0]['Number'].iloc[10]
+    at = AppTest.from_function(app_screen, args=('explorer', {'drill': {'number': num}, 'drill_fresh': True}),
+                               default_timeout=APP_TIMEOUT)
+    at.run()
+    assert _open(at)[0].startswith(num)
+
+
+def test_the_window_box_sets_quick_lengths_and_shows_custom_dates_as_custom():
+    import datetime as dt
+    at = AppTest.from_function(app_screen, args=('overview',), default_timeout=APP_TIMEOUT)
+    at.run()
+    df = at.session_state['data']
+    lo, hi = df['Created'].min().date(), df['Created'].max().date()
+    assert at.selectbox(key='window_pick').value == '180'
+    at.selectbox(key='window_pick').select('90').run()
+    assert at.session_state['window'] == (hi - dt.timedelta(days=89), hi)
+    assert at.date_input(key='window_input').value == (hi - dt.timedelta(days=89), hi)
+    at.selectbox(key='window_pick').select('month').run()
+    last = hi if (hi + dt.timedelta(days=1)).day == 1 else hi.replace(day=1) - dt.timedelta(days=1)
+    assert at.session_state['window'] == (last.replace(day=1), last)
+    at.selectbox(key='window_pick').select('all').run()
+    assert at.session_state['window'] == (lo, hi)
+    at.date_input(key='window_input').set_value((lo + dt.timedelta(days=3), hi - dt.timedelta(days=3))).run()
+    assert at.selectbox(key='window_pick').value == 'custom'
+    from ticket_analysis.app.state import _month
+    assert _month(dt.date(2031, 1, 6), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 1), dt.date(2031, 11, 30))
+    assert _month(dt.date(2031, 11, 20), dt.date(2031, 12, 15)) == (dt.date(2031, 11, 20), dt.date(2031, 11, 30))
+
+
+def test_spot_check_marks_the_rest_right_in_one_click_and_clears_a_sample():
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.run()
+    radios = [r for r in at.radio if r.key and r.key.startswith('spot_')]
+    radios[0].set_value('wrong').run()
+    next(b for b in at.button if b.label == 'Mark the unmarked ones right').click().run()
+    marks = [r.value for r in at.radio if r.key and r.key.startswith('spot_')]
+    assert marks.count('wrong') == 1 and marks.count('right') == len(marks) - 1
+    assert any(m.label == 'Spot-check accuracy' and m.value == f'{(len(marks) - 1) / len(marks):.0%}'
+               for m in at.metric)
+    assert any(b.label == 'Open these in the explorer' for b in at.button)
+    kept = at.session_state['spot_marks']
+    assert sum(v == 'right' for v in kept.values()) == len(marks) - 1
+    next(b for b in at.button if b.label == 'Clear the marks on this sample').click().run()
+    assert {r.value for r in at.radio if r.key and r.key.startswith('spot_')} == {'unmarked'}
+
+
+def test_raw_yaml_keeps_the_file_after_a_look_at_another_screen():
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.run()
+    at.selectbox(key='rt_raw_file').select('playbook').run()
+    at.session_state['_screen'] = 'explorer'
+    at.run()
+    at.session_state['_screen'] = 'rule_tuning'
+    at.run()
+    assert at.selectbox(key='rt_raw_file').value == 'playbook'
+
+
+def test_a_logged_action_can_be_deleted_and_the_owner_is_offered_again():
+    from ticket_analysis.pipeline import actions as A
+    A.add({'title': 'First', 'theme': 'Backup', 'subtheme': '', 'date': '2031-11-01', 'status': 'done',
+           'owner': 'Mac engineering', 'note': ''})
+    A.add({'title': 'Logged twice', 'theme': 'Backup', 'subtheme': '', 'date': '2031-11-01', 'status': 'done',
+           'owner': 'Mac engineering', 'note': ''})
+    at = AppTest.from_function(app_screen, args=('focus',), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert all(t.value == 'Mac engineering' for t in at.text_input if t.label == 'Owner (team)')
+    # The editor's state is what a row deletion in the browser sends.
+    at.session_state['fo_actions_0'] = {'edited_rows': {}, 'added_rows': [], 'deleted_rows': [1]}
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    at.button(key='fo_actions_del').click().run()
+    assert [a['title'] for a in A.read()] == ['First']

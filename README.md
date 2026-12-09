@@ -16,10 +16,12 @@ synthetic (fictional year 2031). Real ticket exports never go in this repository
 ```bash
 ./setup.sh                                  # .venv in the project folder, pinned packages
 .venv/bin/python -m ticket_analysis check   # acceptance check against synthetic ground truth
-./run.sh                                    # app at http://127.0.0.1:8501
+./run.sh                                    # app at http://127.0.0.1:8501, opened in the browser
 ```
 
 On the Load data screen, drop one or more `.xlsx` exports or click **Load the bundled synthetic export**.
+`run.sh` opens the app in the browser once it answers; when it is already running, it only opens it. With
+arguments (another port, say) it starts Streamlit as given and opens nothing.
 
 Requires Python 3.11 or newer (tested on 3.13 and 3.14). Where Streamlit cannot be installed,
 `./setup.sh --core` installs only pandas, openpyxl and pyyaml; the check, findings report, workbook and
@@ -36,12 +38,21 @@ python -m ticket_analysis snapshot    --export export.xlsx --out snapshot.html [
 python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
 python -m ticket_analysis methodology --export export.xlsx --out methodology.md
 python -m ticket_analysis all         --export export.xlsx --out-dir reports/2031-12 --last-days 180 [--compare-days 30]
+python -m ticket_analysis all         --export export.xlsx --out-dir reports/site-a --filter site="Site A" --filter tag=vpn_reinstall
 ```
 
-`all` writes the four files into one folder (made if missing), named as the Export screen names them
-(`ticket_findings_<rules version>_<start>_<end>.md` and so on). The export commands use the rules folder last
-chosen in the app (kept in `local/settings.json`) unless `--rules` names another, and say on stderr which rules
-and window they used. An output that cannot be written is refused before the export is loaded.
+`all` writes the four files into one folder (made if missing), named as the Export screen names them:
+`ticket_<findings|workbook|snapshot|methodology>_<rules version>_<start>_<end>`, then `_subthemes` and `_top<N>`
+when the Focus list is set that way and the filter values when there are any. The export commands use the rules
+folder last chosen in the app (kept in `local/settings.json`) unless `--rules` names another, and say on stderr
+which rules and window they used. An output that cannot be written is refused before the export is loaded.
+
+The export commands also take what was last set in the app and kept in `local/settings.json`: the window length,
+the Focus level, count and comparison, the release baseline and after lengths, and the sidebar filters, so a
+monthly CLI run writes what Build all would. They say on stderr which of those they applied; a flag given on the
+command line wins, and `--no-saved-view` ignores them all (all data, theme, top 10, no filters).
+`--filter FIELD=VALUE` (FIELD: site, group, model, platform or tag; repeat it, values of one field add up and
+fields narrow) replaces the kept filters. `--baseline-days` and `--after-days` set the release lengths.
 
 `findings` writes the report this tool exists for: the top themes, the evidence for each, suggested actions
 with what each must keep and its reference, and settings of our own to check. The window is all loaded data
@@ -50,8 +61,11 @@ the app's default window is the last 180 days. `--focus-by subtheme` ranks sub-t
 `--top` sets how many items are listed. All three options also apply to `snapshot` and `workbook`, and
 the window and `--focus-by` to `methodology`. `--compare-days 30` adds where each item stood in the list ranked
 on the same window 30 days earlier, and the items no longer on it (Focus offers 7, 30 and 91 days). The
-earlier list comes from the loaded files, so they must cover its window: for last month's list of a 180-day
-window, an export that reaches 210 days back.
+earlier list comes from the loaded files when they cover its window (for last month's list of a 180-day window,
+an export that reaches 210 days back). When they do not, the list kept from a findings report built on that
+window (within a week, same level and filters) stands in: building `findings` or `all`, or the findings report on
+Export, keeps the ranked list (theme names and counts) in `local/settings.json`, the last 12 of them. Lists
+built with example rules on real data are not kept.
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
@@ -65,22 +79,25 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 
 | Screen | What it does |
 |---|---|
-| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** joins next month's export to this month's and keeps the filters; in a new session, **Add to the last files** joins it to the files kept from last time. Files that fail validation leave the loaded files as they were. The rules folder chosen here is remembered for the next session; a copy of the current folder, word for word, keeps the Rule tuning draft. |
-| Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). Each shows why it ranks there, up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme. **Compare with** shows where each item stood in the list 7, 30 or 91 days earlier and names the items no longer on it; the exports carry the same. Theme groups say how many tickets each group holds and where its items rank. **Log an action** records what was done about an item; the card then says whether its tickets fell after the action went live. Opened from Load data after loading. |
+| Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** joins next month's export to this month's and keeps the filters; in a new session, **Add to the last files** joins it to the files kept from last time. A ticket in two files keeps the copy from the file that reaches the latest date (the newer export, with the later close notes). Files that fail validation leave the loaded files as they were, and **Go back to the files loaded before** undoes a load that replaced them. The rules folder chosen here is remembered for the next session; a copy of the current folder, word for word, keeps the Rule tuning draft. |
+| Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). Each shows why it ranks there, up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme. **Compare with** shows where each item stood in the list 7, 30 or 91 days earlier and names the items no longer on it, from the loaded files or from the list a findings report kept; the exports carry the same. Theme groups say how many tickets each group holds and where its items rank. **Log an action** records what was done about an item (the owner field starts with the last owner logged); the card then says whether its tickets fell after the action went live, and a logged action can be deleted under "Actions logged". Opened from Load data after loading. |
 | Overview | Tickets, Mac tickets, unique Mac assets, mobile tickets by device, escalated share (all platforms); ranked themes and theme group totals; weekly trend with release markers. Bars, points and table rows open the explorer. |
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match (a row opens its ticket). Opened from a Focus card, it names the card's sub-theme and links back to Focus. |
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, rollout and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets (a row shows that release). **Add to releases.yaml in the draft** keeps a custom date as a release, for Focus and the exports too once the rules are saved. |
 | Repeat devices | Tickets-per-asset distribution, top assets with the timeline of the selected one right below, which theme follows which within 30 days (pick a pair to list its tickets). Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
-| Ticket explorer | Search and filter; shows platform, theme, sub-theme, how the theme matched (Matched by) and which keyword rule decided it, tags; full text of a selected row above the table; CSV export scrubbed by default. |
-| Rule tuning | Edit keyword rules in a table (with the tickets each rule decides now) or any file as raw YAML, preview how many tickets move and between which themes (a move lists all its tickets), and for a playbook edit which Focus items each new play shows on, then save as a new version or load an earlier one into the draft. Applying the table rewrites only the `keyword_rules` list, so the file's comments stay. Text typed and not applied is named above the tabs, and Save asks before dropping it. A draft not saved comes back in the next session (kept in `local/`). Spot-check mode for accuracy on real data, over one sample or every sample marked, for all themes or one; marks are kept for the same files in `.cache`. |
-| Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note; **Build all** builds them and offers the four in one zip right beside it, or names the output that failed. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
+| Ticket explorer | Search and filter; a pasted list of ticket numbers finds those tickets and names the ones not there. Shows platform, theme, sub-theme, how the theme matched (Matched by) and which keyword rule decided it, tags; full text of a selected row above the table, with **Previous** and **Next** (Alt+Up, Alt+Down); the open ticket stays open while other screens are visited. The ticket numbers of the list can be copied from a box. CSV export scrubbed by default. |
+| Rule tuning | Edit keyword rules in a table (with the tickets each rule decides now) or any file as raw YAML, preview how many tickets move and between which themes (a move lists all its tickets), and for a playbook edit which Focus items each new play shows on, then save as a new version or load an earlier one into the draft. Applying the table rewrites only the `keyword_rules` list, so the file's comments stay. Text typed and not applied is named above the tabs, and Save asks before dropping it. A draft not saved comes back in the next session (kept in `local/`). Spot-check mode for accuracy on real data, over one sample or every sample marked, for all themes or one; mark the wrong ones, then **Mark the unmarked ones right**; the ones marked wrong open in the explorer; marks are kept for the same files in `.cache`. |
+| Export | Findings report (the Focus list as a document), workbook of every table, static HTML snapshot, methodology note; **Build all** (Alt+B) builds them and offers the four in one zip right beside it (internal: the workbook lists asset IDs), the three to share in another zip, and **Save to a folder**, which writes the four into `<reports folder>/<YYYY-MM>` (default `reports/` in the project, git-ignored; the folder chosen is kept). It names the output that failed. The Focus list in the findings report, workbook and snapshot uses the level and count set on the Focus screen. |
 
 The sidebar filters (window, site, assignment group, model, platform, tag) apply to every screen except Rule
 tuning, whose previews and spot-checks use all loaded tickets (its Focus suggestions preview ranks as Focus does,
 with the filters). Loading other files resets the filters; a window of a length of its own (90 days, say) keeps
 that length and ends on the last day of the new files. Load data says so and can apply the same filters to the new
-files. Export and explorer CSV file names carry the filter values. The explorer's search and filters, and Rule
-tuning's unapplied keyword edits, version name and note, stay while other screens are open.
+files. The **Window** box above the dates sets the last 30, 90, 180 or 365 days, the last full calendar month or
+all loaded data. Every download is named `ticket_<kind>_<rules version>_<first day>_<last day>` plus what narrowed
+it (the explorer's CSV is `ticket_rows_...`); CSVs start with a byte order mark so Excel reads them as UTF-8. The
+explorer's search, filters and open ticket, Rule tuning's unapplied keyword edits, version name and note, and its
+Raw YAML file stay while other screens are open.
 Release impact ignores the analysis window, because baselines reach back before it.
 
 ### Screenshots
@@ -229,8 +246,12 @@ what rules that do not fit the data look like.
 - `local/settings.json` (git-ignored, kept when the cache is cleared) holds the rules folder last chosen and the
   view settings the exports depend on: filter values (site, group, model, platform and tag names), the window length,
   the Focus level and count, and the release baseline and after lengths. No ticket data. They are applied again on
-  a session's first load, and Load data offers **Use the defaults instead**. It also holds a Rule tuning draft
-  that was not saved (the rule files' text), until it is saved, discarded or restored and dismissed.
+  a session's first load, and Load data offers **Use the defaults instead**; the CLI export commands use them too.
+  It also holds a Rule tuning draft that was not saved (the rule files' text), until it is saved, discarded or
+  restored and dismissed, the reports folder, and the ranked lists of the last 12 findings reports (theme names,
+  ticket counts and scores).
+- When a load replaces the loaded files, the set it replaced is kept in `.cache/` too, for **Go back to the files
+  loaded before**.
 - Spot-check marks are kept in `.cache/` per set of loaded files; they name tickets, so they go with the cache.
 - The workbook's text cells, the snapshot's and methodology note's filters and file names, and the explorer and
   Spot-check CSVs unless their box says otherwise pass through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user, user
@@ -244,6 +265,8 @@ what rules that do not fit the data look like.
   Authorization headers under any scheme, Cookie headers (name=value), BitLocker and FileVault recovery keys, JWTs,
   labelled serial numbers, and the user name in home or profile paths (/Users/name, C:\Users\name, \\server\home\name).
   Asset IDs are kept in the internal workbook and explorer CSV, and redacted from the snapshot and methodology note.
+  The explorer's ticket number box shows the listed tickets' numbers to copy (into a problem record or a
+  ServiceNow filter); the scrubbed CSV still replaces them.
 - Scrubbing is pattern-based and catches the forms listed above. It does not catch a password with no label or
   command around it, a password on the line after a label with no separator, mysql -pX, PIN and one-time codes,
   passphrases of several words (only the first word goes), or person names. A free-text export can still hold those,

@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: QoL sweep 2
+Current category / sweep: stage 3: new features sweep 2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -261,6 +261,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | usability | 2 | 19 | 19 | 0 | no |
 | 3 | readability | 2 | 25 | 25 | 0 | no |
 | 3 | visual | 2 | 29 | 29 | 0 | no |
+| 3 | QoL | 2 | 20 | 20 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1889,6 +1890,23 @@ Reviewer report: 24 findings (measured against Streamlit 1.68's column widths at
 - Also: tickets_per_asset (a whole count) is no longer printed as 1.00 in the app; Export's summary says "Analysis window".
 - Tests: 14 new or changed in test_charts.py (new), test_app.py and test_example_notice.py, all failing on the old code; assertions in test_focus.py and test_app.py updated for the new layout.
 - Status: 1,348 tests pass, check passes, lint clean. Browser at 800 px: Overview, Theme detail, Repeat devices and Release impact checked after the change; the browser check's local/settings.json removed.
+
+### S3 QoL #2
+Reviewer report: 18 findings (load_exports run on two overlapping cuts of the synthetic export, CLI runs with a kept view, AppTest runs of the explorer, Spot-check and Raw YAML, code read), plus 2 seen in the browser; all 20 fixed.
+- Overlapping exports (1): a ticket in two files keeps the copy from the file that reaches the latest date, so next month's export brings its later state and close notes; load order only breaks ties. Before, the older copy won and 2,923 overlapping rows kept last month's text.
+- CLI (2): the export commands take the window length, Focus level, count and comparison, release lengths and filters last set in the app (local/settings.json) and say which on stderr; flags win, --no-saved-view drops them. New --filter FIELD=VALUE (site, group, model, platform, tag), --baseline-days, --after-days; filtered runs carry the filter values in the file names.
+- Explorer (3, 5, 9, 4): the open ticket is kept by row label across screens and searches; a filter that leaves it out says so instead of showing whichever ticket sits at the old row. Previous, Next (Alt+Up, Alt+Down) and Close above the ticket; a ticket-number drill opens its ticket. A pasted list of ticket numbers finds those tickets and names the ones not there. A box lists the ticket numbers to copy (the scrubbed CSV still replaces them).
+- Spot-check (6, 9): Mark the unmarked ones right, Clear the marks on this sample, Open these in the explorer for the ones marked wrong.
+- Window (7): a Window box above the dates with the last 30, 90, 180, 365 days, the last full calendar month and all loaded data; dates picked by hand show as custom.
+- Export (8, 14, 18): a second zip with the three files to share (no workbook); Save to a folder writes the four into <reports folder>/<YYYY-MM> (default reports/, git-ignored; refused inside the rules folder); Build all on Alt+B.
+- Undo (10): a load that replaces the files keeps the set it replaced; Load data offers Go back to the files loaded before.
+- Names (11): every output is ticket_<kind>_<rules version>_<first day>_<last day>, then _subthemes, _top<N> and the filter values when set; the explorer CSV is ticket_rows_ with the dates its rows come from; Spot-check files carry the rules version and the loaded dates. The CLI uses the same helper.
+- Comparison without last month's export (12): building the findings report keeps its ranked list (theme names and counts, last 12) in local/settings.json; Focus and the exports compare with it when the loaded files do not reach back, naming its date and any other rules version.
+- Action log (13): rows can be deleted, with a confirm naming them; edits are matched by ID; the owner field starts with the last owner logged.
+- Raw YAML (15) keeps its file across screens. run.sh (16) opens the browser and only opens it when the app already runs. CSVs (17) start with a byte order mark for Excel. Reopen last files on Alt+O (18).
+- Seen in the browser: a quick window length left the date box showing the old dates (a keyed date box ignores a new value=), so the box is now set through its state; the two zips and Save, nested in Build all's row, wrapped around it at 800 px, so they sit on a row under it.
+- Tests: 20 new (test_load, test_app, test_settings, test_focus), all failing on the old code; assertions in test_example_notice, test_app, test_settings and test_onsite_rules updated for the new names, the byte order mark and the explorer's table key.
+- Status: 1,366 tests pass, check passes, lint clean. Browser at 800 px: explorer Next and return visit, Window box and date box, Reopen on Alt+O, Build all on Alt+B, both zips and Save to a folder (wrote 4 files to a scratch folder); the browser check's local/settings.json removed.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

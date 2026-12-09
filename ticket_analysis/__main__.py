@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -16,9 +15,11 @@ from . import settings
 from .pipeline.rules import RulesError
 
 SYN = PROJECT_DIR / 'synthetic_data'
-# The file each export command writes, and its name under `all --out-dir` (the names the Export screen gives).
-OUTPUTS = {'findings': ('ticket_findings', 'md'), 'snapshot': ('ticket_snapshot', 'html'),
-           'workbook': ('ticket_analysis', 'xlsx'), 'methodology': ('methodology', 'md')}
+# The export commands; `all` writes the four under the names the Export screen gives (export.common.output_name).
+OUTPUTS = ('findings', 'snapshot', 'workbook', 'methodology')
+# --filter FIELD names, besides the column names themselves.
+FILTER_NAMES = {'site': 'Location', 'group': 'Assignment Group', 'model': 'model', 'platform': 'platform',
+                'tag': 'tag'}
 
 
 def _load(args):
@@ -78,6 +79,70 @@ def _count(lo: int, hi: int):
     return parse
 
 
+def _filter(s: str) -> tuple[str, str]:
+    field, sep, value = s.partition('=')
+    col = FILTER_NAMES.get(field.strip().lower()) or next(
+        (c for c in FILTER_NAMES.values() if c.lower() == field.strip().lower()), None)
+    if not sep or not col or not value.strip():
+        raise argparse.ArgumentTypeError(f'{s!r} is not FIELD=VALUE with FIELD one of {", ".join(FILTER_NAMES)}')
+    value = value.strip()
+    if col == 'platform':
+        from .labels import PLATFORMS
+        value = next((k for k, v in PLATFORMS.items() if value.lower() in (k.lower(), v.lower())), value)
+    return col, value
+
+
+def _saved_view(a) -> list[str]:
+    """Fill the options not given on the command line from the view the app keeps (local/settings.json), so the
+    monthly CLI run writes what the Export screen would. Returns what was taken from it, as text."""
+    from .pipeline import focus as F
+    from .pipeline.releases import DEFAULT_BASELINE_DAYS
+    view = {} if a.no_saved_view else settings.read().get('view')
+    view = view if isinstance(view, dict) else {}
+
+    def kept(key, ok):
+        v = view.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) and ok(v) else None
+    said = []
+    days = kept('window_days', lambda v: 1 <= v <= 3660)
+    if days and not (a.start or a.last_days):
+        a.last_days = days
+        said.append(f'window of {days} days')
+    by = view.get('focus_by') if view.get('focus_by') in F.LEVELS else None
+    if a.focus_by is None:
+        a.focus_by = by or F.DEFAULT_LEVEL
+        if by:
+            said.append(f'Focus ranks {by}s')
+    top = kept('focus_top', lambda v: TOP_RANGE[0] <= v <= TOP_RANGE[1])
+    if a.top is None:
+        a.top = top or F.TOP
+        if top:
+            said.append(f'top {top}')
+    cmp = kept('focus_cmp', lambda v: v in F.COMPARE_DAYS and v > 0)
+    if a.compare_days is None and cmp:
+        a.compare_days = cmp
+        said.append(f'compared with the list {cmp} days earlier')
+    for attr, key, lo, text in (('baseline_days', 'ri_base', 5, 'release baseline {} business days'),
+                                ('after_days', 'ri_after', 0, 'release after phase {} business days')):
+        v = kept(key, lambda v, lo=lo: lo <= v <= 60)
+        if getattr(a, attr) is None and v is not None:
+            setattr(a, attr, v)
+            said.append(text.format(v))
+    a.baseline_days = a.baseline_days or DEFAULT_BASELINE_DAYS
+    if a.filter:
+        a.filters = {}
+        for col, value in a.filter:
+            a.filters.setdefault(col, []).append(value)
+    else:
+        known = set(FILTER_NAMES.values())
+        a.filters = {c: [str(v) for v in vs] for c, vs in (view.get('filters') or {}).items()
+                     if c in known and isinstance(vs, list) and vs} if isinstance(view.get('filters'), dict) else {}
+        if a.filters:
+            from .export.common import filter_text
+            said += filter_text(a.filters)
+    return said
+
+
 def _example_rules(a) -> str | None:
     """The rules version, when it is an example version and the exports are not the bundled synthetic one.
 
@@ -104,24 +169,17 @@ def main(argv=None):
         return 2
 
 
-def _same(a: Path, b: Path) -> bool:
-    try:
-        return a.exists() and os.path.samefile(a, b)
-    except OSError:
-        return False
-
-
 def _overwrites_input(a, target=None) -> str | None:
     """Why the output path would damage an input, if it would."""
+    from .export.common import in_folder, same_file
     target = target or getattr(a, 'out', None) or getattr(a, 'json', None)
     if not target:
         return None
     t = Path(target)
     rules = Path(a.rules)
     # Any new file in the rules folder is read on the next load, so an export there breaks it even when the
-    # name is new. samefile on each parent, as resolve() keeps the typed case and macOS folders ignore it
-    # (RULES/ is rules/).
-    if rules.is_dir() and any(_same(parent, rules) for parent in t.resolve().parents):
+    # name is new.
+    if in_folder(t.parent, rules):
         return f'the output would go into the rules folder {rules}, which every load reads: {t}'
     if not t.exists():
         return None
@@ -130,7 +188,7 @@ def _overwrites_input(a, target=None) -> str | None:
         inputs += [p for p in rules.rglob('*') if p.is_file()]
     # samefile compares device and inode, so another case on macOS or a hard link is caught too.
     for p in inputs:
-        if _same(p, t):
+        if same_file(p, t):
             return f'the output would overwrite an input file: {p}'
     return None
 
@@ -186,13 +244,25 @@ def _main(argv=None):
         p.add_argument('--end', type=_date, help='analysis window end (YYYY-MM-DD)')
         p.add_argument('--last-days', type=_count(1, 3660), metavar='N',
                        help='analysis window: the N days up to --end, or up to the last ticket (the app uses 180)')
-        p.add_argument('--focus-by', choices=F.LEVELS, default=F.DEFAULT_LEVEL,
-                       help='what the Focus list ranks (default: %(default)s)')
-        p.add_argument('--top', type=_count(*TOP_RANGE), default=F.TOP, metavar='N',
-                       help='how many problems the Focus list holds (default: %(default)s)')
+        p.add_argument('--focus-by', choices=F.LEVELS,
+                       help=f'what the Focus list ranks (default: as set in the app, else {F.DEFAULT_LEVEL})')
+        p.add_argument('--top', type=_count(*TOP_RANGE), metavar='N',
+                       help=f'how many problems the Focus list holds (default: as set in the app, else {F.TOP})')
         p.add_argument('--compare-days', type=_count(1, 3660), metavar='N',
                        help='compare the Focus list with the list ranked on the same window N days earlier, from '
                             'the loaded files (the Focus screen offers 7, 30 and 91)')
+        p.add_argument('--filter', type=_filter, action='append', default=[], metavar='FIELD=VALUE',
+                       help='keep the tickets with this value, as the sidebar filters do; FIELD is site, group, '
+                            'model, platform or tag. Repeat it: values of one field add up, fields narrow. Given, '
+                            'it replaces the filters set in the app')
+        p.add_argument('--baseline-days', type=_count(5, 60), metavar='N',
+                       help='release baseline in business days (default: as set in the app, else 20)')
+        p.add_argument('--after-days', type=_count(0, 60), metavar='N',
+                       help='release after phase in business days (default: as set in the app, else the baseline '
+                            'length)')
+        p.add_argument('--no-saved-view', action='store_true',
+                       help='ignore the window, Focus list, release lengths and filters last set in the app (kept in '
+                            'local/settings.json); the defaults are then all data, theme, top 10, no filters')
         p.add_argument('--allow-example-rules', action='store_true',
                        help='write the file, marked as not a real result, when the rules version starts with '
                             '"example-" and the export is not the bundled synthetic one')
@@ -226,7 +296,7 @@ def _main(argv=None):
         if a.cmd == 'all' and not out.exists() and not out.resolve().parent.is_dir():
             print(f'error: --out-dir {out}: the folder above it does not exist', file=sys.stderr)
             return 2
-    clash = _overwrites_input(a, Path(a.out_dir).expanduser() / OUTPUTS['findings'][0] if a.cmd == 'all' else None)
+    clash = _overwrites_input(a, Path(a.out_dir).expanduser() / 'ticket_findings.md' if a.cmd == 'all' else None)
     if clash:
         print(f'error: {clash}', file=sys.stderr)
         return 2
@@ -246,7 +316,8 @@ def _main(argv=None):
                          allow_nan=False))
         return 0 if res['passed'] else 1
 
-    from .export.common import ExportContext
+    from .export.common import ExportContext, apply_filters, filter_slug, filter_text, loaded_asset_ids, output_name
+    said = _saved_view(a)
     if a.start and a.end and a.start > a.end:
         print(f'error: --start {a.start} is after --end {a.end}', file=sys.stderr)
         return 2
@@ -260,19 +331,36 @@ def _main(argv=None):
               f'Load data, Rules). To write a file marked "{EX.MARK}" anyway, pass --allow-example-rules.',
               file=sys.stderr)
         return 2
+    if said:
+        print('from the app\'s last settings (--no-saved-view to ignore them): ' + '; '.join(said), file=sys.stderr)
     loaded = _load(a)
     if loaded is None:
         return 2
     out, info, rules, cov = loaded
+    ids = loaded_asset_ids(out)
+    for col, values in a.filters.items():
+        have = {t for ts in out['tags'] for t in ts} if col == 'tag' else set(out[col].astype(str))
+        lost = [v for v in values if v not in have]
+        if lost:
+            print(f'warning: no loaded ticket has {col} {", ".join(lost)}', file=sys.stderr)
+    covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
+    # As in the app, --last-days ends on the last day of all loaded data, not of the filtered tickets.
+    last = dt.date.fromisoformat(a.end) if a.end else out['Created'].max().date()
+    # The window and release baselines are applied by ExportContext, which needs the tickets before the window.
+    out = apply_filters(out, a.filters)
+    if out.empty:
+        print(f'error: no loaded ticket matches the filters {"; ".join(filter_text(a.filters))}', file=sys.stderr)
+        return 2
     start = a.start
     if a.last_days:
-        last = dt.date.fromisoformat(a.end) if a.end else out['Created'].max().date()
         start = (last - dt.timedelta(days=a.last_days - 1)).isoformat()
-    ctx = ExportContext.build(out, info, rules, start, a.end, data_range=cov, focus_by=a.focus_by, focus_top=a.top,
+    ctx = ExportContext.build(out, info, rules, start, a.end, baseline_days=a.baseline_days,
+                              after_days=a.after_days, filters=filter_text(a.filters), data_range=cov,
+                              asset_ids=ids, focus_by=a.focus_by, focus_top=a.top,
                               compare_days=a.compare_days or 0,
                               actions=_actions(),
-                              example_rules=bool(example))
-    covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
+                              example_rules=bool(example),
+                              kept_lists=[] if a.no_saved_view else settings.read().get('kept_lists'))
     if ctx.start > ctx.end:
         print(f'error: the window {ctx.start} to {ctx.end} is reversed ({covers})', file=sys.stderr)
         return 2
@@ -283,9 +371,8 @@ def _main(argv=None):
         jobs = [(a.cmd, Path(a.out).expanduser())]
     else:
         folder = Path(a.out_dir).expanduser()
-        stamp = f'{ctx.rules.version}_{ctx.start}_{ctx.end}'
-        jobs = [(k, folder / EX.file_name(f'{prefix}_{stamp}.{ext}', ctx.example_rules))
-                for k, (prefix, ext) in OUTPUTS.items()]
+        slug = filter_slug(a.filters)
+        jobs = [(k, folder / output_name(k, ctx, slug)) for k in OUTPUTS]
         for _, target in jobs:
             clash = _overwrites_input(a, target)
             if clash:
@@ -300,6 +387,9 @@ def _main(argv=None):
         else:
             target.write_text(body, encoding='utf-8')
         print(f'wrote {target}')
+    if a.cmd in ('findings', 'all'):
+        # As the Export screen does: next month's comparison can use this list without this export loaded.
+        settings.keep_list(ctx.kept_entry())
     print(f'rules {ctx.rules.version} from {a.rules}; window {ctx.start} to {ctx.end}', file=sys.stderr)
     return 0
 

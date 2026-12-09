@@ -7,6 +7,8 @@ import pandas as pd
 import streamlit as st
 
 from ... import labels as L
+from ... import settings
+from ...export.common import safe_filters
 from ...pipeline import actions as A
 from ...pipeline import focus as F
 from .. import state
@@ -75,12 +77,18 @@ def render():
     if days:
         before, when = F.earlier(full, rules, s, e, days, state.coverage(),
                                  baseline_days=release_impact.baseline_days(), by=by)
+        kept = ''
         if before is None:
-            st.info(when)
+            filters = safe_filters(state.active_filters(), state.require_data())
+            before, kept = F.from_kept(settings.read().get('kept_lists'), by, s, e, days, filters, rules.version)
+        if before is None:
+            st.info(when + ' Or build the findings report on Export each month: its list is kept for this '
+                           'comparison.')
         else:
             changes, left = F.compare(shown, p, before, days)
-            st.caption(f'Compared with the list {days} days earlier, ranked on {when} from the loaded tickets with '
-                       'the same filters and rules.')
+            st.caption(f'Compared with the list {days} days earlier, ' + (
+                f'ranked on {state.md(kept)}, as the loaded files do not reach back that far.' if kept else
+                f'ranked on {when} from the loaded tickets with the same filters and rules.'))
     if rules.theme_groups:
         lines = F.group_lines(shown, df[df['platform'] == 'macOS'], rules.theme_groups)
         st.caption('**Theme groups**  \n' + '  \n'.join(state.md(x) for x in lines))
@@ -111,7 +119,8 @@ def render():
         st.toast(flash, icon=':material/task_alt:')
     for r in shown.to_dict('records'):
         mine = [(a, A.effect(mac_all, a, state.coverage())['text']) for a in logged if A.applies_to(a, r)]
-        _card(r, bool(rules.playbook), changes.get((r['theme'], r['subtheme'] or '')), mine)
+        _card(r, bool(rules.playbook), changes.get((r['theme'], r['subtheme'] or '')), mine,
+              owner=next((a['owner'] for a in reversed(logged) if a['owner']), ''))
     if left:
         st.markdown(f'**No longer on the list** (on it {days} days earlier)\n\n'
                     + '\n'.join(f'- {state.md(x)}' for x in left))
@@ -136,7 +145,8 @@ def _suggestion(s: dict) -> str:
     return out + ''.join(f'\n    - **{name}:** {state.md(text)}' for name, text in F.details(s))
 
 
-def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list | None = None) -> None:
+def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list | None = None,
+          owner: str = '') -> None:
     actions, checks = F.split(r['suggestions'])
     with st.container(border=True):
         # The score in a caption, not a column: a metric column cut a four-digit score on a narrow pane, and
@@ -167,11 +177,12 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}'):
                 theme_detail.open_theme(r['theme'], r['subtheme'] or None)
             with st.popover('Log an action'):
-                _log_form(r)
+                _log_form(r, owner)
 
 
-def _log_form(r: dict) -> None:
-    """Record what was done about an item, so later runs can say whether its tickets fell."""
+def _log_form(r: dict, owner: str = '') -> None:
+    """Record what was done about an item, so later runs can say whether its tickets fell. owner: the last one
+    logged, as one team usually logs them all."""
     with st.form(f'fo_act_{r["rank"]}', border=False, clear_on_submit=True):
         st.caption(f'Logged for {state.md(F.item(r))}, in local/actions.yaml on this machine. Titles, owners and '
                    'notes go into the findings report and the workbook.')
@@ -179,7 +190,7 @@ def _log_form(r: dict) -> None:
         c = st.columns(2)
         when = c[0].date_input('Live on (or planned for)', value=dt.date.today(), format='YYYY-MM-DD')
         status = c[1].selectbox('Status', A.STATUSES, index=0)
-        owner = st.text_input('Owner (team)', placeholder='Mac engineering')
+        owner = st.text_input('Owner (team)', value=owner, placeholder='Mac engineering')
         note = st.text_area('Note', height=68)
         if st.form_submit_button('Log action', type='primary'):
             entry = {'title': title, 'theme': r['theme'], 'subtheme': r['subtheme'] or '', 'date': when,
@@ -204,20 +215,33 @@ def _action_log(logged: list[dict], mac_all: pd.DataFrame, mac: pd.DataFrame) ->
         t['live'] = pd.to_datetime(t['live'], errors='coerce').dt.date
         t['note'] = [a['note'] for a in logged]
         gen = st.session_state.get('fo_actions_gen', 0)
+        # A row can be deleted (select it, then the bin icon): an action logged twice or on the wrong item.
         edited = st.data_editor(
-            t, hide_index=True, key=f'fo_actions_{gen}', disabled=['id', 'target', 'effect'],
+            t, hide_index=True, key=f'fo_actions_{gen}', disabled=['id', 'target', 'effect'], num_rows='delete',
             column_config={'status': st.column_config.SelectboxColumn('Status', options=list(A.STATUSES),
                                                                       required=True),
                            'live': st.column_config.DateColumn('Live', format='YYYY-MM-DD', required=True),
                            'action': st.column_config.TextColumn('Action', required=True),
                            'id': st.column_config.NumberColumn('ID'), 'target': 'Target', 'owner': 'Owner',
                            'note': 'Note', 'effect': 'Effect'})
-        changed = not edited[['action', 'status', 'owner', 'live', 'note']].equals(
-            t[['action', 'status', 'owner', 'live', 'note']])
-        if st.button('Save changes to the actions', disabled=not changed, key='fo_actions_save'):
-            merged = [{**a, 'title': row['action'], 'status': row['status'], 'owner': row['owner'] or '',
-                       'date': row['live'], 'note': row['note'] or ''}
-                      for a, row in zip(logged, edited.to_dict('records'))]
+        cols = ['action', 'status', 'owner', 'live', 'note']
+        # Matched by ID, not position: a deleted row moves every later one up.
+        by_id = dict(zip(t['id'], logged))
+        removed = [a for i, a in by_id.items() if i not in set(edited['id'])]
+        same = t[t['id'].isin(edited['id'])][cols].reset_index(drop=True)
+        changed = bool(removed) or not edited[cols].reset_index(drop=True).equals(same)
+        if removed:
+            with st.popover('Save changes to the actions', type='primary'):
+                st.write(f'This deletes {len(removed)} logged action{"s" if len(removed) != 1 else ""} from '
+                         'local/actions.yaml, and from the findings report and workbook: '
+                         + state.md('; '.join(a['title'] for a in removed)) + '.')
+                go = st.button('Delete and save', key='fo_actions_del')
+        else:
+            go = st.button('Save changes to the actions', disabled=not changed, key='fo_actions_save')
+        if go:
+            merged = [{**by_id[row['id']], 'title': row['action'], 'status': row['status'],
+                       'owner': row['owner'] or '', 'date': row['live'], 'note': row['note'] or ''}
+                      for row in edited.to_dict('records') if row['id'] in by_id]
             try:
                 A.write(merged)
             except A.ActionError as e:

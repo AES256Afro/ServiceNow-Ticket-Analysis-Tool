@@ -255,7 +255,8 @@ def _run(**kw):
 def test_bundled_export_with_example_rules_shows_no_banner():
     at = _run()
     assert not at.error and at.session_state['_example'] is False
-    assert at.session_state['_csv'] == ('Number,theme\na,x\nb,y\n', 'tickets.csv')
+    # A byte order mark first, so Excel reads the file as UTF-8.
+    assert at.session_state['_csv'] == ('\ufeffNumber,theme\na,x\nb,y\n', 'tickets.csv')
 
 
 def test_another_export_with_example_rules_shows_the_banner_and_stamps_csv(other_export):
@@ -264,7 +265,7 @@ def test_another_export_with_example_rules_shows_the_banner_and_stamps_csv(other
     assert 'example\\-' in at.error[0].value and at.session_state['_example'] is True
     csv, name = at.session_state['_csv']
     assert name == 'EXAMPLE_RULES_tickets.csv'
-    assert csv == f'{EX.CSV_COLUMN},Number,theme\n{EX.MARK},a,x\n{EX.MARK},b,y\n'
+    assert csv == f'\ufeff{EX.CSV_COLUMN},Number,theme\n{EX.MARK},a,x\n{EX.MARK},b,y\n'
     # The Export screen builds its files from the same answer.
     next(b for b in at.button if b.label == 'Build findings report').click()
     at.run()
