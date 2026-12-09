@@ -1,6 +1,6 @@
 # Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
 # Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
-version: 'example-18'
+version: 'example-19'
 
 platform:
   # Evaluated first, in order. A ticket matching none of these is macOS.

@@ -85,6 +85,12 @@ class Rules:
         return dict(self.themes.get('theme_groups') or {})
 
     @property
+    def expected_tags(self) -> dict[str, list[str]]:
+        """Tags a theme's notes should carry (tags.yaml expected_tags): the share lacking one is a documentation
+        gap, a fact the notes should record but do not."""
+        return {k: list(v) for k, v in (self.tags.get('expected_tags') or {}).items()}
+
+    @property
     def unclassified_warning_share(self) -> float:
         """Share of Mac tickets left unclassified above which the rules probably do not fit the data."""
         return float(self.themes.get('unclassified_warning_share', DEFAULT_UNCLASSIFIED_WARNING_SHARE))
@@ -228,6 +234,8 @@ def _structure_problems(r: Rules) -> list[str]:
         problems += _name_problems(r)
     if not problems:
         problems += _group_problems(r)
+    if not problems:
+        problems += _expected_problems(r)
     return problems
 
 
@@ -424,6 +432,32 @@ def _group_problems(r: Rules) -> list[str]:
                 problems.append(f'{where}: {t!r} is already in group {seen[t]!r}; a theme belongs to one group')
             else:
                 seen[t] = name
+    return problems
+
+
+def _expected_problems(r: Rules) -> list[str]:
+    exp = r.tags.get('expected_tags')
+    if exp is None:
+        return []
+    problems: list[str] = []
+    if not _shape(problems, 'tags.yaml expected_tags', exp, dict):
+        return problems
+    themes = _theme_names(r.themes) | set((r.themes.get('platform_theme') or {}).values())
+    tags = set(r.tags.get('tags') or {})
+    for theme, want in exp.items():
+        where = f'tags.yaml expected_tags.{theme}'
+        if theme not in themes:
+            # A misspelt theme would report no gap at all, which reads as notes that record everything.
+            problems.append(f'{where}: {theme!r} is not a theme in the rules' + _near(theme, themes, 'theme'))
+            continue
+        if not isinstance(want, list) or not want:
+            problems.append(f'{where}: list at least one tag, for example [account_unlock]')
+            continue
+        for t in want:
+            if t not in tags:
+                problems.append(f'{where}: {t!r} is not a tag in tags.yaml' + _near(t, tags, 'tag'))
+        if len(set(map(str, want))) < len(want):
+            problems.append(f'{where}: a tag is listed more than once')
     return problems
 
 

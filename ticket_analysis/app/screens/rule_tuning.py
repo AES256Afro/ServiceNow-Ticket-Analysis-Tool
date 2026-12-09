@@ -621,15 +621,14 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                'the share marked right of those you marked. Use this on real data, where no one has checked the '
                'themes before. '
                f'This judges the saved rules, version {state.md(rules.version)}: a draft change shows here once it '
-               'is saved. Marks are kept for these files in the project .cache folder.')
+               'is saved. Marks are kept for these files in the project .cache folder; each theme\'s result shows '
+               'on its Focus card and in the findings report.')
     # Seeded from copies (see state.VIEW_KEYS): Streamlit drops a radio's state on a run that does not draw it, so
     # another sample or another screen would lose the marks.
     seed = st.number_input('Sample number', 0, 10_000, st.session_state.get('spot_seed_value', 1), key='spot_seed',
                            help='Another number draws another 30 tickets. The marks on every sample are kept.')
     st.session_state['spot_seed_value'] = seed
-    if 'spot_marks' not in st.session_state:
-        st.session_state['spot_marks'] = state.kept_marks()
-    kept = st.session_state['spot_marks']
+    kept = state.spot_marks()
     before = dict(kept)
     pool = df[(df['platform'] == 'macOS') & df['theme_basis'].str.startswith('keyword')]
     themes = ['All themes'] + sorted(pool['theme'].unique(), key=str.casefold)

@@ -1,0 +1,29 @@
+# Root-cause / resolution tags. Regex over cleaned notes. A ticket can carry several.
+version: 'example-18'
+# smartcard_pairing: "repaired" spells re-paired, so it needs the card, reader, CAC or PIV after it (optionally the
+# user's); any unpair counts. account_unlock needs the account or access, so "disk unlocked" and "reinstated the
+# Dock layout" do not count.
+tags:
+  exemption_granted:     '(?i)granted exemption|exemption applied'
+  mdm_policy_wait:       '(?i)waiting on mdm commands|commands (to )?show as pending'
+  reader_replaced:       '(?i)replaced (the )?card reader'
+  smartcard_pairing:     '(?i)re-paired|repaired (?:the )?(?:user.?s? )?(?:smart ?card|card ?reader|reader|cac|piv|card)\b|\bunpair'
+  local_admin_reset:     '(?i)local (admin|password)'
+  keychain_reset:        '(?i)keychains?[_ .-]?old|keychain folder|wiped keychains|reset keychain'
+  badge_update:          '(?i)new badge'
+  known_problem:         'PRB\d+'
+  self_service_fix:      '(?i)(from|via|in) self service|ran self service'
+  compliance_scan_wait:  '(?i)compliance agent'
+  filevault_recovery:    '(?i)recovery key|filevault (reset|recovery)|changed filevault password'
+  password_out_of_sync:  '(?i)new password|password sync|reset user password'
+  account_unlock:        '(?i)(?:account|user) (?:was |has been )?unlocked|unlocked (?:the )?(?:user.?s? )?(?:ad |ldap )?account|\baccount unlock|reinstated (?:the )?(?:user.?s? )?(?:ad |ldap |network )?(?:account|access)|(?:account|access) (?:was )?reinstated'
+  network_profile_reset: '(?i)network access (profile|certificate)'
+  vpn_reinstall:         '(?i)vpn client'
+  privilege_group_fix:   '(?i)privilege group|elevate button appeared'
+  reimage:               '(?i)reinstalled macos|reimag'
+  device_replaced:       '(?i)breakfix|loaner'
+  no_response:           '(?i)unable to contact you'
+
+# Close notes that say nothing ("Resolved.", "Closed", blank). Tickets with such close notes
+# and no tag from the cleaned notes are reported as low-information instead of guessed.
+low_information_pattern: '(?i)^\W*+(resolved|closed|fixed|done|completed?|n/?a|see (work )?notes)?\W*$'

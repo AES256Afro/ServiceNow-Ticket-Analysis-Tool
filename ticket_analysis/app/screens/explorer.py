@@ -29,8 +29,9 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     """Narrow df to a drill from another screen.
 
     Keys: theme, subtheme, platform, asset, number (exact match); numbers (any of these); group (a theme of that
-    theme group); tag (ticket carries it); week (week start); start and end (Created dates, end inclusive);
-    business_days (weekdays only). all_loaded is read by _drill_scope, not here.
+    theme group); tag (ticket carries it); lacks (ticket does not carry it); week (week start); start and end
+    (Created dates, end inclusive); business_days (weekdays only); repeat (the asset has at least this many of the
+    tickets left by the rest). all_loaded is read by _drill_scope, not here.
     """
     out = df
     if drill.get('numbers'):
@@ -43,6 +44,8 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
         out = out[out['theme'].isin(state.current_rules().theme_groups.get(drill['group'], []))]
     if drill.get('tag'):
         out = out[C.carries(out, [drill['tag']])]
+    if drill.get('lacks'):
+        out = out[~C.carries(out, [drill['lacks']])]
     if drill.get('week'):
         out = out[out['week'] == pd.Timestamp(drill['week'])]
     if drill.get('start'):
@@ -51,6 +54,11 @@ def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
         out = out[out['Created'] < pd.Timestamp(drill['end']) + pd.Timedelta(days=1)]
     if drill.get('business_days'):
         out = out[out['Created'].dt.day_of_week < 5]
+    if drill.get('repeat'):
+        # Last, so the count is of the tickets every other key leaves, as Theme detail counts them.
+        known = out['asset_id'] != ''
+        n = out.loc[known].groupby('asset_id')['asset_id'].transform('size')
+        out = out.loc[n[n >= drill['repeat']].index]
     return out
 
 
@@ -90,7 +98,8 @@ def _drill_scope(drill: dict) -> tuple[pd.DataFrame, str]:
 
 
 DRILL_NAMES = {'theme': 'Theme', 'subtheme': 'Sub-theme', 'group': 'Theme group', 'tag': 'Tag', 'platform': 'Platform',
-               'asset': 'Asset', 'number': 'Ticket', 'numbers': 'Tickets', 'week': 'Week of'}
+               'asset': 'Asset', 'number': 'Ticket', 'numbers': 'Tickets', 'week': 'Week of', 'lacks': 'Lacks tag',
+               'repeat': 'Repeat assets'}
 # A ticket number as ServiceNow writes it (INC0012345, RITM0001234).
 NUMBER = re.compile(r'[A-Za-z]+\d+')
 # The copyable number list stops here: a longer one is slow to draw on every rerun and too long to paste anywhere.
@@ -116,7 +125,8 @@ def _go(label) -> None:
 def drill_text(drill: dict) -> str:
     """What a drill narrows to, in words: "Theme: Backup; Tag: self service fix; created 2031-02-11 to
     2031-02-20, weekdays only"."""
-    show = {'tag': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v), 'numbers': ', '.join}
+    show = {'tag': L.tag_name, 'lacks': L.tag_name, 'platform': lambda v: L.PLATFORMS.get(v, v),
+            'numbers': ', '.join, 'repeat': lambda v: f'{v} or more tickets each here'}
     parts = [f'{DRILL_NAMES.get(k, k)}: {show.get(k, str)(v)}' for k, v in drill.items()
              if k not in FLAGS + ('start', 'end')]
     if drill.get('start'):

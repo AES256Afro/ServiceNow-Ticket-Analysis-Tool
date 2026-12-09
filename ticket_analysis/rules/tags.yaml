@@ -1,5 +1,5 @@
 # Root-cause / resolution tags. Regex over cleaned notes. A ticket can carry several.
-version: 'example-18'
+version: 'example-19'
 # smartcard_pairing: "repaired" spells re-paired, so it needs the card, reader, CAC or PIV after it (optionally the
 # user's); any unpair counts. account_unlock needs the account or access, so "disk unlocked" and "reinstated the
 # Dock layout" do not count.
@@ -23,6 +23,13 @@ tags:
   reimage:               '(?i)reinstalled macos|reimag'
   device_replaced:       '(?i)breakfix|loaner'
   no_response:           '(?i)unable to contact you'
+
+# Tags a theme's notes should carry. The share of its tickets lacking one is a documentation gap, shown on
+# Theme detail, on Overview (Documentation gaps), in the Focus evidence and in the workbook. An account lockout
+# ticket should record that the account was unlocked; a tag for where the lockout came from would go here too,
+# once the wording the notes use for it is known.
+expected_tags:
+  Account lockout & password reset: [account_unlock]
 
 # Close notes that say nothing ("Resolved.", "Closed", blank). Tickets with such close notes
 # and no tag from the cleaned notes are reported as low-information instead of guessed.

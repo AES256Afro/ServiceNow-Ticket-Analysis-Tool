@@ -54,7 +54,8 @@ def render():
                               compare_days=focus_screen.compare_days(),
                               actions=logged,
                               example_rules=state.example_rules(),
-                              kept_lists=settings.read().get('kept_lists'))
+                              kept_lists=settings.read().get('kept_lists'),
+                              spot=F.spot_results(full, state.spot_marks()))
     st.write(f'Analysis window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in the findings report, '

@@ -117,10 +117,16 @@ def render():
         # A toast, not a message above the cards: an element added there shifts every card, and the popover that
         # was open moves to the card above.
         st.toast(flash, icon=':material/task_alt:')
+    loaded = state.require_data()
+    spot = F.spot_results(loaded, state.spot_marks())
+    # The themes Spot-check can sample: it draws from tickets a keyword rule placed.
+    checkable = set(loaded.loc[(loaded['platform'] == 'macOS') & loaded['theme_basis'].str.startswith('keyword'),
+                               'theme'])
     for r in shown.to_dict('records'):
         mine = [(a, A.effect(mac_all, a, state.coverage())['text']) for a in logged if A.applies_to(a, r)]
         _card(r, bool(rules.playbook), changes.get((r['theme'], r['subtheme'] or '')), mine,
-              owner=next((a['owner'] for a in reversed(logged) if a['owner']), ''))
+              owner=next((a['owner'] for a in reversed(logged) if a['owner']), ''),
+              spot=F.spot_line(r['theme'], spot), checkable=r['theme'] in checkable)
     if left:
         st.markdown(f'**No longer on the list** (on it {days} days earlier)\n\n'
                     + '\n'.join(f'- {state.md(x)}' for x in left))
@@ -145,8 +151,16 @@ def _suggestion(s: dict) -> str:
     return out + ''.join(f'\n    - **{name}:** {state.md(text)}' for name, text in F.details(s))
 
 
+def _spot_check(theme: str) -> None:
+    """Open Rule tuning's Spot-check with its sample drawn from this theme."""
+    from . import rule_tuning
+    st.session_state['spot_theme_value'] = theme
+    st.session_state['rt_tab_value'] = rule_tuning.TABS[3]
+    st.switch_page(st.session_state['pages']['rules'])
+
+
 def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list | None = None,
-          owner: str = '') -> None:
+          owner: str = '', spot: str = '', checkable: bool = False) -> None:
     actions, checks = F.split(r['suggestions'])
     with st.container(border=True):
         # The score in a caption, not a column: a metric column cut a four-digit score on a narrow pane, and
@@ -158,6 +172,10 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
         if change:
             st.markdown(':material/history: ' + state.md(change))
         st.markdown(state.md(r['why']) + '.')
+        for x in r['evidence']:
+            st.markdown(state.md(x) + '.')
+        if spot:
+            st.markdown(state.md(spot) + '.', help=F.SPOT_NOTE + '.')
         if r['drivers']:
             st.caption(f'{F.DRIVERS_LABEL}: ' + state.md(F.drivers_text(r['drivers'])))
         if actions:
@@ -176,6 +194,10 @@ def _card(r: dict, has_playbook: bool, change: str | None = None, logged: list |
                 state.drill(theme=r['theme'], subtheme=r['subtheme'] or None)
             if st.button('Theme detail', key=f'fo_theme_{r["rank"]}'):
                 theme_detail.open_theme(r['theme'], r['subtheme'] or None)
+            if checkable and st.button('Spot-check its theme', key=f'fo_spot_{r["rank"]}',
+                                       help='Rule tuning, Spot-check: mark 30 of its tickets a keyword rule placed '
+                                            'right or wrong. The result shows here and in the findings report.'):
+                _spot_check(r['theme'])
             with st.popover('Log an action'):
                 _log_form(r, owner)
 

@@ -279,6 +279,14 @@ def kept_marks() -> dict:
     return got if isinstance(got, dict) else {}
 
 
+def spot_marks() -> dict:
+    """The Spot-check marks: this session's, or those kept for the loaded files when Rule tuning has not been
+    opened yet."""
+    if 'spot_marks' not in st.session_state:
+        st.session_state['spot_marks'] = kept_marks()
+    return st.session_state['spot_marks']
+
+
 def keep_marks(marks: dict) -> None:
     path = _marks_path()
     if path is None:

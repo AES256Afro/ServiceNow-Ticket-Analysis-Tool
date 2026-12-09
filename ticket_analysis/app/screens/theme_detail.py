@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from ... import labels as L
+from ...pipeline import focus as F
 from ...pipeline import metrics as M
 from ...pipeline.privacy import scrub
 from .. import charts, state
@@ -64,6 +65,8 @@ def render():
     c[3].metric('No usable close note', f'{low / len(t):.1%}',
                 help=f'{low:,} of the {len(t):,} tickets: their close notes say nothing ("Resolved.") and they carry '
                      'no tag. Their cause is not guessed.')
+    for line in F.concentration(t, df[df['platform'] == 'macOS'] if mac else df):
+        st.markdown(':material/location_on: ' + state.md(line) + '.', help=F.CONCENTRATION_NOTE + '.')
     if st.button(f'Open all {len(t):,} tickets in the explorer'):
         state.drill(theme=theme)
 
@@ -74,6 +77,7 @@ def render():
     state.drill_bars(charts.hbar(sub, 'subtheme', 'tickets'), 'td_sub', 'subtheme', theme=theme)
     with st.expander('Sub-theme table'):
         state.drill_table(sub, 'td_sub_tbl', 'subtheme', pinned=('subtheme',), theme=theme)
+    _repeat_assets(t, theme)
     st.subheader('Tag rates')
     st.caption('Share of the theme\'s tickets carrying each tag. Click a bar to open its tickets.')
     tr = M.tag_rates(t, 'theme').drop(columns='theme')
@@ -85,6 +89,7 @@ def render():
                          theme=theme)
         with st.expander('Tag table'):
             state.drill_table(tr, 'td_tag_tbl', 'tag', pinned=('tag',), show={'tag': L.tag_name}, theme=theme)
+    _expected(t, theme)
 
     st.subheader('Trend')
     # Seeded from a copy (see state.VIEW_KEYS), so a drill to the explorer and back keeps the interval.
@@ -127,3 +132,58 @@ def render():
                                          'snippet': st.column_config.TextColumn('Snippet', width='large')})
     else:
         st.info('No evidence: no tags matched in this theme.')
+
+
+def _n(k: int, noun: str) -> str:
+    return f'{k:,} {noun}{"s" if k != 1 else ""}'
+
+
+def _repeat_assets(t: pd.DataFrame, theme: str) -> None:
+    st.subheader('Repeat assets')
+    ra = M.repeat_assets(t)
+    no_id = int((t['asset_id'] == '').sum())
+    if ra.empty:
+        st.info('No ticket in this theme carries an asset ID, so repeats on one device cannot be counted.')
+        return
+    w = ra.iloc[0]
+    st.caption('Assets with two or more tickets in this theme within the window and filters: the same fault came '
+               'back on one device, so the fix did not last.'
+               + (f' {_n(no_id, "ticket")} with no asset ID left out.' if no_id else ''))
+    st.markdown(f'**{w.assets_2plus:,}** of {_n(int(w.assets), "asset")} had 2 or more tickets here '
+                f'({_n(int(w.repeat_tickets), "ticket")}); **{w.assets_3plus:,}** had 3 or more.')
+    if not w.assets_2plus:
+        return
+    if st.button(f'Open the {_n(int(w.repeat_tickets), "ticket")} on these {_n(int(w.assets_2plus), "asset")}',
+                 key='td_repeat_open'):
+        state.drill(theme=theme, repeat=2)
+    subs = ra.iloc[1:]
+    # Without each sub-theme's asset total: the sentence above gives the theme's, and a fifth column pushed the
+    # last one out of the 390 px a table gets beside the sidebar on an 800 px pane.
+    hit = subs[subs['assets_2plus'] > 0].drop(columns=['theme', 'assets'])
+    none = len(subs) - len(hit)
+    if len(hit):
+        # Short headers, the meaning in their help: the full labels pushed the last two columns out of an 800 px
+        # pane.
+        def num(label, text):
+            return st.column_config.NumberColumn(label, help=text, width='small')
+        cfg = {'assets_2plus': num('2 or more', 'Assets with 2 or more tickets in the sub-theme.'),
+               'assets_3plus': num('3 or more', 'Assets with 3 or more tickets in the sub-theme.'),
+               'repeat_tickets': num('Tickets', 'Tickets on the assets with 2 or more.')}
+        state.drill_table(hit, 'td_repeat_tbl', 'subtheme', pinned=('subtheme',), column_config=cfg, theme=theme,
+                          repeat=2)
+    if none:
+        st.caption(f'{_n(none, "sub-theme")} with no asset seen twice.')
+
+
+def _expected(t: pd.DataFrame, theme: str) -> None:
+    want = state.current_rules().expected_tags.get(theme)
+    if not want:
+        st.caption('No expected tags for this theme. tags.yaml expected_tags names the tags a theme\'s notes '
+                   'should carry; the share lacking one is then shown here and on Overview.')
+        return
+    st.subheader('Expected evidence')
+    st.caption('Tags this theme\'s notes should carry (tags.yaml expected_tags), and the share of its tickets '
+               'that lack each: a fact the notes should record but do not.')
+    gaps = M.expected_gaps(t, {theme: want}).drop(columns='theme')
+    state.drill_table(gaps, 'td_expected_tbl', 'lacks', column='tag', pinned=('tag',), show={'tag': L.tag_name},
+                      theme=theme)

@@ -133,7 +133,7 @@ def test_ranking_by_theme_pools_suggestions_from_its_largest_subthemes():
         {'name': 'sub', 'kind': 'check', 'when': {'subtheme': 'Schedule'}, 'suggest': 'check {item}'},
         {'name': 'theme', 'when': {'theme': 'Backup'}, 'suggest': '{tickets} in {item}'},
     ]}
-    rules = type('R', (), {'release_list': [], 'playbook': book})()
+    rules = type('R', (), {'release_list': [], 'playbook': book, 'expected_tags': {}})()
     f = F.focus(df, df, rules, by='theme')
     assert list(f['theme']) == ['Backup', 'Printing (Mac side)'] and list(f['subtheme']) == ['', '']
     backup = f.iloc[0]
@@ -540,7 +540,7 @@ def test_subtheme_leads_carry_their_ticket_count_and_a_lone_subtheme_is_not_list
                     _tickets(20, 'Backup', 'Schedule', asset_prefix='S'),
                     _tickets(12, 'Printing (Mac side)', 'Printing', asset_prefix='P')], ignore_index=True)
     book = {'plays': [{'name': 'tag', 'when': {'tag': 'reimage', 'min_tag_rate': 0.9}, 'suggest': '{tag_rate} reimaged'}]}
-    rules = type('R', (), {'release_list': [], 'playbook': book})()
+    rules = type('R', (), {'release_list': [], 'playbook': book, 'expected_tags': {}})()
     f = F.focus(df, df, rules, by='theme').set_index('theme')
     # "100% reimaged" is 30 tickets, not the theme's 50.
     assert F.lead(f.loc['Backup', 'suggestions'][0]) == 'Restore (30 tickets). 100% reimaged'

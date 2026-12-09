@@ -9,6 +9,7 @@ from ... import labels as L
 from ...pipeline import metrics as M
 from ...pipeline.releases import markers as release_markers
 from .. import charts, state
+from . import theme_detail
 
 
 def render():
@@ -36,6 +37,7 @@ def render():
         state.no_match('Mac tickets', 'The theme chart and weekly trend need Mac tickets.')
     else:
         _mac_charts(mac)
+        _doc_gaps(mac)
     _platforms(df)
 
 
@@ -74,6 +76,26 @@ def _mac_charts(mac):
         if 'partial' in wt:
             wt['partial'] = wt['partial'].map({True: 'partial', False: ''})
         state.drill_table(wt, 'ov_week_tbl', 'week', platform='macOS')
+
+
+def _doc_gaps(mac):
+    st.subheader('Documentation gaps')
+    exp = state.current_rules().expected_tags
+    st.caption('The share of each Mac theme\'s tickets that have no usable close note or lack a tag the theme '
+               'expects (tags.yaml expected_tags): the themes whose notes record least come first. '
+               + ('' if exp else 'No theme expects a tag yet, so the close notes alone rank them. ')
+               + 'Select a row to open the theme on Theme detail.')
+    gaps = M.documentation_gaps(mac, exp)
+    # The gap next to the name, which stays pinned while the rest scrolls on a narrow pane; the most missed tag
+    # with its share in one cell.
+    cols = ['theme', 'documentation_gap', 'low_info_share'] + (['lacking_expected', 'most_missed'] if exp else []) \
+        + ['tickets']
+    missed = [f'{L.tag_name(t)} ({s:.0%})' if t else '' for t, s in zip(gaps['most_missed'], gaps['most_missed_share'])]
+    shown = gaps.assign(most_missed=missed)[cols]
+    ev = state.table(shown, ('theme',), on_select='rerun', selection_mode='single-row', key='ov_gap_tbl')
+    rows = ev.selection.rows if ev and ev.selection else []
+    if rows and rows[0] < len(gaps):
+        theme_detail.open_theme(gaps.iloc[rows[0]]['theme'])
 
 
 def _platforms(df):

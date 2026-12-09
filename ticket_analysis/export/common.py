@@ -197,6 +197,7 @@ class ExportContext:
     compare_days: int = 0             # compare the Focus list with the one this many days earlier (0: no)
     actions: list = field(default_factory=list)   # the action log (pipeline.actions), normalised entries
     kept_lists: list = field(default_factory=list)   # lists kept from earlier findings reports (F.from_kept)
+    spot: dict = field(default_factory=dict)         # {theme: (right, marked)} from Spot-check (F.spot_results)
     # Example rules ran on files that are not the bundled synthetic export (example_notice.applies): every
     # export is then stamped. The caller knows the files' hashes; this class only sees their rows.
     example_rules: bool = False
@@ -207,7 +208,8 @@ class ExportContext:
               filters: list[str] | None = None, data_range: list | None = None,
               asset_ids: set[str] | None = None, focus_by: str = F.DEFAULT_LEVEL,
               focus_top: int = F.TOP, compare_days: int = 0, actions: list | None = None,
-              example_rules: bool = False, kept_lists: list | None = None) -> 'ExportContext':
+              example_rules: bool = False, kept_lists: list | None = None,
+              spot: dict | None = None) -> 'ExportContext':
         if focus_by not in F.LEVELS:
             raise ValueError(f'focus_by must be one of {F.LEVELS}, got {focus_by!r}')
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
@@ -224,7 +226,7 @@ class ExportContext:
                    data_range=as_ranges(data_range, full) or None, asset_ids=ids,
                    focus_by=focus_by, focus_top=max(1, int(focus_top)), compare_days=max(0, int(compare_days or 0)),
                    actions=[A.normal(a) for a in actions or []], example_rules=bool(example_rules),
-                   kept_lists=list(kept_lists or []))
+                   kept_lists=list(kept_lists or []), spot=dict(spot or {}))
 
     # Cached: each access copied every Mac ticket with its note fields, and one export reads them a dozen times.
     # Nothing writes to a context after build(), nor to these frames.
@@ -269,6 +271,10 @@ class ExportContext:
         return F.focus(self.df, self.full, self.rules, end=self.end, ranges=self.data_range,
                        top=self.focus_top, by=self.focus_by,
                        baseline_days=self.baseline_days, window_days=self.window_days)
+
+    def more_evidence(self, r: dict) -> list[str]:
+        """An item's lines after its main evidence: F.evidence's, then its theme's spot-check result."""
+        return r['evidence'] + [x for x in [F.spot_line(r['theme'], self.spot)] if x]
 
     @cached_property
     def changes(self) -> tuple[str, dict, list[str]] | None:
@@ -344,6 +350,7 @@ class ExportContext:
         def lines(i):
             return by_kind.map(lambda kinds: '\n'.join(F.as_text(s) for s in kinds[i]))
         focus = focus[['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'why']].assign(
+            more_evidence=[('\n'.join(self.more_evidence(r))) for r in focus.to_dict('records')],
             largest_subthemes=focus['drivers'].map(F.drivers_text), actions=lines(0), checks=lines(1))
         if self.changes:
             focus.insert(6, f'Since {self.compare_days} days earlier',
@@ -370,6 +377,10 @@ class ExportContext:
             'Release by sub-theme': self.release_by_subtheme(),
             'Follow-up 30d': fm.reset_index().rename(columns={'from': 'from \\ to'}) if len(fm) else fm,
             'Tickets per asset': M.tickets_per_asset(mac),
+            'Repeat assets': M.repeat_assets(mac),
+            'Documentation gaps': M.documentation_gaps(mac, self.rules.expected_tags),
+            **({'Expected evidence': M.expected_gaps(df, self.rules.expected_tags)}
+               if self.rules.expected_tags else {}),
             'KB articles': kb_counts,
             **({'Actions': self.action_table()} if self.actions else {}),
         }
@@ -392,6 +403,11 @@ class ExportContext:
             # all loaded data, so a gap before the window can still shorten a baseline.
             'data_gaps': [f'{a} to {b}' for a, b in gaps(self.data_range or [])] or ['none'],
             'repeat_30d': M.REPEAT_DEFINITION,
+            'repeat_assets': M.REPEAT_ASSET_DEFINITION,
+            'documentation_gap': M.DOC_GAP_DEFINITION,
+            'concentration': F.CONCENTRATION_NOTE,
+            'spot_check': F.SPOT_NOTE + ('' if self.spot else '; none were made for this report'),
+            'expected_tags': [f'{k}: {", ".join(v)}' for k, v in self.rules.expected_tags.items()] or ['none'],
             'escalated': M.ESCALATION_DEFINITION,
             'release_link': F.release_note(self.baseline_days),
             'focus_level': F.LEVEL_NOUNS[self.focus_by][1],

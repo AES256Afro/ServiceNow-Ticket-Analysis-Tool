@@ -132,3 +132,10 @@
     change of ours and both MDM plays name the step to take; Self Service already
     fixes it says where the item is named; Known problem record says how to find the
     PRB number. No ticket changes theme, sub-theme or tag.'
+- version: example-19
+  previous: example-18
+  author: audit
+  saved: '2026-12-09T00:55:26'
+  note: 'tags.yaml gains expected_tags: Account lockout & password reset expects account_unlock,
+    so the share of its tickets lacking it shows as a documentation gap. No ticket
+    changes theme, sub-theme or tag.'

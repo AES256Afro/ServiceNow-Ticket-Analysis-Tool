@@ -55,7 +55,7 @@ def _suggestions(items: list[dict], numbered: bool) -> str:
     return '\n'.join(out)
 
 
-def _item(r: dict, example_rules: bool = False, has_playbook: bool = True) -> str:
+def _item(r: dict, example_rules: bool = False, has_playbook: bool = True, more: list | None = None) -> str:
     actions, checks = F.split(r['suggestions'])
     parts = [f'## {r["rank"]}. {_md(F.item(r))}']
     if example_rules:
@@ -64,6 +64,7 @@ def _item(r: dict, example_rules: bool = False, has_playbook: bool = True) -> st
     if r['subtheme']:
         parts.append(f'Theme: {_md(r["theme"])}')
     parts.append(f'Evidence: {_md(r["why"])}.')
+    parts += [f'{_md(x)}.' for x in (r['evidence'] if more is None else more)]
     if r['drivers']:
         parts.append(f'{F.DRIVERS_LABEL}: {_md(F.drivers_text(r["drivers"]))}.')
     if actions:
@@ -125,7 +126,8 @@ Each item lists its evidence, suggested actions and settings of our own to check
 requirement it must keep and the guidance behind it. A check is a question about our configuration or process
 that may be producing the tickets. It is not a finding until someone has looked.
 
-{(chr(10) * 2).join(_item(r, ctx.example_rules, bool(ctx.rules.playbook)) for r in rows)}
+{(chr(10) * 2).join(_item(r, ctx.example_rules, bool(ctx.rules.playbook), ctx.more_evidence(r))
+                         for r in rows)}
 {_actions(ctx)}
 ## How this list was built
 

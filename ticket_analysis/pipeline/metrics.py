@@ -183,6 +183,85 @@ def top_assets(df: pd.DataFrame, n: int = 25) -> pd.DataFrame:
     return t.reset_index()
 
 
+# The theme's own row in repeat_assets, above its sub-themes.
+WHOLE_THEME = '(whole theme)'
+REPEAT_ASSET_DEFINITION = ('assets with two or more tickets in the same theme or sub-theme within the analysis '
+                           'window, where a fix did not last; tickets with no asset ID are left out')
+
+
+def repeat_assets(df: pd.DataFrame) -> pd.DataFrame:
+    """Per theme, then per sub-theme in it: the assets with a ticket there, those with 2 or more and 3 or more,
+    and the tickets on the assets with 2 or more. Counted inside df, unlike repeat_30d, which looks back through
+    all loaded data: this is the same fault coming back on one device, whenever in the window."""
+    cols = ['theme', 'subtheme', 'assets', 'assets_2plus', 'assets_3plus', 'repeat_tickets']
+    d = df.loc[df['asset_id'] != '']
+    if d.empty:
+        return pd.DataFrame(columns=cols)
+    parts = []
+    for keys in (['theme'], ['theme', 'subtheme']):
+        n = d.groupby(keys + ['asset_id'], observed=True).size()
+        lv = list(range(len(keys)))
+        t = pd.DataFrame({'assets': n.groupby(level=lv).size(), 'assets_2plus': (n >= 2).groupby(level=lv).sum(),
+                          'assets_3plus': (n >= 3).groupby(level=lv).sum(),
+                          'repeat_tickets': n.where(n >= 2, 0).groupby(level=lv).sum()}).reset_index()
+        if keys == ['theme']:
+            t.insert(1, 'subtheme', WHOLE_THEME)
+        parts.append(t)
+    out = pd.concat(parts, ignore_index=True)[cols]
+    # Themes with the most repeat assets first, each theme's own row above its sub-themes.
+    whole = out[out['subtheme'] == WHOLE_THEME].set_index('theme')['assets_2plus']
+    out = out.assign(_rank=out['theme'].map(whole), _sub=out['subtheme'] != WHOLE_THEME,
+                     _key=out['theme'].str.casefold())
+    out = out.sort_values(['_rank', '_key', '_sub', 'assets_2plus', 'repeat_tickets', 'subtheme'],
+                          ascending=[False, True, True, False, False, True], kind='stable')
+    return out.drop(columns=['_rank', '_sub', '_key']).astype({c: int for c in cols[2:]}).reset_index(drop=True)
+
+
+def expected_gaps(df: pd.DataFrame, expected: dict[str, list[str]]) -> pd.DataFrame:
+    """For each theme's expected tags (tags.yaml expected_tags): the theme's tickets, how many lack the tag and
+    that share. A theme with no ticket in df gets no row."""
+    cols = ['theme', 'tag', 'tickets', 'missing', 'missing_share']
+    rows = []
+    for theme, tags in expected.items():
+        t = df[df['theme'] == theme]
+        if t.empty:
+            continue
+        for tag in tags:
+            miss = int((~t['tags'].map(lambda ts, tag=tag: tag in ts)).sum())
+            rows.append({'theme': theme, 'tag': tag, 'tickets': len(t), 'missing': miss,
+                         'missing_share': round(miss / len(t), 3)})
+    return pd.DataFrame(rows, columns=cols)
+
+
+DOC_GAP_DEFINITION = ('a ticket with no usable close note, or one that lacks a tag its theme expects '
+                      '(tags.yaml expected_tags)')
+
+
+def documentation_gaps(df: pd.DataFrame, expected: dict[str, list[str]]) -> pd.DataFrame:
+    """Per theme: the share of tickets with no usable close note, the share lacking at least one expected tag
+    (blank for a theme that expects none), and the share with either, which ranks the themes."""
+    cols = ['theme', 'tickets', 'low_info_share', 'lacking_expected', 'documentation_gap', 'most_missed',
+            'most_missed_share']
+    if df.empty:
+        return pd.DataFrame(columns=cols)
+    rows = []
+    for theme, t in df.groupby('theme'):
+        tags = expected.get(theme) or []
+        lack = t['tags'].map(lambda ts: any(x not in ts for x in tags)) if tags else pd.Series(False, t.index)
+        worst, worst_share = '', None
+        if tags:
+            missed = {x: int((~t['tags'].map(lambda ts, x=x: x in ts)).sum()) for x in tags}
+            worst = max(missed, key=missed.get)
+            worst_share = round(missed[worst] / len(t), 3)
+        rows.append({'theme': theme, 'tickets': len(t), 'low_info_share': round(float(t['low_info'].mean()), 3),
+                     'lacking_expected': round(float(lack.mean()), 3) if tags else None,
+                     'documentation_gap': round(float((t['low_info'] | lack).mean()), 3), 'most_missed': worst,
+                     'most_missed_share': worst_share})
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values(['documentation_gap', 'tickets'], ascending=[False, False], kind='stable') \
+        .reset_index(drop=True)
+
+
 def followup_pairs(df: pd.DataFrame, days: int = FOLLOWUP_DAYS, by: str = 'theme') -> pd.DataFrame:
     """Consecutive tickets on one asset no more than `days` apart."""
     d = df.loc[df['asset_id'] != ''].sort_values(['asset_id', 'Created', 'Number'], kind='stable')

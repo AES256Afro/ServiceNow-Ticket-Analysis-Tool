@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: new features sweep 2
+Current category / sweep: stage 3: optimization sweep 2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -262,6 +262,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | readability | 2 | 25 | 25 | 0 | no |
 | 3 | visual | 2 | 29 | 29 | 0 | no |
 | 3 | QoL | 2 | 20 | 20 | 0 | no |
+| 3 | new features | 2 | 7 | 7 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1907,6 +1908,16 @@ Reviewer report: 18 findings (load_exports run on two overlapping cuts of the sy
 - Seen in the browser: a quick window length left the date box showing the old dates (a keyed date box ignores a new value=), so the box is now set through its state; the two zips and Save, nested in Build all's row, wrapped around it at 800 px, so they sit on a row under it.
 - Tests: 20 new (test_load, test_app, test_settings, test_focus), all failing on the old code; assertions in test_example_notice, test_app, test_settings and test_onsite_rules updated for the new names, the byte order mark and the explorer's table key.
 - Status: 1,366 tests pass, check passes, lint clean. Browser at 800 px: explorer Next and return visit, Window box and date box, Reopen on Alt+O, Build all on Alt+B, both zips and Save to a folder (wrote 4 files to a scratch folder); the browser check's local/settings.json removed.
+
+### S3 new features #2
+Built 5 features: onsite 3.7 and 3.8 and proposals 5, 7 and 9 from new features sweep 1; rules example-19. Proposal 8 (repeatable monthly run) was covered by QoL sweep 2 (CLI saved view, --filter, Save to a folder, kept lists); proposal 6 (rule coverage tab) carries to new features sweep 3.
+- Repeat assets per theme and sub-theme (onsite 3.7, proposal 5): metrics.repeat_assets counts, inside the window and filters, the assets with 2 or more and 3 or more tickets in a theme and in each sub-theme, and the tickets on them. Theme detail shows the theme's figure, a button that opens those tickets and a table of the sub-themes with repeats (a row opens its tickets; explorer drill key repeat, counted after the other keys). The workbook has the sheet "Repeat assets", the methodology note the definition. On the synthetic export, 101 of 516 macOS updates assets had 2 or more tickets in the theme.
+- Expected evidence (onsite 3.8): optional tags.yaml expected_tags per theme; the rule check names a misspelt theme or tag, an empty list and a tag listed twice. Theme detail lists each expected tag's missing share (a row opens the tickets that lack it; drill key lacks); Overview gets Documentation gaps, ranking Mac themes by the share with no usable close note or lacking an expected tag (a row opens the theme on Theme detail); the workbook has "Expected evidence" and "Documentation gaps". Rules example-19 (through save_rules, playbook.yaml included) expects account_unlock on Account lockout & password reset: 166 of its 387 synthetic tickets (42.9%) lack it.
+- Focus evidence lines (all three exports too): repeat assets, the expected tags the notes lack, and a site or assignment group holding 10 or more of an item's tickets, 25% or more of them and at least twice its share of all Mac tickets (proposal 9; no such case in the synthetic data, so tested on built frames). The workbook's Focus sheet carries them in more_evidence.
+- Focus spot-check (proposal 7): each card whose theme has keyword-placed tickets gets Spot-check its theme, which opens Rule tuning's Spot-check sampled from that theme; marks on tickets that still carry the theme they were judged with give "Spot-check of its theme: N of M tickets marked right" on the card and in the findings report, snapshot and workbook built from the app (the CLI has no marks and leaves it out; the methodology note says which).
+- Seen in the browser at 800 px: the repeat table's five columns ran out of the 390 px a table gets (the per-sub-theme asset total dropped, short headers with help, small widths); the Documentation gaps caption read "tickets with a ticket with" and its seven columns ran off the pane (reworded; the gap now sits next to the pinned theme name).
+- Tests: test_repeats_and_evidence.py, 21 tests, all failing on the old code (known repeats per sub-theme, known missing share, drills, rule check refusals, exports with and without expected tags, concentration, spot-check marks that moved, Theme detail, Overview and Focus under AppTest); test_focus stubs gain expected_tags.
+- Status: 1,387 tests pass, check passes, lint clean. Browser at 800 px: Theme detail repeat table and button (29 tickets opened, as counted), Expected evidence, Overview Documentation gaps row to Theme detail, Focus repeat line, Spot-check its theme to Rule tuning and back with the result on the card and in the findings preview; the browser check's local/settings.json and marks removed.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

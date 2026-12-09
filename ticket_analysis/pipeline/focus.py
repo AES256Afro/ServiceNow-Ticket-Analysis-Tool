@@ -80,7 +80,7 @@ DEFAULT_TAG_RATE = 0.2
 
 COLUMNS = ['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'escalation_rate', 'repeat_share',
            'reopen_rate', 'low_info_share', 'growth', 'release', 'release_excess', 'top_tag', 'top_tag_rate',
-           'model', 'model_share', 'model_fleet_share', 'model_lift', 'kb', 'why', 'drivers', 'suggestions']
+           'model', 'model_share', 'model_fleet_share', 'model_lift', 'kb', 'why', 'drivers', 'evidence', 'suggestions']
 
 
 # The columns problems() reads from the window's Mac tickets.
@@ -590,4 +590,93 @@ def focus(df: pd.DataFrame, full: pd.DataFrame, rules, end=None, ranges=None, ba
                     [{'subtheme': d['subtheme'], 'tickets': d['tickets'], 'share': round(d['tickets'] / r['tickets'], 3)}
                      for d in ds] for r, ds in zip(rows, lists)]
     p['suggestions'] = [suggestions(r, rules.playbook, ds) for r, ds in zip(rows, lists)]
+    mac = df[df['platform'] == 'macOS'] if 'platform' in df else df
+    ra = M.repeat_assets(mac)
+    p['evidence'] = [evidence(r, mac, ra, rules.expected_tags) for r in rows]
     return p.drop(columns=['tag_rates'], errors='ignore')[COLUMNS]
+
+
+def _n(k: int, noun: str) -> str:
+    return f'{k:,} {noun}{"s" if k != 1 else ""}'
+
+
+# One site or assignment group holding this many of an item's tickets, this share of them and this many times its
+# share of all Mac tickets points at something local (a site's network, a team's habit) rather than the fleet.
+CONCENTRATION_MIN_TICKETS = 10
+CONCENTRATION_SHARE = 0.25
+CONCENTRATION_LIFT = 2.0
+CONCENTRATION_FIELDS = {'Location': 'at one site', 'Assignment Group': 'in one assignment group'}
+CONCENTRATION_NOTE = (f'Concentration: one site or assignment group with {CONCENTRATION_MIN_TICKETS} or more of an '
+                      f'item\'s tickets, {CONCENTRATION_SHARE:.0%} or more of them and at least '
+                      f'{CONCENTRATION_LIFT:g} times its share of all Mac tickets')
+
+
+def concentration(t: pd.DataFrame, mac: pd.DataFrame) -> list[str]:
+    """Lines naming a site or assignment group that holds far more of t's tickets than of all Mac tickets."""
+    out = []
+    for col, where in CONCENTRATION_FIELDS.items():
+        if col not in t or t.empty:
+            continue
+        vc = t.loc[t[col] != '', col].value_counts()
+        if vc.empty:
+            continue
+        v, n = vc.index[0], int(vc.iloc[0])
+        share, base = n / len(t), float((mac[col] == v).mean())
+        if n >= CONCENTRATION_MIN_TICKETS and share >= CONCENTRATION_SHARE and base and \
+                share >= CONCENTRATION_LIFT * base:
+            out.append(f'Concentrated {where}: {v} has {pct(share)} of its tickets ({n:,}), against {pct(base)} '
+                       'of all Mac tickets')
+    return out
+
+
+def spot_results(df: pd.DataFrame, marks: dict) -> dict[str, tuple[int, int]]:
+    """{theme: (marked right, marked)} from Rule tuning's Spot-check marks, keyed (row label, number, short
+    description, theme, sub-theme) as it keeps them. Only tickets that still carry the theme and sub-theme they
+    were judged with count: a mark on a ticket the rules have since moved judged other rules."""
+    out: dict[str, tuple[int, int]] = {}
+    for key, mark in (marks or {}).items():
+        if mark not in ('right', 'wrong') or not isinstance(key, tuple) or len(key) != 5:
+            continue
+        idx, number, _, theme, sub = key
+        if idx not in df.index:
+            continue
+        row = df.loc[idx]
+        if row['Number'] != number or row['theme'] != theme or row['subtheme'] != sub:
+            continue
+        right, n = out.get(theme, (0, 0))
+        out[theme] = (right + (mark == 'right'), n + 1)
+    return out
+
+
+SPOT_NOTE = ('Spot-check: tickets of the theme a keyword rule placed, marked right or wrong on Rule tuning for '
+             'the loaded files; marks on tickets the rules have since moved are left out')
+
+
+def spot_line(theme: str, spot: dict) -> str:
+    """'Spot-check of its theme: 18 of 20 marked right (90%)', or '' with no marks on the theme."""
+    right, n = (spot or {}).get(theme, (0, 0))
+    return f'Spot-check of its theme: {right:,} of {_n(n, "ticket")} marked right ({pct(right / n)})' if n else ''
+
+
+def evidence(r: dict, mac: pd.DataFrame, ra: pd.DataFrame, expected: dict) -> list[str]:
+    """More evidence for problem r: assets that came back with the same fault (M.repeat_assets), the expected
+    tags its notes lack (tags.yaml expected_tags) and a site or group holding most of it (concentration). Each is
+    left out when there is nothing to say."""
+    out = []
+    sub = r['subtheme'] or M.WHOLE_THEME
+    hit = ra[(ra['theme'] == r['theme']) & (ra['subtheme'] == sub)]
+    if len(hit) and hit.iloc[0]['assets_2plus']:
+        w = hit.iloc[0]
+        out.append(f'Repeat assets: {_n(int(w["assets_2plus"]), "asset")} had 2 or more of its tickets '
+                   f'({_n(int(w["repeat_tickets"]), "ticket")}), {int(w["assets_3plus"]):,} had 3 or more')
+    t = mac[mac['theme'] == r['theme']]
+    if r['subtheme']:
+        t = t[t['subtheme'] == r['subtheme']]
+    tags = expected.get(r['theme'])
+    if tags:
+        gaps = M.expected_gaps(t.assign(theme=r['theme']), {r['theme']: tags})
+        miss = [f'{g["tag"].replace("_", " ")} in {pct(g["missing_share"])}' for g in gaps.to_dict('records')
+                if g['missing']]
+        if miss:
+            out.append('Notes lack an expected tag: ' + ', '.join(miss) + ' of its tickets')
+    return out + concentration(t, mac)

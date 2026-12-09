@@ -23,7 +23,7 @@
 # Placeholders in suggest and keeps: {tickets} {item} {theme} {subtheme} {tag} {tag_rate} {escalation_rate}
 #   {repeat_share} {reopen_rate} {low_info_share} {growth} {release} {release_excess} {model} {model_share}
 #   {model_fleet_share} {kb}. {item} is the sub-theme, or the theme when ranking by theme.
-version: 'example-18'
+version: 'example-19'
 plays:
   # A release in the window that added tickets comes first: it names the change to look at.
   - name: Rise during a release
