@@ -448,6 +448,7 @@ def convert_folder(src: str | Path, dst: str | Path, version: str | None = None,
     try:
         load_rules(dst)
     except RulesError as e:
-        raise ConversionError(f'the converted rules in {dst} do not pass the rule check; fix the source rules or '
-                              f'the files written there:\n{e}') from None
+        raise ConversionError(f'the converted rules in {dst} do not pass the rule check; fix the rule in the source '
+                              f'rules in {src} and convert again (an edit to the files in {dst} is lost when the '
+                              f'source is converted again):\n{e}') from None
     return notes, version

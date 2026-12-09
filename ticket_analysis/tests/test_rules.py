@@ -85,6 +85,41 @@ def test_patterns_that_cannot_backtrack_without_end_accepted(pattern):
     assert backtracking_problem(pattern) is None
 
 
+# Issue 1: an onsite tag repeated a list of words of different lengths, which the check took for (a|aa)+ and
+# refused, so the onsite rules did not convert. Fixed words, none the start of another, match each round one way.
+WORD_LIST = r'(?i)(fix|swap)\w* (a |the |them |new )*(blue )?widget'
+
+
+@pytest.mark.parametrize('pattern', [WORD_LIST, r'(a |the |them |new )*x$', r'(?:the |them )+x$',
+                                     r'(?i)(?:A |the |them )*x$', r'(?:ab|cd|e)+$'])
+def test_word_lists_where_no_word_starts_another_accepted(pattern):
+    from ticket_analysis.pipeline.regex_guard import backtracking_problem
+    assert backtracking_problem(pattern) is None
+
+
+def test_word_list_tag_passes_the_rule_check(example_rules):
+    texts = dict(example_rules.texts, tags=example_rules.texts['tags'] + f"\n  word_list: '{WORD_LIST}'\n")
+    assert 'word_list' in rules_from_texts(texts).tags['tags']
+
+
+# Each splits one text two ways per round, so a failing text takes time that doubles with every round. The last
+# three were accepted before: the same word twice (re moves its shared start out of the branch), and words that
+# (?i) makes one (s and ſ are one letter to it).
+@pytest.mark.parametrize('pattern', [r'(?:a b |a |b )*c$', r'(?:ab|a|b)+$', r'(?i)(?:The |the |a )*x$',
+                                     r'(?:the |the )*x$', r'(?i)(?:The |the )*x$', r'(?i)(?:sa|ſa)+x$'])
+def test_word_lists_that_split_one_text_two_ways_rejected(pattern):
+    from ticket_analysis.pipeline.regex_guard import backtracking_problem
+    assert backtracking_problem(pattern) is not None
+
+
+def test_word_list_fails_a_long_text_quickly():
+    import time
+    text = 'Fix ' + 'the them a new ' * 20_000  # 300,004 characters with no widget at the end
+    t = time.perf_counter()
+    assert re.search(WORD_LIST, text) is None
+    assert time.perf_counter() - t < 1
+
+
 def test_save_new_version_keeps_history(tmp_path):
     d = tmp_path / 'rules'
     shutil.copytree(RULES_EXAMPLE, d)

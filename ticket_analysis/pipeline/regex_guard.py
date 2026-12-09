@@ -9,14 +9,19 @@ tickets are loaded.
 It looks for the two shapes that give exponential time: a repeat inside a repeat that can hand characters to
 each other ((a+)+, (\\w+\\s*)+, (.*,)+), and a repeat over alternatives that can match the same characters
 ((a|aa)+, (\\w|\\d)+). A possessive (a++) or atomic ((?>...)) inner part, or a possessive outer repeat, cannot
-be re-split and is accepted. Patterns that are only slow (quadratic) on long texts are not caught.
+be re-split and is accepted. Alternatives that are fixed words, none the start of another ((a |the |them )*),
+match each round one way and are accepted; the same word twice ((the |the )*) matches every round two ways and is
+refused. Patterns that are only slow (quadratic) on long texts are not caught.
 """
 from __future__ import annotations
 
 import re
 import string
 
-# The parser re itself uses (Python 3.11+): the same reading of a pattern as the one that will run it.
+# The parser re itself uses (Python 3.11+): the same reading of a pattern as the one that will run it. _sre and
+# _casefix are the case folding it compiles (?i) literals with, so two words are told apart as re tells them apart.
+import _sre
+from re import _casefix
 from re import _constants as C
 from re import _parser as P
 
@@ -158,6 +163,14 @@ class _Walk:
                 if self._ambiguous(list(av[2]) + rest, start):
                     return True
             elif op is C.BRANCH:
+                words = self._words(av[1])
+                if words is not None:
+                    # At most one of several fixed words, none the start of another, matches at any place, so the
+                    # round matches one way and a failing text gives back whole rounds: linear time.
+                    if len(set(words)) < len(words):
+                        return True
+                    if not any(a != b and b.startswith(a) for a in words for b in words):
+                        continue
                 widths = {alt.getwidth() for alt in av[1]}
                 got = self.chars([(op, av)])
                 if len(widths) > 1 and ((self.nullable(rest) and got & start) or got & self.first(rest)):
@@ -168,6 +181,22 @@ class _Walk:
                 if any(self._ambiguous(list(alt) + rest, start) for alt in av[1]):
                     return True
         return False
+
+    def _words(self, alts) -> list[str] | None:
+        """The alternatives as fixed words, or None when one holds more than literal characters. A word can be
+        empty: re moves a start every alternative shares out of the branch, so (?:the |the ) is "the " followed by
+        a branch of two empty words."""
+        if any(op is not C.LITERAL for alt in alts for op, _ in alt):
+            return None
+        return [''.join(self._key(av) for _, av in alt) for alt in alts]
+
+    def _key(self, code: int) -> str:
+        """The character as a (?i) literal matches it: re lowers both sides and also takes a few other letters as
+        the same one (s and ſ), so The and the, or sa and ſa, are one word."""
+        if not self.fold:
+            return chr(code)
+        lo = _sre.unicode_tolower(code)
+        return chr(min((lo, *_casefix._EXTRA_CASES.get(lo, ()))))
 
     def _uniform(self, alt) -> bool:
         """Every part of the alternative is one character class (a, aa, \\w+), so two such alternatives that share

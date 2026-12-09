@@ -425,6 +425,26 @@ def test_conversion_refuses_source_rules_it_cannot_use(tmp_path, edit, message):
         convert_folder(src, tmp_path / 'out')
 
 
+def _add_tag(pattern):
+    return lambda d: d['tags']['tags'].append({'name': 'widget repair', 'pattern': pattern})
+
+
+# Issue 1: a tag repeating a list of words of different lengths stopped the onsite rules converting.
+def test_tag_repeating_a_word_list_converts(tmp_path):
+    out = tmp_path / 'out'
+    convert_folder(source_copy(tmp_path, _add_tag(r'(fix|swap)\w* (a |the |them |new )*(blue )?widget')), out)
+    assert load_rules(out).tags['tags']['widget repair'].startswith('(?i)')
+
+
+def test_refusal_says_to_fix_the_source_rules(tmp_path):
+    src = source_copy(tmp_path, _add_tag(r'(?:the |the )*widget$'))
+    with pytest.raises(ConversionError) as e:
+        convert_folder(src, tmp_path / 'out')
+    assert f'fix the rule in the source rules in {src}' in str(e.value)
+    assert 'is lost when the source is converted again' in str(e.value)
+    assert 'widget repair' in str(e.value)
+
+
 def test_conversion_refuses_rules_already_in_this_schema_and_missing_files(tmp_path):
     with pytest.raises(ConversionError, match='does not look like the onsite schema'):
         convert_folder(RULES_EXAMPLE, tmp_path / 'out')

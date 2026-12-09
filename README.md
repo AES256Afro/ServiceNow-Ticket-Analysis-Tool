@@ -200,8 +200,10 @@ they leave the Mac counts.
 
 Python's regex engine has no time limit, so the rule check refuses a pattern whose repeated group can match one text
 in many ways, such as `(a+)+$` or `(\w+\s*)+$`: on a long note it fails to match, it can run for minutes. The
-message names the pattern and says what to change (a possessive `a++` or atomic `(?>...)` inner part). The
-explorer's "As a pattern" search applies the same check. A pattern that is only slow, not exponential, is not
+message names the pattern and says what to change (a possessive `a++` or atomic `(?>...)` inner part). A repeated
+list of fixed words where no word is the start of another, such as `(a |the |them |new )*`, matches one way and is
+accepted; the same word twice in such a list (`(the |the )*`) is refused. The explorer's "As a pattern" search
+applies the same check. A pattern that is only slow, not exponential, is not
 caught.
 
 Optional `theme_groups` in `themes.yaml` names sets of themes to count together, for example the four themes a
