@@ -773,7 +773,10 @@ def _coverage_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[
     cur, cols = rules, df
     if changed:
         try:
-            cur, cols = rules_from_texts(draft), _classified(df, rules, draft)
+            # Parsed once per draft: the rules check reads every file, half of a rerun at 50,000 tickets.
+            cur = _memo('rt_draft_rules', (rules.source, rules.version, sorted(draft.items())),
+                        lambda: rules_from_texts(draft))
+            cols = _classified(df, rules, draft)
         except RulesError:
             cur, cols = rules, df
             st.warning('The rules check refuses the draft (Preview impact and save says why), so this is for the '

@@ -57,6 +57,21 @@ def _reachable(days: int) -> bool:
                        state.current_rules().version)[0] is not None
 
 
+def _kept(slot: str, by: str, days, fn):
+    """fn(), kept in session state until the window, filters, rules, level, comparison or release baseline
+    change: every click on this screen (a status, a log form, a card's popover) reruns it, and ranking the list
+    and the earlier one were two thirds of a rerun at 50,000 tickets. New data drops the slots
+    (state.DERIVED_KEYS)."""
+    rules = state.current_rules()
+    key = (tuple(st.session_state['window']), repr(sorted(state.filter_values().items())), rules.source,
+           rules.version, by, days, release_impact.baseline_days(), repr(state.coverage()))
+    hit = st.session_state.get(slot)
+    if not (hit and hit[0] == key):
+        hit = (key, fn())
+        st.session_state[slot] = hit
+    return hit[1]
+
+
 def render():
     st.title('Focus')
     st.caption('The Mac themes or sub-themes to work on first in the analysis window, with suggested actions and '
@@ -86,8 +101,8 @@ def render():
                      'and rules or, when they do not reach back that far, the list a findings report kept for that '
                      'window: each item says where it stood then, and items no longer on the list are named.')
     by = level()
-    p = F.focus(df, full, rules, end=st.session_state['window'][1], ranges=state.coverage(), top=None, by=by,
-                baseline_days=release_impact.baseline_days())
+    p = _kept('fo_ranked', by, None, lambda: F.focus(df, full, rules, end=e, ranges=state.coverage(), top=None,
+                                                     by=by, baseline_days=release_impact.baseline_days()))
     if p.empty:
         state.no_match('Mac ' + F.LEVEL_NOUNS[by][1],
                        f'Focus ranks Mac {F.LEVEL_NOUNS[by][1]} with at least {F.MIN_TICKETS} tickets in '
@@ -98,8 +113,8 @@ def render():
     st.caption(f'{held} {shown["share"].sum():.0%} of Mac tickets in the window.')
     changes, left, days = {}, [], compare_days()
     if days:
-        before, when = F.earlier(full, rules, s, e, days, state.coverage(),
-                                 baseline_days=release_impact.baseline_days(), by=by)
+        before, when = _kept('fo_earlier', by, days, lambda: F.earlier(
+            full, rules, s, e, days, state.coverage(), baseline_days=release_impact.baseline_days(), by=by))
         kept = ''
         if before is None:
             filters = safe_filters(state.active_filters(), state.require_data())

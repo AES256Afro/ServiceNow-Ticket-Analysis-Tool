@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: optimization sweep 3
+Current category / sweep: stage 3: readability sweep 4 (third sweeps all found issues, so every category sweeps again until clean)
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -269,6 +269,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | visual | 3 | 24 | 24 | 0 | no |
 | 3 | qol | 3 | 22 | 22 | 0 | no |
 | 3 | new features | 3 | 4 | 4 | 0 | no |
+| 3 | optimization | 3 | 4 | 2 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -2033,6 +2034,16 @@ New feature: rule coverage, a Coverage tab on Rule tuning (`pipeline/coverage.py
 - README: Rule tuning row and the layout (coverage, and actions, which was missing).
 - Checks: the 8 new tests fail on the old code (no coverage module); lint clean; rules check passes.
 - Status: 1,422 tests pass (304 s).
+
+### S3 optimization #3
+Timed every screen's first run and rerun at 50,000 rows (the generated export from optimization sweep 2), Rule tuning with a changed draft, the Coverage tab, the CLI `all` build, and classification against the sweep 2 commit. 4 findings, 2 fixed; the other two were measured and need no change.
+- Focus ranked the list and the list it is compared with again on every rerun, and every click on it (a card's status, the log form, a popover) is a rerun. Since QoL sweep 3 compares with last month by default, so a rerun ranked twice: 0.37 s of which 0.25 s was F.focus and F.earlier. Both are pure functions of the filtered tickets, window, rules, level, comparison days, baseline and coverage, so the screen keeps their results under that key in session state (`fo_ranked`, `fo_earlier`), dropped with new data like the other derived slots. Focus rerun at 50k: 0.37 s to 0.06 s.
+- Rule tuning with a changed draft parsed and checked the draft's rules on every rerun for the Coverage tab (0.115 s of 0.25 s): kept per draft (`rt_draft_rules`), with the draft's classification it already shared with Preview. Rerun at 50k: 0.25 s to 0.15 s.
+- The full test suite went from 126 s (usability sweep 3) to 287 to 304 s. Not the code: test_app.py and test_focus.py take 92 to 98 s on the tree before QoL sweep 3 and 95 to 101 s now, with 8 more tests, run back to back; the machine's load average has been 3.5 to 5 since (other sessions).
+- Classification at 50k is 6.3 to 7.6 s here against 3.2 s measured in sweep 2, but the sweep 2 commit (a58a595) takes the same 6.5 to 7.7 s run back to back with HEAD on the same frame: machine load, not a regression.
+- Measured with nothing to change: the Coverage table takes 0.07 s and each gap's phrases 0.01 to 0.09 s at 50k (all 13 gaps 0.53 s); building the four exports is 2.1 s of a CLI `all` at 50k, the rest reading the workbook (looked at in sweep 2).
+- Test: Focus keeps its ranking across a rerun that changes nothing (same objects), ranks again for a site filter (equal to F.focus on that site's tickets) and for the sub-theme level; the slots are among the derived keys new data drops. It fails on the old code.
+- Status: 1,423 tests pass (328 s, load average 3.5 to 5), check passes, lint clean.
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

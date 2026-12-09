@@ -858,3 +858,34 @@ def test_the_cli_and_focus_use_the_list_kept_by_an_earlier_report(tmp_path, caps
     assert any(c.value.startswith('Compared with the list 30 days earlier. The loaded files do not reach back that '
                                   'far, so this is the list kept from the findings report built on ') and
                ': window 2030' in c.value for c in at.caption)
+
+
+def test_focus_keeps_its_ranking_until_the_window_filters_or_level_change():
+    from ticket_analysis import DEFAULT_RULES_DIR
+    from ticket_analysis.app import state as app_state
+    from ticket_analysis.pipeline.rules import load_rules
+    at = st_testing.AppTest.from_function(app_screen, args=('focus', {'focus_by': 'theme'}),
+                                          default_timeout=APP_TIMEOUT)
+    at.run()
+    first, before = at.session_state['fo_ranked'], at.session_state['fo_earlier']
+    # A click that changes none of them (a rerun here) ranks nothing again.
+    at.run()
+    assert at.session_state['fo_ranked'] is first and at.session_state['fo_earlier'] is before
+    df = at.session_state['data']
+    site = df.loc[df['platform'] == 'macOS', 'Location'].value_counts().index[0]
+    at.session_state['f_Location'] = [site]
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    s, e = at.session_state['window']
+    mine = df[df['Location'] == site]
+    win = mine[(mine['Created'] >= pd.Timestamp(s)) & (mine['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1))]
+    fresh = F.focus(win, mine, load_rules(DEFAULT_RULES_DIR), end=e, ranges=at.session_state['report'].coverage,
+                    top=None, by='theme')
+    cols = ['theme', 'tickets', 'score']
+    assert at.session_state['fo_ranked'][1][cols].reset_index(drop=True).equals(fresh[cols].reset_index(drop=True))
+    assert at.session_state['fo_ranked'][1]['tickets'].sum() < first[1]['tickets'].sum()
+    at.segmented_control(key='w_focus_by').set_value('subtheme').run()
+    assert at.session_state['fo_ranked'][0][4] == 'subtheme'
+    assert at.session_state['fo_ranked'][1]['subtheme'].notna().all()
+    # Other data, or the same files classified again after a rules save, drops them.
+    assert {'fo_ranked', 'fo_earlier', 'rt_draft_rules'} <= set(app_state.DERIVED_KEYS)
