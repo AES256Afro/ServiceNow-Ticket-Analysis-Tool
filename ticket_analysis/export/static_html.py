@@ -249,7 +249,8 @@ def build_snapshot(ctx: ExportContext) -> str:
     rel_detail = []
     bt = tables['Release by theme']
     for name in tables['Releases'].get('name', []):
-        rel_detail.append(f'<details><summary>{esc(name)}: change by theme</summary>'
+        # Name last: "LAPS password: change by theme" reads to the privacy check as a disclosed password.
+        rel_detail.append(f'<details><summary>Change by theme for {esc(name)}</summary>'
                           f'{table(bt[bt["release"] == name].drop(columns="release"))}</details>')
 
     # Sticky on screen and fixed in print, so it is on every page however the snapshot is read.
@@ -320,22 +321,25 @@ def with_placeholders(meth: dict, quote) -> tuple[dict, dict]:
     return {**meth, 'rules_version': VERSION_TOKEN, 'generated': GENERATED_TOKEN}, real
 
 
-def checked(doc: str, asset_ids, real: dict, what: str = 'snapshot') -> str:
+def checked(doc: str, asset_ids, real: dict, what: str = 'snapshot', markup: str = 'html') -> str:
     """doc after check_snapshot, with the real values from with_placeholders put back."""
-    check_snapshot(doc, asset_ids, what)
+    check_snapshot(doc, asset_ids, what, markup)
     for token, value in real.items():
         doc = doc.replace(token, value)
     return doc
 
 
-def check_snapshot(doc: str, asset_ids=(), what: str = 'snapshot') -> None:
+def check_snapshot(doc: str, asset_ids=(), what: str = 'snapshot', markup: str = 'html') -> None:
     """Refuse to produce a document (what: the name the error gives it) that contains PII, incident numbers or
-    asset IDs.
+    asset IDs. markup is 'html' or 'md'.
 
     ASSET_ID knows one format in upper case; asset_ids, the IDs actually loaded, catch any other format or case.
     IDs without both a letter and a digit are left to the pattern, as they could equal an ordinary word or year.
     """
-    found = pii_in_text(doc)
-    assets = ASSET_ID.findall(doc) + find_asset_ids(doc, asset_ids)
+    # Both the file and what a reader sees: an escape splits a pattern ("&quot;password&quot;: ...",
+    # "CORP\\svc_jamf") that the rendered page shows whole.
+    shown = html.unescape(doc) if markup == 'html' else re.sub(r'\\(.)', r'\1', doc)
+    found = pii_in_text(doc) | pii_in_text(shown)
+    assets = ASSET_ID.findall(shown) + find_asset_ids(shown, asset_ids)
     if found or assets:
         raise SnapshotPrivacyError(f'{what} blocked: personal data found {found or ""} {assets[:5] or ""}'.strip())

@@ -459,6 +459,34 @@ def test_dropped_tags_note_names_each_filtered_tag_no_ticket_carries():
                                         'includes it.')
 
 
+def _spot_marks(at):
+    return [r.value for r in at.radio if r.label == 'Mark'][:3]
+
+
+def test_spot_check_marks_survive_a_seed_change_and_another_screen():
+    """Streamlit drops a radio's state on a run that does not draw it."""
+    at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
+    at.run()
+    radios = [r for r in at.radio if r.label == 'Mark']
+    for r, mark in zip(radios, ('right', 'right', 'wrong')):
+        r.set_value(mark)
+    at.run()
+    assert _spot_marks(at) == ['right', 'right', 'wrong']
+    seed = next(n for n in at.number_input if n.label == 'Sample seed')
+    seed.set_value(2).run()
+    assert _spot_marks(at) == ['unmarked'] * 3
+    next(n for n in at.number_input if n.label == 'Sample seed').set_value(1).run()
+    assert _spot_marks(at) == ['right', 'right', 'wrong']
+    at.session_state['_screen'] = 'overview'
+    at.run()
+    at.session_state['_screen'] = 'rule_tuning'
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert next(n for n in at.number_input if n.label == 'Sample seed').value == 1
+    assert _spot_marks(at) == ['right', 'right', 'wrong']
+    assert any(m.label == 'Spot-check accuracy' and m.value == '67%' for m in at.metric)
+
+
 def test_save_note_starts_empty_after_a_save(tmp_path):
     at = AppTest.from_function(app_screen, args=('rule_tuning',), default_timeout=APP_TIMEOUT)
     at.session_state['rules_dir'] = str(_rules_copy(tmp_path))

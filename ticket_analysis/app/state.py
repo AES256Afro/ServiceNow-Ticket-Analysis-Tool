@@ -209,7 +209,7 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window') + DERIV
 # Streamlit drops the state of a widget that a run does not draw (a drill to the explorer, the Load data screen), so a
 # screen choice that should come back is copied into a key no widget uses. Two ways of doing it:
 # - Seed index= or value= from the copy and write the result back after the call (release_impact, repeat_devices'
-#   platform, pair and typed ID, theme_detail's interval).
+#   platform, pair and typed ID, theme_detail's interval, rule_tuning's Spot-check seed and marks).
 # - Set the widget's own key from the copy before drawing it and copy back in on_change (the sidebar filters, the
 #   theme and asset boxes, Focus's focus_by and focus_top). Needed where code must move the widget (a drill, a newly selected row), since a keyed
 #   widget that has state ignores index=, and where a filter can take the pick away and bring it back: the copy is
@@ -218,7 +218,7 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window') + DERIV
 # These are the copies forget_data drops with the data. The ones other screens read stay: ri_base_value and
 # ri_after_value (Focus and the export), focus_by and focus_top (the export).
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_pair_value',
-             'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value')
+             'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value', 'spot_seed_value', 'spot_marks')
 
 
 def forget_data() -> None:

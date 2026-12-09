@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 2
-Current category / sweep: bugs 87
+Current category / sweep: code quality 95
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -250,6 +250,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 2 | code quality | 93 | 14 | 14 | 0 | no |
 | 2 | bugs | 86 | 2 | 2 | 0 | no |
 | 2 | code quality | 94 | 16 | 14 | 0 | no |
+| 2 | bugs | 87 | 6 | 6 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1682,6 +1683,17 @@ Review of the bugs 61 narrowing for holes it opened.
 - Not changed: the kept-text tests stay as named groups (dates and versions, web paths, next-line words, ordinary paths, IT text, status words, prose): one KEPT_CASES test would add no coverage and lose the names that say why each text must survive. The rules-folder copies in four test files stay inline: each is one copytree call and they differ in source, files dropped and history kept
 - Checked clean: rules._restore and the save error; suggestions_note and the references note; F.lead docstring; state.carries and its users; no_match(use_window); clear_cache; coverage comment; methodology steps 1 and 3 and run.py; README CLI paragraph; the bugs 86 tests; repeated AppTest sessions (0.05 to 0.1 s each after the first); workbook _tidy and _stamp; state.csv_export; explorer apply_drill, _drill_scope and BASIS_HELP; the other privacy.py comments
 - 1,155 tests pass (the pii_spans check now covers every scrubbed-value list); full run 173 s, was 190 s; check PASS; lint clean
+
+### S2 bugs #87
+- A no-break space or other Unicode space between a label and its value, and a lone CR or CR CR LF after a label, let secrets and phone numbers through the scrub ("temp password:\xa0Pa55word!7", "+44\xa07700\xa0900123", "Password:\rPa55word"); the explorer's scrubbed CSV carried them. scrub, the pii_spans replay and pii_in_text map Unicode spaces to plain spaces one for one (positions unchanged), and _COLON takes a lone CR or CR CR LF as a line break. Pre-existing. Tests, including the snippet ranges (fail on the old code)
+- Secret labels other than password ignored a qualifier or a set verb: "Wi-Fi key (guest): x", "API key (prod): x", "PSK (lobby): x", "Wi-Fi key for guests: x", "API key was reset to x", "token was changed to x" were kept. secret_label has the password pattern's qualifier and set-verb branches; status words still stay ("API key (prod): rotated", "token was expired"). Pre-existing. Tests (fail on the old code)
+- A release named "LAPS password", "FileVault password" or "iOS passcode" blocked the snapshot: its "<name>: change by theme" summary read as a disclosed password. The summary reads "Change by theme for <name>". Pre-existing since 929dfbd. Test (fails on the old code)
+- Policy wording in playbook.yaml ("Password: never shared over chat or email.", "Authorization: Kerberos only.", "NIST SP 800-63B 5.1.1.2") passed the rule check and then blocked the findings report and the snapshot without naming the play. The rule check runs the export privacy check over suggest, keeps and guidance and names the play and field; the shipped playbook passes. README says so. Tests (fail on the old code)
+- Both export privacy checks read only the escaped file text, so an escape hid a value the rendered page shows: "CORP\\svc_jamf" and "Password \(LAPS\): x" in the findings report, "&quot;password&quot;: &quot;x&quot;" and "&lt;password&gt;x&lt;/password&gt;" in the snapshot. check_snapshot reads the file text and the unescaped text (html.unescape, or Markdown backslash escapes removed). Tests (fail on the old code)
+- Spot-check marks and the sample seed were lost on a seed change and back, or a visit to another screen. Both are seeded from copies (spot_seed_value, spot_marks), listed in state.VIEW_KEYS so forget_data drops them with the data. Test (fails on the old code)
+- Minor, not changed: workbook column headers show a rule name raw where the cells scrub it (rule text only); two adjacent odd theme names in the snapshot's follow-up matrix can still trip the check; theme names such as "Password: SSO" block both documents (README covers names); each Spot-check click reruns the draft preview while a draft is pending (1.6 s on 6,000 rows)
+- Checked clean: the atomic _COLON group (34,752 combinations against 8e6625d, 110,000 random strings idempotent and matching the replay, 32k cells under 40 ms); set_data ordering for every caller; tags_in; the snake_case columns; tag_rates callers; the "; " join; SCRUB_SUMMARY passes the check; folder_problem errors; 19,000 multi-line snippet cases; source file names that look like secrets; Raw YAML apply and save for all six files with both rules folders
+- 1,197 tests pass; check PASS; lint clean
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

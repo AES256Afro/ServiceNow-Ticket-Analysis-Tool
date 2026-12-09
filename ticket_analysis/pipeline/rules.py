@@ -243,6 +243,7 @@ def _platform_theme_problems(th: dict) -> list[str]:
 
 def _playbook_problems(r: Rules) -> list[str]:
     from .focus import KINDS, PLACEHOLDER_RE, PLACEHOLDERS, PLAY_FIELDS, PLAY_KEYS, PLAY_MEASURES
+    from .privacy import pii_in_text
     problems: list[str] = []
     plays = (r.playbook or {}).get('plays') or []
     if not _shape(problems, 'playbook.yaml plays', plays, list):
@@ -280,6 +281,14 @@ def _playbook_problems(r: Rules) -> list[str]:
         refs = refs if isinstance(refs, list) else [refs]
         if any(not isinstance(g, str) or not g.strip() for g in refs):
             problems.append(f'{where}: guidance must be text or a list of texts')
+        # These texts go into the findings report and the snapshot, whose privacy check refuses the whole document
+        # for "Password: never shared" or a four-part version; here the message can name the play and the field.
+        for field, value in [('suggest', play.get('suggest')), ('keeps', play.get('keeps'))] + [
+                ('guidance', g) for g in refs]:
+            found = pii_in_text(value) if isinstance(value, str) else {}
+            if found:
+                problems.append(f'{where}: {field} reads as personal data to the export privacy check '
+                                f'({", ".join(f"{k}: {v[0]!r}" for k, v in found.items())}); reword it')
         when = play.get('when') or {}
         if not _shape(problems, f'{where} when', when, dict):
             continue

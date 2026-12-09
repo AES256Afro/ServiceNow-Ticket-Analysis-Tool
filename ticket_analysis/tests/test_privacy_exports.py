@@ -598,6 +598,27 @@ def test_fmt_edge_values():
     assert [fmt(x) for x in (0.001, -0.001, 1.5, 3.0, pd.NA, float('nan'))] == ['0', '0', '1.5', '3', '', '']
 
 
+def test_release_named_like_a_password_label_does_not_block_the_snapshot(analyzed, package_rules):
+    """"LAPS password: change by theme" read to the privacy check as a disclosed password."""
+    name = 'Configuration Change Charlie'
+    assert name in package_rules.texts['releases']
+    out, info = analyzed
+    for new in ('LAPS password', 'iOS passcode'):
+        texts = dict(package_rules.texts, releases=package_rules.texts['releases'].replace(name, new))
+        assert f'Change by theme for {new}' in build_snapshot(ExportContext.build(out, info, rules_from_texts(texts)))
+
+
+@pytest.mark.parametrize('doc, markup', [
+    ('<p>&quot;password&quot;: &quot;Pa55word!&quot;</p>', 'html'), ('<p>&lt;password&gt;Pa55word&lt;/password&gt;</p>', 'html'),
+    ('- Enrol with CORP\\\\svc_jamf first', 'md'), ('- Password \\(LAPS\\): Xyz12345 stays', 'md'),
+    ('- \\<password\\>Pa55word\\</password\\>', 'md'),
+])
+def test_export_checks_read_through_escapes(doc, markup):
+    """Escaping splits a pattern that the rendered page shows whole."""
+    with pytest.raises(SnapshotPrivacyError):
+        check_snapshot(doc, set(), markup=markup)
+
+
 def test_snapshot_shows_an_unranked_release_with_a_blank_rank(analyzed, package_rules):
     last = '  - {name: Configuration Change Charlie, start: 2031-11-04, rollout_business_days: 7}\n'
     assert last in package_rules.texts['releases']
@@ -737,7 +758,8 @@ def test_narrowed_patterns_still_catch_credentials(raw, gone):
     'Password: 2 attempts left', 'Password: 8 chars minimum per policy', 'password: emailed to manager', 'password: TBD',
     '/user:current flag not supported', '"password": "expired"', '<password>expired</password>',
     'FileVault recovery key escrowed to Jamf', 'BitLocker recovery key stored in AD', 'Password Sync failed for FileVault',
-    'api key rotation scheduled',
+    'api key rotation scheduled', 'token was expired', 'API key (prod): rotated', 'token for user jdoe123 locked',
+    'Recovery key (FV2) escrowed to Jamf',
 ])
 def test_credential_labels_keep_status_words(text):
     assert scrub(text) == text
@@ -787,8 +809,32 @@ def test_glued_quoted_and_header_credentials_are_scrubbed(raw, gone):
     assert scrub(out) == out
 
 
+# Text pasted from mail or a web page, and line ends from old Mac text or wmic (CR CR LF).
+_UNICODE_SPACES_AND_LINE_ENDS = [
+    ('temp password:\xa0Pa55word!7', 'Pa55word'), ('Call +44\xa07700\xa0900123', '900123'),
+    ('Authorization:\xa0Basic\xa0dXNlcjpwYXNz', 'dXNlcjpw'), ('MAC\xa0address:\xa0a483e79abc03', 'a483e79abc03'),
+    ('Password:\u202fSummer2026!', 'Summer2026'), ('Password:\rPa55word', 'Pa55word'),
+    ('Password:\r\r\nPa55word', 'Pa55word'),
+]
+# Qualifiers and set verbs, as the password pattern reads them.
+_OTHER_SECRET_LABELS = [
+    ('Wi-Fi key (guest): Gu3st!net2026', 'Gu3st'), ('API key (prod): abcd1234efgh5678', 'abcd1234'),
+    ('PSK (lobby): Gu3st!net2026', 'Gu3st'), ('Token (temp): abc123def456', 'abc123'),
+    ('Wi-Fi key for guests: Gu3st!net2026', 'Gu3st'), ('API key was reset to abcd1234efgh5678', 'abcd1234'),
+    ('token was changed to abc123def456', 'abc123'),
+]
+
+
+@pytest.mark.parametrize('raw, gone', _UNICODE_SPACES_AND_LINE_ENDS + _OTHER_SECRET_LABELS)
+def test_unicode_spaces_line_ends_and_qualified_secret_labels_are_scrubbed(raw, gone):
+    out = scrub(raw)
+    assert gone not in out
+    assert scrub(out) == out
+
+
 @pytest.mark.parametrize('raw, gone', _NETWORK_IDS_PATHS_SERIALS + _QUOTED_BRACKETED_LISTED + _RED_TEAM_CANARIES
-                         + _NARROWED_CREDENTIALS + _GLUED_AND_QUOTED)
+                         + _NARROWED_CREDENTIALS + _GLUED_AND_QUOTED + _UNICODE_SPACES_AND_LINE_ENDS
+                         + _OTHER_SECRET_LABELS)
 def test_snippet_ranges_cover_every_scrubbed_value(raw, gone):
     # An evidence snippet is cut at pii_spans; a value outside every range would show in it unscrubbed.
     from ticket_analysis.pipeline.privacy import pii_spans

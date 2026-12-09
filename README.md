@@ -207,7 +207,9 @@ what rules that do not fit the data look like.
   matches, or that holds a loaded asset ID, and a test checks it against every free-text value in the export.
   The check covers release, theme and tag names too, so a four-part version in a release name
   ("Jamf agent 10.4.2.1") reads as an IP address and blocks the snapshot; write it as "Jamf agent 10.4.2 build 1"
-  or similar.
+  or similar. The findings report gets the same check. Both read the text as escaped in the file and as a reader
+  sees it. Play text in `playbook.yaml` (suggest, keeps, guidance) goes into both documents, so the rule check
+  refuses text either check would flag ("Password: never shared over chat") and names the play.
 
 ## Tests
 

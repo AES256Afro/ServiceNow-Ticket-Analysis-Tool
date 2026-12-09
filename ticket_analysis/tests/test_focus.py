@@ -174,6 +174,11 @@ def _with_playbook(rules, text):
     ({'name': 'x', 'suggest': 's', 'keeps': ''}, 'keeps must be non-empty text'),
     ({'name': 'x', 'suggest': 's', 'keeps': 'keep {encryption}'}, 'unknown placeholder {encryption} in keeps'),
     ({'name': 'x', 'suggest': 's', 'guidance': ['Doc', 7]}, 'guidance must be text or a list of texts'),
+    # Policy wording the export privacy check would refuse the findings report and snapshot for.
+    ({'name': 'x', 'suggest': 's', 'keeps': 'Password: never shared over chat or email.'},
+     "\\('x'\\): keeps reads as personal data to the export privacy check \\(password: 'Password: never'\\)"),
+    ({'name': 'x', 'suggest': 'Authorization: Kerberos only.'}, 'suggest reads as personal data'),
+    ({'name': 'x', 'suggest': 's', 'guidance': ['NIST SP 800-63B 5.1.1.2']}, 'guidance reads as personal data'),
 ])
 def test_playbook_problems_are_named(package_rules, play, message):
     text = yaml.safe_dump({'version': package_rules.version, 'plays': [play]})

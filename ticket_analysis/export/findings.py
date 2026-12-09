@@ -72,7 +72,7 @@ def findings_report(ctx: ExportContext) -> str:
 - Generated: {m['generated']}
 """
     if not rows:
-        return checked(head + f'\n{F.nothing_ranked(ctx.focus_by)}\n', ctx.asset_ids, real, WHAT)
+        return checked(head + f'\n{F.nothing_ranked(ctx.focus_by)}\n', ctx.asset_ids, real, WHAT, 'md')
     table = ['| # | Item | Tickets | Share of Mac tickets | Escalated | Repeat within 30 days | '
              f'Change, last {F.RECENT_DAYS} days |',
              '|---|---|---|---|---|---|---|']
@@ -107,4 +107,4 @@ that may be producing the tickets. It is not a finding until someone has looked.
 - Treat every proposal as a starting point. Whoever owns the control decides whether the change is acceptable.
 - This report holds aggregates only: no ticket text, incident numbers or asset IDs.
 """
-    return checked(doc, ctx.asset_ids, real, WHAT)
+    return checked(doc, ctx.asset_ids, real, WHAT, 'md')

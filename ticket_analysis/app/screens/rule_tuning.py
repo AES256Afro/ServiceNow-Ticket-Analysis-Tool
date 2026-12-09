@@ -252,10 +252,17 @@ def _preview_tab(df: pd.DataFrame, rules, draft: dict[str, str], changed: list[s
                 st.rerun()
 
 
+MARKS = ['unmarked', 'right', 'wrong']
+
+
 def _spot_check_tab(df: pd.DataFrame, rules) -> None:
     st.caption('30 random keyword-classified Mac tickets. Mark each one right or wrong; accuracy is reported '
                'over the ones you marked. Use this on real data, where there is no ground truth.')
-    seed = st.number_input('Sample seed', 0, 10_000, 1, key='spot_seed')
+    # Seeded from copies (see state.VIEW_KEYS): Streamlit drops a radio's state on a run that does not draw it, so
+    # another seed or another screen would lose the marks.
+    seed = st.number_input('Sample seed', 0, 10_000, st.session_state.get('spot_seed_value', 1), key='spot_seed')
+    st.session_state['spot_seed_value'] = seed
+    kept = st.session_state.setdefault('spot_marks', {})
     pool = df[(df['platform'] == 'macOS') & df['theme_basis'].str.startswith('keyword')]
     if pool.empty:
         st.info('No keyword-classified tickets.')
@@ -270,9 +277,9 @@ def _spot_check_tab(df: pd.DataFrame, rules) -> None:
                            f'  \n→ **{state.md(r["theme"])}** / {state.md(r["subtheme"])} ({r["theme_basis"]})')
                 with a.expander('Description and close notes'):
                     st.text(f'{r["Description"]}\n\nClose notes: {r["Close notes"]}')
-                marks[idx] = b.radio('Mark', ['unmarked', 'right', 'wrong'],
-                                     key=f'spot_{rules.version}_{seed}_{idx}',
-                                     label_visibility='collapsed')
+                key = f'spot_{rules.version}_{seed}_{idx}'
+                marks[idx] = kept[key] = b.radio('Mark', MARKS, key=key, label_visibility='collapsed',
+                                                 index=MARKS.index(kept.get(key, 'unmarked')))
         right = sum(v == 'right' for v in marks.values())
         wrong = sum(v == 'wrong' for v in marks.values())
         if right + wrong:

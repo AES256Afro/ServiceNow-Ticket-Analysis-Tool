@@ -73,7 +73,8 @@ _URL_SECRET_NAMES = (rf'{_PASSWORD_NAMES}|(?:access_|refresh_|id_|client_)?(?:to
 _DASH = r'-|–|—'
 # Atomic: given "password := x" on a second pass, a plain group backtracks from ":=" to ":" and takes "=" as the
 # value, giving "password :[SECRET] [SECRET]".
-_COLON = rf'[ \t]*(?>=>|:=|::|[:=])(?:(?:[ \t]*\r?\n){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
+# A line break may be a lone CR (old Mac text) or CR CR LF (wmic output).
+_COLON = rf'[ \t]*(?>=>|:=|::|[:=])(?:(?:[ \t]*(?:\r*\n|\r)){{1,3}}+(?=[ \t]*+["\']?{_CREDENTIAL}))?[ \t]*+["\']?'
 _LOOSE = (rf'(?:[ \t]*(?:->|>|\bis\b(?:[ \t]+now\b)?:?|{_DASH}|\||</t[dh]>[ \t]*<t[dh][^<>]*>)[ \t]*|[ \t]+)["\']?'
           rf'(?=[^\s,;"\'<>=:|(-])(?![\w.-]+=[^\s=]){_CREDENTIAL}{_LONG_VALUE}')
 # Between a password label and its separator: "(temp)", "(LAPS)", "for MAC-001", "for the guest network". After
@@ -146,6 +147,12 @@ SCRUB_PATTERNS = {
     # A session ID label is also a Windows session number (SessionId=3), so its value must look like a token.
     'secret_label': re.compile(rf'({_LABEL_START}(?:(?:{_SECRET_NAMES})["\']?'
                                rf'(?:{_EQUALS}|{_COLON}{_CREDENTIAL}|{_LOOSE})'
+                               # "API key (prod): x", "Wi-Fi key for guests: x", "token was changed to x", as
+                               # the password pattern reads them
+                               rf'|(?:{_SECRET_NAMES}){_QUALIFIER}'
+                               rf'(?:{_COLON}{_CREDENTIAL}|[ \t]+(?:is|{_DASH}){_SPACED_VALUE})'
+                               rf'|(?:{_SECRET_NAMES})\b[^.\n]{{0,30}}?\b(?:(?:{_SET_VERBS})[ \t]+to:?|was)'
+                               rf'{_SPACED_VALUE}'
                                rf'|session[_ -]?id["\']?(?:{_COLON}{_CREDENTIAL}{_LONG_VALUE}|{_LOOSE})))'
                                rf'(?!\[SECRET\]|{_NOT_SECRET})[^\s,;"\'<>]+', re.IGNORECASE),
     # An Authorization header's value under any scheme (Bearer, Basic, NTLM, Negotiate, Digest); elsewhere a
@@ -321,10 +328,18 @@ SCRUB_SUMMARY = ('emails, accounts, phone numbers, ticket numbers, IP and MAC ad
                  'keys, serial numbers and the user names in home-folder paths')
 
 
+# Mail and web pages put no-break and other Unicode spaces where the patterns expect a space or tab ("password:\xa0x",
+# "+44\xa07700\xa0900123"). Each becomes one plain space, so positions in the text stay the same for pii_spans.
+_SPACES = dict.fromkeys(map(ord, '\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009'
+                                 '\u200a\u202f\u205f\u3000'), ' ')
+
+
 def scrub(text):
-    """Replace personal data and ticket numbers with placeholders. Non-strings pass through."""
+    """Replace personal data and ticket numbers with placeholders. Non-strings pass through. Unicode spaces come
+    out as plain spaces."""
     if not isinstance(text, str):
         return text
+    text = text.translate(_SPACES)
     # A later pattern can shorten text an earlier one reads (a phone inside a serial's label gap), so repeat
     # until nothing changes. Two passes settle every case found so far; the rest is a margin.
     for _ in range(5):
@@ -398,7 +413,7 @@ def pii_spans(text: str) -> list[tuple[int, int]]:
 def _replay(text: str) -> tuple[str, list[tuple[int, int]]]:
     """scrub(), keeping the raw range of every replacement. Its text must equal scrub(text); a test holds them
     together."""
-    cur, lo, hi = text, list(range(len(text))), list(range(1, len(text) + 1))
+    cur, lo, hi = text.translate(_SPACES), list(range(len(text))), list(range(1, len(text) + 1))
     found = []
     for _ in range(5):
         before = cur
@@ -426,5 +441,6 @@ def _replay(text: str) -> tuple[str, list[tuple[int, int]]]:
 
 def pii_in_text(text: str) -> dict[str, list[str]]:
     # finditer, not findall: findall returns the capture group of patterns that have one, not the match.
+    text = text.translate(_SPACES)
     return {name: [m.group(0) for m in pat.finditer(text)][:5] for name, pat in SCRUB_PATTERNS.items()
             if pat.search(text)}
