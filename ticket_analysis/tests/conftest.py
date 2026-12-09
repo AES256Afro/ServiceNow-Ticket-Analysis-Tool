@@ -35,6 +35,9 @@ def _private_cache(monkeypatch, _test_cache_dir, tmp_path):
     # The user's own rules folder and view settings; each test starts without any, CLI subprocesses included.
     monkeypatch.setattr(settings, 'SETTINGS_FILE', tmp_path / 'settings.json')
     monkeypatch.setenv('TICKET_ANALYSIS_SETTINGS', str(tmp_path / 'settings.json'))
+    from ticket_analysis.pipeline import actions
+    monkeypatch.setattr(actions, 'ACTIONS_FILE', tmp_path / 'actions.yaml')
+    monkeypatch.setenv('TICKET_ANALYSIS_ACTIONS', str(tmp_path / 'actions.yaml'))
     # The app keeps 3 runs; the tests load many rule variants and would keep classifying the same ones again.
     monkeypatch.setattr(state, 'prune_cache', functools.partial(state.prune_cache, keep=100))
 

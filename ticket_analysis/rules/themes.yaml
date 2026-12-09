@@ -1,6 +1,6 @@
 # Rules for the SYNTHETIC export (rules_example + mobile.yaml + low-information pattern).
 # Replace with your organization's rules when you run the tool on real data (docs/HANDOFF.md, section 11).
-version: 'example-15'
+version: 'example-16'
 
 platform:
   # Evaluated first, in order. A ticket matching none of these is macOS.
@@ -73,6 +73,12 @@ keyword_rules:
   - {theme: Account lockout & password reset,    pattern: '(?i)\baccounts?\b(?! payable)|password reset|\bloginwindow\b|\block(?: ?screen|out\b|ed out\b)|\blog(?:ged|ging)? ?(?:in|on)(?:to|s)?\b|\bsign(?:ed|ing)? ?in(?:to|s)?\b'}
 
 unclassified_theme: Other / unclassified
+
+# Themes counted together as well as one by one (optional). Overview, Focus and the exports give each group's
+# total; a theme belongs to one group at most. These four are one sign-in problem seen from different screens.
+theme_groups:
+  Identity and sign-in: [FileVault recovery & password sync, Smart card login & exemptions,
+                         'Keychain, SSO & certificates', Account lockout & password reset]
 
 # Template-line removal before tagging, in the text fields applies_to names.
 template_cleaning:

@@ -56,6 +56,16 @@ def _date(s: str) -> str:
     return d.isoformat()
 
 
+def _actions() -> list:
+    """The action log the app keeps (local/actions.yaml, or TICKET_ANALYSIS_ACTIONS); a broken one is left out."""
+    from .pipeline import actions as A
+    try:
+        return A.read()
+    except A.ActionError as e:
+        print(f'warning: {e}; the action log is left out', file=sys.stderr)
+        return []
+
+
 def _count(lo: int, hi: int):
     def parse(s: str) -> int:
         try:
@@ -180,6 +190,9 @@ def _main(argv=None):
                        help='what the Focus list ranks (default: %(default)s)')
         p.add_argument('--top', type=_count(*TOP_RANGE), default=F.TOP, metavar='N',
                        help='how many problems the Focus list holds (default: %(default)s)')
+        p.add_argument('--compare-days', type=_count(1, 3660), metavar='N',
+                       help='compare the Focus list with the list ranked on the same window N days earlier, from '
+                            'the loaded files (the Focus screen offers 7, 30 and 91)')
         p.add_argument('--allow-example-rules', action='store_true',
                        help='write the file, marked as not a real result, when the rules version starts with '
                             '"example-" and the export is not the bundled synthetic one')
@@ -256,6 +269,8 @@ def _main(argv=None):
         last = dt.date.fromisoformat(a.end) if a.end else out['Created'].max().date()
         start = (last - dt.timedelta(days=a.last_days - 1)).isoformat()
     ctx = ExportContext.build(out, info, rules, start, a.end, data_range=cov, focus_by=a.focus_by, focus_top=a.top,
+                              compare_days=a.compare_days or 0,
+                              actions=_actions(),
                               example_rules=bool(example))
     covers = f'data covers {out["Created"].min():%Y-%m-%d} to {out["Created"].max():%Y-%m-%d}'
     if ctx.start > ctx.end:

@@ -9,6 +9,7 @@ from functools import cached_property
 import pandas as pd
 
 from .. import example_notice as EX
+from ..pipeline import actions as A
 from ..pipeline import focus as F
 from ..pipeline import metrics as M
 from ..pipeline.privacy import scrub
@@ -108,6 +109,8 @@ class ExportContext:
     asset_ids: set[str] = field(default_factory=set)   # every loaded ID, for the snapshot's last check
     focus_by: str = F.DEFAULT_LEVEL   # 'theme' or 'subtheme': what the Focus list ranks
     focus_top: int = F.TOP
+    compare_days: int = 0             # compare the Focus list with the one this many days earlier (0: no)
+    actions: list = field(default_factory=list)   # the action log (pipeline.actions), normalised entries
     # Example rules ran on files that are not the bundled synthetic export (example_notice.applies): every
     # export is then stamped. The caller knows the files' hashes; this class only sees their rows.
     example_rules: bool = False
@@ -117,7 +120,8 @@ class ExportContext:
               baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None, after_days: int | None = None,
               filters: list[str] | None = None, data_range: list | None = None,
               asset_ids: set[str] | None = None, focus_by: str = F.DEFAULT_LEVEL,
-              focus_top: int = F.TOP, example_rules: bool = False) -> 'ExportContext':
+              focus_top: int = F.TOP, compare_days: int = 0, actions: list | None = None,
+              example_rules: bool = False) -> 'ExportContext':
         if focus_by not in F.LEVELS:
             raise ValueError(f'focus_by must be one of {F.LEVELS}, got {focus_by!r}')
         full = M.add_repeat_flags(full) if 'repeat_30d' not in full else full
@@ -132,7 +136,8 @@ class ExportContext:
                    baseline_days=baseline_days, window_days=window_days, after_days=after_days,
                    filters=safe_filters(list(filters or []), full, ids),
                    data_range=as_ranges(data_range, full) or None, asset_ids=ids,
-                   focus_by=focus_by, focus_top=max(1, int(focus_top)), example_rules=bool(example_rules))
+                   focus_by=focus_by, focus_top=max(1, int(focus_top)), compare_days=max(0, int(compare_days or 0)),
+                   actions=[A.normal(a) for a in actions or []], example_rules=bool(example_rules))
 
     # Cached: each access copied every Mac ticket with its note fields, and one export reads them a dozen times.
     # Nothing writes to a context after build(), nor to these frames.
@@ -178,6 +183,30 @@ class ExportContext:
                        top=self.focus_top, by=self.focus_by,
                        baseline_days=self.baseline_days, window_days=self.window_days)
 
+    @cached_property
+    def changes(self) -> tuple[str, dict, list[str]] | None:
+        """The Focus list against the one compare_days earlier (F.earlier, F.compare): (the earlier window as text,
+        each item's line, the items no longer on the list), or (why there is no comparison, {}, []). None when no
+        comparison was asked for."""
+        if not self.compare_days or self.start is None:
+            return None
+        args = dict(ranges=self.data_range, baseline_days=self.baseline_days, window_days=self.window_days,
+                    by=self.focus_by)
+        before, when = F.earlier(self.full, self.rules, self.start, self.end, self.compare_days, **args)
+        if before is None:
+            return when, {}, []
+        now = F.problems(self.df, self.full, self.rules.release_list, self.end, self.data_range, self.baseline_days,
+                         self.window_days, self.focus_by)
+        return (when, *F.compare(self.focus(), now, before, self.compare_days))
+
+    def change_of(self, r: dict) -> str:
+        """An item's line from changes, or ''."""
+        return self.changes[1].get((r['theme'], r['subtheme'] or ''), '') if self.changes else ''
+
+    def action_table(self, owner: bool = True) -> pd.DataFrame:
+        """The action log with each action's measured effect (all loaded Mac tickets, sidebar filters applied)."""
+        return A.table(self.mac_all, self.actions, self.data_range or as_ranges(None, self.full), owner)
+
     def aggregate_tables(self) -> dict[str, pd.DataFrame]:
         """Aggregates only: no ticket text, no asset IDs, no incident numbers."""
         df, mac = self.df, self.mac
@@ -213,6 +242,9 @@ class ExportContext:
             return by_kind.map(lambda kinds: '\n'.join(F.as_text(s) for s in kinds[i]))
         focus = focus[['rank', 'theme', 'subtheme', 'tickets', 'share', 'score', 'why']].assign(
             largest_subthemes=focus['drivers'].map(F.drivers_text), actions=lines(0), checks=lines(1))
+        if self.changes:
+            focus.insert(6, f'Since {self.compare_days} days earlier',
+                         [self.change_of(r) for r in focus.to_dict('records')])
         if self.focus_by == 'theme':
             focus = focus.drop(columns='subtheme')
         else:
@@ -224,6 +256,7 @@ class ExportContext:
             'Mobile themes': mob.groupby(['mobile_theme', 'subtheme']).size().rename('tickets').reset_index()
                 .rename(columns={'subtheme': 'device'}),
             'Themes': M.theme_table(mac),
+            **({'Theme groups': M.group_table(mac, self.rules.theme_groups)} if self.rules.theme_groups else {}),
             'Sub-themes': subthemes,
             'Classification basis': M.basis_table(mac),
             'Tag rates': M.tag_rates(mac, 'theme'),
@@ -235,6 +268,7 @@ class ExportContext:
             'Follow-up 30d': fm.reset_index().rename(columns={'from': 'from \\ to'}) if len(fm) else fm,
             'Tickets per asset': M.tickets_per_asset(mac),
             'KB articles': kb_counts,
+            **({'Actions': self.action_table()} if self.actions else {}),
         }
 
     def methodology(self) -> dict:

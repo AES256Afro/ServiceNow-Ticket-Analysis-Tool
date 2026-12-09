@@ -19,7 +19,8 @@ LABELS = {
     'month': 'Month', 'device': 'Device', 'measure': 'Measure', 'value': 'Value',
     'score': 'Score', 'top_tag': 'Top tag', 'release_excess': 'Release excess',
     'tickets_gaining': 'Tickets gaining', 'tickets_losing': 'Tickets losing', 'phase': 'Phase',
-    'first_day': 'First day', 'last_day': 'Last day', 'tickets_per_business_day': 'Tickets per business day',
+    'id': 'ID', 'action': 'Action', 'target': 'Target', 'status': 'Status', 'owner': 'Owner', 'live': 'Live',
+    'effect': 'Effect', 'group': 'Theme group', 'first_day': 'First day', 'last_day': 'Last day', 'tickets_per_business_day': 'Tickets per business day',
 }
 PERCENT = {'share': 'Share', 'escalation_rate': 'Escalated', 'repeat_share': 'Repeats (30 days before)', 'reopen_rate': 'Reopened',
            'low_info_share': 'No usable close note', 'rate': 'Rate', 'growth': 'Trend, last 28 days', 'top_tag_rate': 'Top tag share'}

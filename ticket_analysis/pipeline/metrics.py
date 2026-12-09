@@ -73,6 +73,31 @@ def theme_table(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     return t.sort_values('tickets', ascending=False).reset_index()
 
 
+def group_table(df: pd.DataFrame, groups: dict[str, list[str]]) -> pd.DataFrame:
+    """theme_table for each theme group: the group's tickets, its share of df, and its themes largest first.
+
+    Every group gets a row, so one with no tickets in the window still shows as 0."""
+    cols = ['group', 'tickets', 'share', 'unique_assets', 'escalation_rate', 'repeat_share', 'themes']
+    if not groups:
+        return pd.DataFrame(columns=cols)
+    if 'repeat_30d' not in df:
+        df = add_repeat_flags(df)
+    rows = []
+    for name, members in groups.items():
+        d = df[df['theme'].isin(members)]
+        counts = d['theme'].value_counts()
+        rows.append({
+            'group': name, 'tickets': len(d), 'share': round(len(d) / len(df), 3) if len(df) else 0.0,
+            'unique_assets': d.loc[d['asset_id'] != '', 'asset_id'].nunique(),
+            'escalation_rate': round(float(d['escalated'].mean()), 3) if len(d) else 0.0,
+            'repeat_share': round(float(d['repeat_30d'].mean()), 3) if len(d) else 0.0,
+            'themes': '; '.join([f'{k} ({v})' for k, v in counts.items()]
+                                + [f'{t} (0)' for t in members if t not in counts]),
+        })
+    return pd.DataFrame(rows, columns=cols).sort_values('tickets', ascending=False, kind='stable') \
+        .reset_index(drop=True)
+
+
 def tag_rates(df: pd.DataFrame, by: str = 'theme') -> pd.DataFrame:
     """Tag counts and the share of tickets in each group that carry the tag."""
     rows = []

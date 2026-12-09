@@ -139,10 +139,12 @@ def test_view_settings_come_back_in_the_next_session_and_can_be_undone():
     first.session_state['f_Location'] = ['Site H']
     first.session_state['focus_by'] = 'subtheme'
     first.session_state['focus_top'] = 5
+    first.session_state['focus_cmp'] = 30
     first.run()
     assert not first.exception, [e.value for e in first.exception]
     assert settings.read()['view'] == {'filters': {'Location': ['Site H']}, 'window_days': 90,
-                                       'focus_by': 'subtheme', 'focus_top': 5, 'ri_base': None, 'ri_after': None}
+                                       'focus_by': 'subtheme', 'focus_top': 5, 'focus_cmp': 30,
+                                       'ri_base': None, 'ri_after': None}
     nxt = AppTest.from_function(_load_screen, default_timeout=APP_TIMEOUT)
     nxt.run()
     next(b for b in nxt.button if b.label == 'Load the bundled synthetic export').click()
@@ -150,11 +152,13 @@ def test_view_settings_come_back_in_the_next_session_and_can_be_undone():
     assert not nxt.exception, [e.value for e in nxt.exception]
     s = nxt.session_state
     assert s['f_Location'] == ['Site H'] and s['focus_by'] == 'subtheme' and s['focus_top'] == 5
+    assert s['focus_cmp'] == 30
     assert (s['window'][1] - s['window'][0]).days == 89
     assert any(i.value.startswith('Settings from the last session were applied') for i in nxt.info)
     next(b for b in nxt.button if b.label == 'Use the defaults instead').click()
     nxt.run()
     assert 'f_Location' not in nxt.session_state and 'focus_by' not in nxt.session_state
+    assert 'focus_cmp' not in nxt.session_state
     assert (nxt.session_state['window'][1] - nxt.session_state['window'][0]).days == 179
 
 

@@ -224,6 +224,26 @@ def pct(x: float) -> str:
     return f'{x:.0%}'
 
 
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ', '.join(items[:-1]) + ' and ' + items[-1]
+
+
+def group_lines(listed: pd.DataFrame, mac: pd.DataFrame, groups: dict[str, list[str]]) -> list[str]:
+    """One sentence per theme group: its Mac tickets and where its items stand in the list shown.
+
+    A group of several small themes can hold more tickets than the top item while none of its themes ranks high;
+    this line is where that shows."""
+    out = []
+    for r in M.group_table(mac, groups).itertuples():
+        ranks = [str(x) for x in listed.loc[listed['theme'].isin(groups[r.group]), 'rank']]
+        n = len(groups[r.group])
+        where = (f'its items in this list rank {_and(ranks)}' if len(ranks) > 1 else
+                 f'its item in this list ranks {ranks[0]}' if ranks else 'none of its items is in this list')
+        out.append(f'{r.group}: {r.tickets:,} tickets ({pct(r.share)} of Mac tickets) across {n} '
+                   f'{"theme" if n == 1 else "themes"}; {where}.')
+    return out
+
+
 def level_noun(by: str, n: int) -> str:
     """The level's noun for n items: theme or themes, sub-theme or sub-themes."""
     one, many = LEVEL_NOUNS[by]
@@ -401,6 +421,79 @@ def _ranked(df, full, rules, end, ranges, baseline_days, window_days, top, by):
             subs.setdefault(row['theme'], []).append(row)
     rows = p.to_dict('records')
     return p, rows, [sorted(subs.get(r['theme'], []), key=lambda d: -d['tickets'])[:DRIVERS] for r in rows]
+
+
+# What Focus can compare its list with: the same window moved back this many days (0: no comparison). The monthly
+# run compares with last month's.
+COMPARE_DAYS = {0: 'Nothing', 7: 'The list 7 days earlier', 30: 'The list 30 days earlier (last month)',
+                91: 'The list 91 days earlier (last quarter)'}
+
+
+def _uncovered(start: dt.date, end: dt.date, ranges) -> int:
+    """Days from start to end that no loaded file covers."""
+    covered: set[int] = set()
+    for a, b in ranges or []:
+        lo, hi = max(a, start), min(b, end)
+        covered.update(range(lo.toordinal(), hi.toordinal() + 1))
+    return (end - start).days + 1 - len(covered)
+
+
+def earlier(full: pd.DataFrame, rules, start: dt.date, end: dt.date, days: int, ranges=None,
+            baseline_days: int = DEFAULT_BASELINE_DAYS, window_days: int | None = None,
+            by: str = DEFAULT_LEVEL) -> tuple[pd.DataFrame | None, str]:
+    """The ranking of the same window moved `days` back, from the loaded tickets: (ranked, its window as text), or
+    (None, why it cannot be ranked).
+
+    Tickets after the earlier window's end are cut first, so that list is the one a run on that day would have
+    given: later tickets would otherwise count toward its trend and repeats.
+    """
+    s, e = start - dt.timedelta(days=days), end - dt.timedelta(days=days)
+    ranges = as_ranges(ranges, full)
+    missing = _uncovered(s, e, ranges)
+    if missing:
+        # Fewer days of tickets would rank every item lower and read as an improvement.
+        return None, (f'The list {days} days earlier ranks {s} to {e}, but the loaded files do not cover '
+                      f'{missing:,} of those days. Load an export that reaches back to {s} along with this one to '
+                      'compare.')
+    cut = full[full['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1)]
+    win = cut[cut['Created'] >= pd.Timestamp(s)]
+    return problems(win, cut, rules.release_list, e, ranges, baseline_days, window_days, by), f'{s} to {e}'
+
+
+def comparison_lines(listed: pd.DataFrame, changes: tuple[str, dict, list[str]], days: int) -> tuple[str, list[str]]:
+    """A heading and its lines for the exports: each item's change, then the items no longer on the list."""
+    when, lines, left = changes
+    if not lines:
+        return f'Not compared with the list {days} days earlier', [when]
+    out = [f'{r["rank"]}. {item(r)}: {lines[(r["theme"], r["subtheme"] or "")]}' for r in listed.to_dict('records')]
+    return (f'Compared with the list {days} days earlier ({when})',
+            out + [f'No longer on the list: {x}' for x in left])
+
+
+def compare(listed: pd.DataFrame, ranked_now: pd.DataFrame, before: pd.DataFrame,
+            days: int) -> tuple[dict, list[str]]:
+    """Each listed item's place in the earlier ranking, keyed by (theme, subtheme), and the items of the earlier
+    list (as long as this one) that are no longer on it, with where they rank now."""
+    def key(r):
+        return r['theme'], r['subtheme'] or ''
+    top, when = len(listed), f'in the list {days} days earlier'
+    old = {key(r): r for r in before.to_dict('records')}
+    lines = {}
+    for r in listed.to_dict('records'):
+        o = old.get(key(r))
+        if o is None:
+            lines[key(r)] = f'New: fewer than {MIN_TICKETS} tickets {days} days earlier, so not ranked then.'
+            continue
+        was = f'(score {o["score"]:,.0f}, {o["tickets"]:,} tickets then)'
+        lines[key(r)] = (f'New on the list: rank {o["rank"]} {when} {was}.' if o['rank'] > top else
+                         f'Up from rank {o["rank"]} {when} {was}.' if o['rank'] > r['rank'] else
+                         f'Down from rank {o["rank"]} {when} {was}.' if o['rank'] < r['rank'] else
+                         f'Same rank {when} {was}.')
+    now = {key(r): r['rank'] for r in ranked_now.to_dict('records')}
+    left = [f'{item(o)}: rank {o["rank"]} {when}, '
+            + (f'rank {now[key(o)]} now.' if key(o) in now else f'fewer than {MIN_TICKETS} tickets now, so not ranked.')
+            for o in before.head(top).to_dict('records') if key(o) not in lines]
+    return lines, left
 
 
 def playbook_changes(df: pd.DataFrame, full: pd.DataFrame, rules, old_playbook: dict | None, plays: list[dict],

@@ -80,6 +80,11 @@ class Rules:
         return tuple(self.tags.get('tag_fields') or DEFAULT_TAG_FIELDS)
 
     @property
+    def theme_groups(self) -> dict[str, list[str]]:
+        """Named sets of themes reported together (themes.yaml theme_groups); a theme is in at most one."""
+        return dict(self.themes.get('theme_groups') or {})
+
+    @property
     def unclassified_warning_share(self) -> float:
         """Share of Mac tickets left unclassified above which the rules probably do not fit the data."""
         return float(self.themes.get('unclassified_warning_share', DEFAULT_UNCLASSIFIED_WARNING_SHARE))
@@ -221,6 +226,8 @@ def _structure_problems(r: Rules) -> list[str]:
                     problems.append(f'subthemes.yaml subthemes.{theme}: entry needs name and pattern')
     if not problems:
         problems += _name_problems(r)
+    if not problems:
+        problems += _group_problems(r)
     return problems
 
 
@@ -381,6 +388,42 @@ def _name_problems(r: Rules) -> list[str]:
         elif found := export_hits(name):
             problems.append(f'{where}: the {kind} name {name!r} would stop the findings report and the snapshot: '
                             f'{describe(found)}')
+    return problems
+
+
+def _group_problems(r: Rules) -> list[str]:
+    groups = r.themes.get('theme_groups')
+    if groups is None:
+        return []
+    problems: list[str] = []
+    if not _shape(problems, 'themes.yaml theme_groups', groups, dict):
+        return problems
+    from .privacy import describe, export_hits
+    themes = _theme_names(r.themes)
+    seen: dict = {}
+    for name, members in groups.items():
+        where = f'themes.yaml theme_groups.{name}'
+        if not isinstance(name, str) or not name.strip():
+            problems.append(f'themes.yaml theme_groups: group name {name!r} must be non-empty text; put it in quotes')
+            continue
+        if found := export_hits(name):
+            problems.append(f'{where}: the group name would stop the findings report and the snapshot: '
+                            f'{describe(found)}')
+        if name in themes:
+            # The group's row and the theme's row would carry the same name in the tables.
+            problems.append(f'{where}: {name!r} is also a theme; give the group another name')
+        if not isinstance(members, list) or not members:
+            problems.append(f'{where}: list at least one theme, for example [Backup, Printing (Mac side)]')
+            continue
+        for t in members:
+            if t not in themes:
+                # A misspelt member would leave its tickets out of the group's total with no other sign.
+                problems.append(f'{where}: {t!r} is not a theme in the rules' + _near(t, themes, 'theme'))
+            elif t in seen:
+                # Group totals are added up and compared; a theme in two would count its tickets twice.
+                problems.append(f'{where}: {t!r} is already in group {seen[t]!r}; a theme belongs to one group')
+            else:
+                seen[t] = name
     return problems
 
 

@@ -16,6 +16,7 @@ import pandas as pd
 from .. import APP_NAME
 from .. import example_notice as EX
 from ..labels import PERCENT, label
+from ..pipeline import actions as A
 from ..pipeline import focus as F
 from ..pipeline.privacy import describe, export_hits
 from ..pipeline.releases import markers as release_markers
@@ -202,6 +203,13 @@ a{{color:{BAR}}} :focus{{outline:3px solid {MARK};outline-offset:2px}}
 """
 
 
+def _comparison(ctx: ExportContext) -> str:
+    if not ctx.changes:
+        return ''
+    heading, lines = F.comparison_lines(ctx.focus(), ctx.changes, ctx.compare_days)
+    return f'<p><b>{esc(heading)}</b></p><ul>' + ''.join(f'<li>{esc(x)}</li>' for x in lines) + '</ul>'
+
+
 def _focus_item(r: dict, has_playbook: bool) -> str:
     def block(title: str, items: list[dict]) -> str:
         if not items:
@@ -240,6 +248,8 @@ def build_snapshot(ctx: ExportContext) -> str:
         tiles.append(f'<div class="tile"><b>{value}</b><span>{name}</span></div>')
     tiles = ''.join(tiles)
     themes = tables['Themes']
+    group_table = (f'<details open><summary>Theme groups</summary>{table(tables["Theme groups"])}</details>\n'
+                   if 'Theme groups' in tables else '')
     weekly = tables['Weekly trend']
     full_weeks = weekly[~weekly['partial']] if 'partial' in weekly else weekly
     rel_cfg = ctx.rules.release_list
@@ -271,12 +281,19 @@ def build_snapshot(ctx: ExportContext) -> str:
                                      for r in focus_rows])
         notes = [meth['focus_score'], 'Worked example: ' + F.score_example(focus_rows[0]), meth['focus_suggestions']]
         notes += [F.REFERENCE_NOTE] if ctx.rules.playbook else []
+        groups = ''.join(f'<li>{esc(x)}</li>' for x in F.group_lines(ctx.focus(), ctx.mac, ctx.rules.theme_groups))
         focus = (table(summary_rows.rename(columns={'item': F.LEVEL_LABELS[ctx.focus_by][:-1]}), 'Ranked items')
+                 + (f'<p><b>Theme groups</b></p><ul>{groups}</ul>' if groups else '')
+                 + _comparison(ctx)
                  + f'<ol class="focus">{focus_items}</ol><h3>How this list was built</h3><ul class="muted">'
                  + ''.join(f'<li>{esc(n)}</li>' for n in notes) + '</ul>')
     else:
         focus = f'<p class="muted">{esc(F.nothing_ranked(ctx.focus_by))}</p>'
 
+    # The owner names a team or a person; the snapshot is passed around more widely than the report.
+    actions = (f'<h2 id="actions">Actions logged</h2>\n<p>{esc(A.coverage_note(ctx.mac, ctx.actions))}</p>\n'
+               f'{table(ctx.action_table(owner=False))}<p class="muted">{esc(A.METHOD)}</p>\n'
+               if ctx.actions else '')
     rel_detail = []
     bt = tables['Release by theme']
     for name in tables['Releases'].get('name', []):
@@ -296,10 +313,10 @@ def build_snapshot(ctx: ExportContext) -> str:
 <h2 id="focus">{esc(focus_title)}</h2>
 {focus}
 
-<h2 id="themes">Mac themes</h2>
+{actions}<h2 id="themes">Mac themes</h2>
 <div class="card">{theme_chart}</div>
 <details><summary>Theme table</summary>{table(themes)}</details>
-
+{group_table}
 <h2 id="trend">Weekly trend (Mac) with release markers</h2>
 <div class="card">{trend_chart}</div>
 <p class="muted">Weeks the data window only partly covers are left out of the chart and marked in the table.</p>

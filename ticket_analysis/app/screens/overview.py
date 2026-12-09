@@ -45,6 +45,11 @@ def _mac_charts(mac):
         state.drill_bars(charts.hbar(tt, 'theme', 'tickets'), 'ov_theme', 'theme')
         with st.expander('Theme table'):
             state.drill_table(tt, 'ov_theme_tbl', 'theme', pinned=('theme',))
+        groups = state.current_rules().theme_groups
+        if groups:
+            st.markdown('**Theme groups**', help='Sets of themes counted together as well as one by one. They '
+                        'are set in themes.yaml under theme_groups (Rule tuning, Raw YAML).')
+            state.drill_table(M.group_table(mac, groups), 'ov_group_tbl', 'group', pinned=('group',))
     with right:
         start, end = st.session_state['window']
         wk = M.trend(mac, 'week', start=start, end=end, ranges=state.coverage())

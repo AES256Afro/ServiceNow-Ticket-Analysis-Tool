@@ -13,6 +13,7 @@ from ...export.findings import findings_report
 from ...export.methodology import methodology_note
 from ...export.static_html import SnapshotPrivacyError, build_snapshot
 from ...export.workbook import build_workbook
+from ...pipeline import actions as A
 from ...pipeline import focus as F
 from .. import state
 from . import focus as focus_screen
@@ -32,6 +33,11 @@ def render():
     # Site, group, model and tag filters apply; the date window is passed separately so
     # release baselines can still reach before it.
     base = state.filtered(full, use_window=False)
+    try:
+        logged = A.read()
+    except A.ActionError as err:
+        st.warning(f'{err}. The exports leave the action log out until the file is fixed.')
+        logged = []
     ctx = ExportContext.build(base, st.session_state['info'], state.current_rules(), s, e,
                               baseline_days=release_impact.baseline_days(),
                               after_days=st.session_state.get('ri_after_value'),
@@ -40,12 +46,15 @@ def render():
                               # From all loaded data: a model filter can name an asset the other filters dropped.
                               asset_ids=loaded_asset_ids(full),
                               focus_by=focus_screen.level(), focus_top=focus_screen.top_n(),
+                              compare_days=focus_screen.compare_days(),
+                              actions=logged,
                               example_rules=state.example_rules())
     st.write(f'Window **{s} to {e}**, {len(ctx.df):,} tickets, rules **{state.md(ctx.rules.version)}**, '
              f'source: {state.md(", ".join(ctx.info.source_files))}. Sidebar filters apply and are recorded in every '
              f'file: {state.md("; ".join(ctx.filters)) or "none"}. The Focus list in the findings report, '
-             f'workbook and snapshot ranks up to {ctx.focus_top} {F.level_noun(ctx.focus_by, ctx.focus_top)}, as set '
-             'on the Focus screen.')
+             f'workbook and snapshot ranks up to {ctx.focus_top} {F.level_noun(ctx.focus_by, ctx.focus_top)}'
+             + (f' and is compared with the list {ctx.compare_days} days earlier' if ctx.compare_days else '')
+             + ', as set on the Focus screen.')
     if not len(ctx.df):
         # The CLI refuses the same case; a file of zeros would read as a quiet period, not an empty selection.
         st.info('No tickets in this window and these filters, so there is nothing to export. Widen the window or '
@@ -56,7 +65,7 @@ def render():
     # Built files are kept only for the selection they were built from, so a filter change
     # never leaves an outdated workbook or snapshot behind the download button.
     sig = (stamp, tuple(state.active_filters()), ctx.baseline_days, ctx.after_days, len(ctx.df),
-           ctx.focus_by, ctx.focus_top, ctx.example_rules)
+           ctx.focus_by, ctx.focus_top, ctx.compare_days, repr(ctx.actions), ctx.example_rules)
     for k in ('xlsx', 'html', 'findings'):
         if st.session_state.get(f'{k}_sig') != sig:
             st.session_state.pop(k, None)

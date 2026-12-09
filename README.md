@@ -35,7 +35,7 @@ python -m ticket_analysis findings    --export export.xlsx --out findings.md --l
 python -m ticket_analysis snapshot    --export export.xlsx --out snapshot.html [--start 2031-07-01 --end 2031-12-31]
 python -m ticket_analysis workbook    --export export.xlsx --out tables.xlsx
 python -m ticket_analysis methodology --export export.xlsx --out methodology.md
-python -m ticket_analysis all         --export export.xlsx --out-dir reports/2031-12 --last-days 180
+python -m ticket_analysis all         --export export.xlsx --out-dir reports/2031-12 --last-days 180 [--compare-days 30]
 ```
 
 `all` writes the four files into one folder (made if missing), named as the Export screen names them
@@ -48,7 +48,10 @@ with what each must keep and its reference, and settings of our own to check. Th
 unless `--start`/`--end` or `--last-days N` (the N days up to `--end`, or up to the last ticket) narrow it;
 the app's default window is the last 180 days. `--focus-by subtheme` ranks sub-themes instead of themes, and
 `--top` sets how many items are listed. All three options also apply to `snapshot` and `workbook`, and
-the window and `--focus-by` to `methodology`.
+the window and `--focus-by` to `methodology`. `--compare-days 30` adds where each item stood in the list ranked
+on the same window 30 days earlier, and the items no longer on it (Focus offers 7, 30 and 91 days). The
+earlier list comes from the loaded files, so they must cover its window: for last month's list of a 180-day
+window, an export that reaches 210 days back.
 
 `check` exits 0 when every threshold in HANDOFF section 10 passes. With `rules_example/` its output
 matches `reference/reference_results.json` exactly. `--out` and `--json` replace an existing file,
@@ -63,8 +66,8 @@ every difference; see "Onsite swap". `convert-rules` is described there too.
 | Screen | What it does |
 |---|---|
 | Load data | Validates columns, duplicates, rows without an asset; blocks analysis and names any missing column. Several files at once, each row keeps its source file. Numeric text dates (05/01/2031, 05.01.2031, 5-1-2031) are read in one order per file: day first when a first field is above 12, month first when a second field is; otherwise dotted files day first and the rest month first, with a warning that the order was a guess, and a warning when a file mixes both. Default window: last 180 days. **Add to the loaded files** joins next month's export to this month's and keeps the filters. The rules folder chosen here is remembered for the next session. |
-| Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). Each shows why it ranks there, up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme. Opened from Load data after loading. |
-| Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes; weekly trend with release markers. Bars and points open the explorer. |
+| Focus | The Mac themes (or sub-themes) to work on first, ranked by a weighted ticket score (escalations, 30-day repeats and recent growth count more). Each shows why it ranks there, up to three suggested actions with the security requirement each must keep and its reference, and up to two settings of our own to check, all from `playbook.yaml`. Buttons open its tickets and theme. **Compare with** shows where each item stood in the list 7, 30 or 91 days earlier and names the items no longer on it; the exports carry the same. Theme groups say how many tickets each group holds and where its items rank. **Log an action** records what was done about an item; the card then says whether its tickets fell after the action went live. Opened from Load data after loading. |
+| Overview | Tickets, Mac tickets, unique Mac assets, mobile by device, share escalated; ranked themes and theme group totals; weekly trend with release markers. Bars, points and table rows open the explorer. |
 | Theme detail | Sub-themes, tag rates, knowledge articles cited, escalation and 30-day repeat share, trend, evidence snippets around each tag match. |
 | Release impact | Pick a release from `releases.yaml` or enter a date; adjustable baseline, window and after lengths; before/during/after table; change by theme and sub-theme; rollout ranking by excess tickets. |
 | Repeat devices | Tickets-per-asset distribution, top assets, which theme follows which within 30 days (pick a pair to list its tickets), timeline for any asset. Asset IDs are matched without regard to case; filler such as Unknown, TBD or - counts as no asset. |
@@ -118,12 +121,31 @@ Order of evaluation:
 A category or keyword rule that names the mobile or Windows platform theme moves its tickets to that platform, so
 they leave the Mac counts.
 
+Optional `theme_groups` in `themes.yaml` names sets of themes to count together, for example the four themes a
+sign-in problem lands in. It changes no ticket's theme. Overview gives each group's totals (select a row to open
+its tickets), Focus says how many Mac tickets each group holds and where its items rank, and the findings report,
+the snapshot and the workbook (sheet "Theme groups") carry the same. A theme belongs to one group at most, and a
+group may not share a theme's name; the rule check names a misspelt member.
+
 Theme, sub-theme and tag names must be text and not blank. The rule check refuses the theme names `month`,
 `partial` and `from` and the tag name `theme`: the workbook sheets that have a column per theme or tag use them
 for their own columns.
 
 Mobile tickets keep the out-of-scope platform theme in `theme` and get a `mobile_theme` (enrollment,
 compliance, mail and chat apps, sign-in and MFA) from `mobile.yaml`.
+
+### Actions and their effect
+
+**Log an action** on a Focus card records what was done (title, the day it went live, status, owner, note) in
+`local/actions.yaml` on this machine (git ignores `local/`; `TICKET_ANALYSIS_ACTIONS` names another file).
+The card then shows the action, and "Actions logged" under the list holds every action, where status, owner,
+dates and notes can be changed, with how many Mac tickets in the window the actions target. Once an action's
+status is done, its effect is measured on all loaded tickets with the sidebar filters: the target's tickets per
+day from 5 days after go-live, over up to 56 days, against the 56 days before, scaled by how the other Mac
+tickets moved. "Too early" means fewer than 14 loaded days follow; a difference within three standard deviations
+of the expected count reads "No clear change". The findings report and the workbook (sheet "Actions") carry the
+log; the snapshot leaves the owner out. Titles, owners and notes that the export privacy check would refuse are
+refused when logged.
 
 ### Focus and the playbook
 

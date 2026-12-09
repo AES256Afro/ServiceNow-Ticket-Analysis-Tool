@@ -61,6 +61,7 @@ def view_settings() -> dict:
     win = st.session_state.get('window')
     return {'filters': filter_values(), 'window_days': (win[1] - win[0]).days + 1 if win else None,
             'focus_by': st.session_state.get('focus_by'), 'focus_top': st.session_state.get('focus_top'),
+            'focus_cmp': st.session_state.get('focus_cmp') or None,
             'ri_base': st.session_state.get('ri_base_value'), 'ri_after': st.session_state.get('ri_after_value')}
 
 
@@ -89,6 +90,7 @@ def apply_view(view: dict, everything: bool = True) -> tuple[list[str], list[str
         said.append(f'window of {days} days ending on the last day of data')
     if everything:
         for key, value_key, text in (('focus_by', 'focus_by', 'Focus ranks {}'), ('focus_top', 'focus_top', 'Focus shows {}'),
+                                     ('focus_cmp', 'focus_cmp', 'Focus compares with the list {} days earlier'),
                                      ('ri_base', 'ri_base_value', 'release baseline {} business days'),
                                      ('ri_after', 'ri_after_value', 'release after phase {} business days')):
             v = view.get(key)
@@ -121,7 +123,7 @@ def restore_last_view() -> None:
 def default_view() -> None:
     """Undo restore_last_view: default filters, window, Focus list and release phases."""
     reset_filters()
-    for k in ('focus_by', 'focus_top', 'ri_base_value', 'ri_after_value'):
+    for k in ('focus_by', 'focus_top', 'focus_cmp', 'ri_base_value', 'ri_after_value'):
         st.session_state.pop(k, None)
 
 
@@ -323,12 +325,12 @@ DATA_KEYS = ('data', 'info', 'report', 'files', 'file_hashes', 'window', 'ld_res
 # - Seed index= or value= from the copy and write the result back after the call (release_impact, repeat_devices'
 #   platform, pair and typed ID, theme_detail's interval, rule_tuning's Spot-check seed and marks).
 # - Set the widget's own key from the copy before drawing it and copy back in on_change (the sidebar filters, the
-#   theme and asset boxes, Focus's focus_by and focus_top). Needed where code must move the widget (a drill, a newly selected row), since a keyed
+#   theme and asset boxes, Focus's focus_by, focus_top and focus_cmp). Needed where code must move the widget (a drill, a newly selected row), since a keyed
 #   widget that has state ignores index=, and where a filter can take the pick away and bring it back: the copy is
 #   only written by the user, so the fallback shown meanwhile does not replace it.
 # Each screen checks its copy against the options it has now, which is what keeps a choice from other data out.
 # These are the copies forget_data drops with the data. The ones other screens read stay: ri_base_value and
-# ri_after_value (Focus and the export), focus_by and focus_top (the export).
+# ri_after_value (Focus and the export), focus_by, focus_top and focus_cmp (the export).
 VIEW_KEYS = ('ri_pick_value', 'ri_date_value', 'ri_label_value', 'ri_win_values', 'rd_plat_value', 'rd_pair_value',
              'rd_asset_value', 'rd_typed_value', 'td_theme_value', 'td_freq_value', 'spot_seed_value', 'spot_marks',
              'ex_q_value', 'ex_theme_value', 'ex_sub_value', 'ex_basis_value', 'ex_tag_value', 'ex_low_value')

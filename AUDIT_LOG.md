@@ -1,6 +1,6 @@
 # Audit Log
 Current stage: 3
-Current category / sweep: stage 3: new features sweep 1
+Current category / sweep: stage 3: usability sweep 2
 
 Verification for every batch: `python -m compileall -q ticket_analysis scripts`, `pytest ticket_analysis/tests`,
 `python -m ticket_analysis check`. No linter is installed in `.venv`; running ruff through `uvx` was refused by
@@ -257,6 +257,7 @@ Sweep commits, merges into the local `main` and log updates go on as before.
 | 3 | visual | 1 | 17 | 16 | 0 | no |
 | 3 | qol | 1 | 16 | 16 | 0 | no |
 | 3 | optimization | 1 | 9 | 9 | 0 | no |
+| 3 | new features | 1 | 9 | 4 | 0 | no |
 
 ## Findings by sweep
 ### S1 design #1
@@ -1819,6 +1820,16 @@ Reviewer profiled analyze, the screens and the exports at 6k, 12k and 50k rows, 
 - load.FULL_DATE's month-first form rescanned a run of letters from each letter: 3.05 s on a 20,000-letter cell, now 0.001 s. It starts only at a word start; only a yes or no is read, and 200,000 random strings give the same answers.
 - Tests: scrub skips (every match of every pattern satisfies its NEEDS test, and the scrub equals running every pattern, on the test strings, 4,000 fuzzed and 3,000 export cells), the date search time, analyze without evidence, reclassifying without reading the export, the cached context (each fails on the old code), and top assets against a direct count (an equivalence check: same output, so it passes on both). Browser: explorer download button and Theme detail evidence render, no server errors; the download itself was not clicked, as that saves a file on this machine.
 - Status: 1,268 tests pass (the suite itself ran in 123 s, from 212 s), check passes, lint clean.
+
+### S3 new features #1
+Reviewer proposed 9 features for the monthly run (report: Focus changes since last month, theme groups, action log with measured effect, tickets targeted by actions, same-item repeats, rule coverage tab, Focus spot-check, repeatable monthly run, site concentration). The first four are built; 5 to 9 carry to new features sweep 2.
+- Focus "Compare with": the list ranked on the same window 7, 30 or 91 days earlier, from the loaded tickets cut at that window's end (so it equals a run on that day: test against a fresh analysis of the cut data). Each card says where it stood ("Down from rank 2 in the list 30 days earlier (score 803, 280 tickets then)"), new items say so, and items no longer on the list are named with their rank now. A window the files do not fully cover is refused with the day to reach back to. Kept in the view settings (focus_cmp); the findings report, snapshot and workbook (column "Since N days earlier") carry it; CLI `--compare-days N`.
+- Theme groups (onsite 3.3): themes.yaml `theme_groups` is read now. Rules check refuses a group named like a theme, a misspelt member (nearest name), a theme in two groups, an empty group, a non-text name and a name the export privacy check would refuse. metrics.group_table; Overview table whose rows open the group's tickets (drill key `group`); Focus line per group with its total and where its items rank; findings, snapshot and workbook sheet "Theme groups". Shipped rules saved as example-16 with the group "Identity and sign-in" (FileVault, smart card, keychain, account lockout: 861 tickets, 31%), history/example-15 holds every file including playbook.yaml; convert-rules notes updated.
+- Action log (pipeline/actions.py, local/actions.yaml, TICKET_ANALYSIS_ACTIONS for tests and scripts): "Log an action" popover on every Focus card (title, live date, status, owner, note; texts the export check would refuse are refused); the card shows each action with its effect; "Actions logged" under the list edits status, owner, dates and notes. Effect once done: target tickets per day from 5 days after go-live over up to 56 days against the 56 before, scaled by the other Mac tickets; "Too early" under 14 days, "No clear change" within 3 standard deviations (a 60% cut reads "51% fewer than expected"; all Mac tickets halved reads no change). Findings report and workbook sheet "Actions"; the snapshot leaves the owner out. CLI reads the log.
+- Tickets targeted by actions (onsite 3.10): the log and the findings report say how many Mac tickets in the window the actions other than dropped ones target, each counted once.
+- Overview heading no longer shows the config key (from the readability 2 report); flash after logging is a toast, since a message above the cards moved the open popover to the card above (seen in the browser).
+- Tests: test_theme_groups.py (13), test_actions.py (9), 6 comparison tests in test_focus.py, the view settings test extended; 42 of the new tests fail on the old code or without the module. Browser: compare picker and card lines, group lines and table, group drill (861 tickets), logging from a card and editing the log; local/ files written by the check were removed.
+- Status: 1,296 tests pass, check passes, lint clean; action and group tests rerun after the last edit (22 pass).
 
 ## Plan and milestones
 Stage 2 plan. Carry out after bugs and code quality each have 3 clean sweeps in a row.

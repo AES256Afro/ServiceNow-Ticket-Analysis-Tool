@@ -22,14 +22,16 @@ SHOW = ['Number', 'Short description', 'Created', 'platform', 'theme', 'subtheme
 def apply_drill(df: pd.DataFrame, drill: dict) -> pd.DataFrame:
     """Narrow df to a drill from another screen.
 
-    Keys: theme, subtheme, platform, asset (exact match); tag (ticket carries it); week (week start);
-    start and end (Created dates, end inclusive); business_days (weekdays only). all_loaded is read by
-    _drill_scope, not here.
+    Keys: theme, subtheme, platform, asset (exact match); group (a theme of that theme group); tag (ticket
+    carries it); week (week start); start and end (Created dates, end inclusive); business_days (weekdays only).
+    all_loaded is read by _drill_scope, not here.
     """
     out = df
     for key, col in (('theme', 'theme'), ('subtheme', 'subtheme'), ('platform', 'platform'), ('asset', 'asset_id')):
         if drill.get(key):
             out = out[out[col] == drill[key]]
+    if drill.get('group'):
+        out = out[out['theme'].isin(state.current_rules().theme_groups.get(drill['group'], []))]
     if drill.get('tag'):
         out = out[state.carries(out, [drill['tag']])]
     if drill.get('week'):

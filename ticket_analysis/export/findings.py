@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from .. import example_notice as EX
 from ..mdtext import escape
+from ..pipeline import actions as A
 from ..pipeline import focus as F
 from .common import ExportContext
 from .static_html import checked, with_placeholders
@@ -18,6 +19,31 @@ WHAT = 'findings report'
 
 def _md(text) -> str:
     return escape(text, links_only=True)
+
+
+def _cell(text) -> str:
+    return _md(' '.join(str(text).split())).replace('|', '/')
+
+
+def _actions(ctx: ExportContext) -> str:
+    """The action log: what was done about which item, and whether its tickets fell since."""
+    if not ctx.actions:
+        return ''
+    t = ctx.action_table()
+    rows = '\n'.join(f'| {r.id} | {_cell(r.action)} | {_cell(r.target)} | {r.status} | {_cell(r.owner)} | {r.live} | '
+                     f'{_cell(r.effect)} |' for r in t.itertuples())
+    cover = A.coverage_note(ctx.mac, ctx.actions)
+    return f"""
+## Actions logged
+
+{cover}
+
+| # | Action | Target | Status | Owner | Live | Effect |
+|---|---|---|---|---|---|---|
+{rows}
+
+{A.METHOD}
+"""
 
 
 def _suggestions(items: list[dict], numbered: bool) -> str:
@@ -81,6 +107,11 @@ def findings_report(ctx: ExportContext) -> str:
                      f'{F.pct(r["share"])} | {F.pct(r["escalation_rate"])} | {F.pct(r["repeat_share"])} | '
                      f'{F.signed_pct(r["growth"])} |')
     held = f'The {noun} below holds' if len(rows) == 1 else f'The {len(rows)} {noun} below hold'
+    groups = ''.join(f'- {_md(x)}\n' for x in F.group_lines(f, ctx.mac, ctx.rules.theme_groups))
+    groups = f'\nTheme groups:\n\n{groups}' if groups else ''
+    if ctx.changes:
+        heading, lines = F.comparison_lines(f, ctx.changes, ctx.compare_days)
+        groups += f'\n{heading}:\n\n' + ''.join(f'- {_md(x)}\n' for x in lines)
     # No playbook, no suggestions, so nothing for the references note to qualify.
     refs = f'- {F.REFERENCE_NOTE}\n' if ctx.rules.playbook else ''
     doc = f"""{head}
@@ -89,13 +120,13 @@ def findings_report(ctx: ExportContext) -> str:
 {held} {F.pct(float(f['share'].sum()))} of Mac tickets in the window.
 
 {chr(10).join(table)}
-
+{groups}
 Each item lists its evidence, suggested actions and settings of our own to check. An action names the security
 requirement it must keep and the guidance behind it. A check is a question about our configuration or process
 that may be producing the tickets. It is not a finding until someone has looked.
 
 {(chr(10) * 2).join(_item(r, ctx.example_rules, bool(ctx.rules.playbook)) for r in rows)}
-
+{_actions(ctx)}
 ## How this list was built
 
 - Ranking: {m['focus_score']}

@@ -14,6 +14,7 @@ from ticket_analysis.export.workbook import build_workbook
 from ticket_analysis.pipeline import focus as F
 from ticket_analysis.pipeline import metrics as M
 from ticket_analysis.pipeline.rules import RulesError, rules_from_texts
+from ticket_analysis.pipeline.run import analyze
 
 from .conftest import APP_TIMEOUT, app_screen
 
@@ -597,3 +598,101 @@ def test_an_export_context_works_out_its_mac_tickets_and_focus_list_once(analyze
     ctx = ExportContext.build(M.add_repeat_flags(out), info, package_rules)
     assert ctx.mac is ctx.mac and ctx.mac_all is ctx.mac_all
     assert ctx.focus() is ctx.focus()
+
+
+WINDOW = (dt.date(2031, 7, 5), dt.date(2031, 12, 31))
+
+
+@pytest.fixture(scope='module')
+def ranked_now(analyzed, package_rules):
+    out = M.add_repeat_flags(analyzed[0])
+    s, e = WINDOW
+    win = out[(out['Created'] >= pd.Timestamp(s)) & (out['Created'] < pd.Timestamp(e) + pd.Timedelta(days=1))]
+    return out, F.focus(win, out, package_rules, end=e, top=None)
+
+
+def test_the_earlier_list_is_the_one_a_run_on_its_last_day_would_have_given(ranked_now, package_rules):
+    out, _ = ranked_now
+    before, when = F.earlier(out, package_rules, *WINDOW, 30)
+    assert when == '2031-06-05 to 2031-12-01'
+    cut = out[out['Created'] < pd.Timestamp('2031-12-02')]
+    alone, _ = analyze(cut.drop(columns=['repeat_30d']), package_rules)
+    alone = M.add_repeat_flags(alone)
+    win = alone[alone['Created'] >= pd.Timestamp('2031-06-05')]
+    expect = F.problems(win, alone, package_rules.release_list, dt.date(2031, 12, 1))
+    cols = ['rank', 'theme', 'tickets', 'score', 'growth', 'repeat_share']
+    assert before[cols].equals(expect[cols])
+
+
+def test_an_earlier_window_the_files_do_not_cover_is_not_compared(ranked_now, package_rules):
+    out, _ = ranked_now
+    before, why = F.earlier(out, package_rules, *WINDOW, 200)
+    assert before is None
+    assert why == ('The list 200 days earlier ranks 2030-12-17 to 2031-06-14, but the loaded files do not cover 20 '
+                   'of those days. Load an export that reaches back to 2030-12-17 along with this one to compare.')
+
+
+def test_each_item_says_where_it_stood_and_the_items_that_left_are_named(ranked_now, package_rules):
+    out, p = ranked_now
+    before, _ = F.earlier(out, package_rules, *WINDOW, 30)
+    lines, left = F.compare(p.head(10), p, before, 30)
+    by_theme = {k[0]: v for k, v in lines.items()}
+    assert by_theme['FileVault recovery & password sync'].startswith(
+        'Down from rank 2 in the list 30 days earlier (score 803, 280 tickets then)')
+    assert by_theme['macOS updates & compliance'].startswith('Up from rank 7 in the list 30 days earlier')
+    assert by_theme['Microsoft 365 apps on Mac'].startswith('Same rank in the list 30 days earlier')
+    assert by_theme['Printing (Mac side)'].startswith('New on the list: rank 11 in the list 30 days earlier')
+    assert left == ['Account lockout & password reset: rank 8 in the list 30 days earlier, rank 11 now.']
+    # An item too small to rank then, and one too small to rank now.
+    small = before[before['theme'] == 'Printing (Mac side)'].index
+    lines, left = F.compare(p.head(10), p.head(9), before.drop(index=small), 30)
+    assert by_theme.keys() == {k[0] for k in lines}
+    assert lines[('Printing (Mac side)', '')] == 'New: fewer than 5 tickets 30 days earlier, so not ranked then.'
+    assert left == ['Account lockout & password reset: rank 8 in the list 30 days earlier, fewer than 5 tickets '
+                    'now, so not ranked.']
+
+
+def test_every_export_carries_the_comparison(analyzed, package_rules):
+    out, info = analyzed
+    ctx = ExportContext.build(out, info, package_rules, *WINDOW, compare_days=30)
+    doc = findings_report(ctx)
+    assert ('Compared with the list 30 days earlier (2031-06-05 to 2031-12-01):\n\n'
+            '- 1. Microsoft 365 apps on Mac: Same rank in the list 30 days earlier') in doc
+    assert ('- No longer on the list: Account lockout & password reset: rank 8 in the list 30 days earlier, '
+            'rank 11 now.\n') in doc
+    html = build_snapshot(ctx)
+    assert '<p><b>Compared with the list 30 days earlier (2031-06-05 to 2031-12-01)</b></p>' in html
+    sheet = pd.read_excel(io.BytesIO(build_workbook(ctx)), sheet_name='Focus')
+    assert sheet['Since 30 days earlier'].str.len().gt(0).all()
+    far = ExportContext.build(out, info, package_rules, *WINDOW, compare_days=200)
+    assert 'Not compared with the list 200 days earlier:\n\n- The list 200 days earlier ranks' in findings_report(far)
+    plain = ExportContext.build(out, info, package_rules, *WINDOW)
+    assert 'Compared with' not in findings_report(plain) + build_snapshot(plain)
+    assert 'Since 30 days earlier' not in pd.read_excel(io.BytesIO(build_workbook(plain)), sheet_name='Focus')
+
+
+def test_cli_compares_with_an_earlier_list(tmp_path):
+    target = tmp_path / 'findings.md'
+    assert main(['findings', '--export', 'synthetic_data/synthetic_export.xlsx', '--out', str(target),
+                 '--last-days', '180', '--compare-days', '30']) == 0
+    assert 'Compared with the list 30 days earlier (2031-06-05 to 2031-12-01):' in target.read_text(encoding='utf-8')
+
+
+def test_focus_screen_compares_with_the_chosen_earlier_list():
+    from streamlit.testing.v1 import AppTest
+
+    from ticket_analysis.app.state import md
+    at = AppTest.from_function(app_screen, args=('focus', {'focus_cmp': 30}), default_timeout=APP_TIMEOUT)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.selectbox(key='w_focus_cmp').value == 30
+    assert any(c.value.startswith('Compared with the list 30 days earlier, ranked on 2031-06-05 to 2031-12-01')
+               for c in at.caption)
+    shown = [m.value for m in at.markdown]
+    assert any(m.startswith(':material/history: Down from rank 2 in the list 30 days earlier') for m in shown)
+    assert any(m.startswith('**No longer on the list** (on it 30 days earlier)') and
+               md('Account lockout & password reset') in m for m in shown)
+    at.selectbox(key='w_focus_cmp').set_value(91).run()
+    assert at.session_state['focus_cmp'] == 91
+    at.selectbox(key='w_focus_cmp').set_value(0).run()
+    assert not any(m.startswith(':material/history:') for m in [m.value for m in at.markdown])

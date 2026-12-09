@@ -275,8 +275,8 @@ def _convert(docs: dict, version: str, notes: Notes) -> dict[str, dict]:
     }
     if groups:
         themes_out['theme_groups'] = {'Identity cluster': groups}
-        notes.mapped.append('`identity_cluster` becomes `theme_groups` in themes.yaml. Nothing reads this key yet; '
-                            'it is kept for theme groups.')
+        notes.mapped.append('`identity_cluster` becomes the theme group `Identity cluster` in themes.yaml '
+                            '`theme_groups`: Overview, Focus and the exports give its total.')
     if th.get('boilerplate_pattern'):
         notes.mapped.append('`boilerplate_pattern` becomes the only entry in `ignore_patterns`.')
     notes.mapped.append('Template removal moves to `themes.yaml template_cleaning`. Substrings become escaped '
