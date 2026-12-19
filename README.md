@@ -340,7 +340,7 @@ what rules that do not fit the data look like.
 - The workbook's text cells, the snapshot's and methodology note's filters and file names, and the explorer and
   Spot-check CSVs unless their box says otherwise pass through `privacy.scrub()`: emails and accounts (user@CORP, CORP\user,
   contoso\user, SAM\user, corp.contoso\user, user names after /user:), phone numbers (also glued to a word,
-  "call07700900123", with en-dash separators and glued to a time, "555-0123:30"), ticket numbers, IP and MAC addresses (including Cisco dotted and labelled bare
+  "call07700900123", with en-dash separators and glued to a time, "555-0123:30"), ticket numbers, IP and MAC addresses (including Cisco dotted and labeled bare
   forms), URL query strings and fragments, user names and passwords in URLs and in //user:pw@host mounts, token and
   secret parameters, password, passphrase, secret, API key, PSK, Wi-Fi, WPA and network key, recovery key, session
   ID and token values (also as DB_PASSWORD=, "password": "x", <password>, <password value="x"/>, --password,
@@ -348,7 +348,7 @@ what rules that do not fit the data look like.
   "set the API key to x"), pass/pw labels (DB_PASS=, PW=), passwords given to curl -u (also
   -uuser:pw), net user, net use, sshpass -p, dscl -passwd, security -w and ConvertTo-SecureString, AWS access key IDs,
   Authorization headers under any scheme, Cookie headers (name=value), BitLocker and FileVault recovery keys, JWTs,
-  labelled serial numbers and serial columns in tables (PowerShell Format-Table output, markdown pipe tables, HTML
+  labeled serial numbers and serial columns in tables (PowerShell Format-Table output, markdown pipe tables, HTML
   rows), the user name in home or profile paths (/Users/name, C:\Users\name, \\server\home\name), and people's
   names after a greeting that opens a line ("Hi Jane,"), after a sign-off ("Thanks,\nJane Smith") and in contact
   fields (Caller:, Contact:, Requested by/for:, Reported by:, Opened by:, User name:).
