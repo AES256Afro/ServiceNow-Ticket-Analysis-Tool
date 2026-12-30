@@ -32,7 +32,7 @@ python-multipart==0.0.34
 pyyaml==6.0.4
 referencing==0.37.0
 requests==2.34.2
-rpds-py==2026.9.1
+rpds-py==2026.12.2
 starlette==1.10.0
 streamlit==1.68.0
 typing-extensions==4.16.0
